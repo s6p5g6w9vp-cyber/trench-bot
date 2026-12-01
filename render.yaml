@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: trench
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: MODE
+        value: paper
+      - key: APP_PASSWORD
+        sync: false
+      - key: HELIUS_API_KEY
+        sync: false
+      - key: TELEGRAM_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: PUMPPORTAL_API_KEY
+        sync: false
+      - key: WALLET_PUBLIC_KEY
+        sync: false

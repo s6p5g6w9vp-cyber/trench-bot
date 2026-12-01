@@ -1,0 +1,227 @@
+"""Netzwerk: PumpPortal (Handel), Coin-Metadaten, DexScreener, Helius, Telegram (Push + Speicher)."""
+import json
+import logging
+import re
+
+import aiohttp
+
+log = logging.getLogger("memebot")
+TRADE_URL = "https://pumpportal.fun/api/trade"
+
+
+# ---------------------------------------------------------------- PumpPortal
+async def pp_trade(session, cfg, action, mint, amount, in_sol):
+    """Lightning-API: PumpPortal signiert & sendet mit der Wallet des API-Keys.
+    Rückgabe (signatur | None, fehlertext | None)."""
+    payload = {
+        "action": action,
+        "mint": mint,
+        "amount": amount,
+        "denominatedInSol": "true" if in_sol else "false",
+        "slippage": cfg.SLIPPAGE_PCT,
+        "priorityFee": cfg.PRIORITY_FEE_SOL,
+        "pool": "auto",
+    }
+    try:
+        async with session.post(TRADE_URL, params={"api-key": cfg.PUMPPORTAL_API_KEY},
+                                json=payload, timeout=aiohttp.ClientTimeout(total=20)) as r:
+            text = await r.text()
+            try:
+                data = json.loads(text)
+            except ValueError:
+                return None, f"HTTP {r.status}: {text[:200]}"
+            if data.get("signature"):
+                return data["signature"], None
+            return None, str(data.get("errors") or data)[:300]
+    except Exception as e:  # noqa: BLE001
+        return None, f"{type(e).__name__}: {e}"
+
+
+# ---------------------------------------------------------------- Metadaten
+_SOCIAL_KEYS = {"twitter": "twitter", "telegram": "telegram", "website": "website"}
+_X_RE = re.compile(r"https?://(www\.)?(x|twitter)\.com/[^\s]+", re.I)
+
+
+def _ipfs_urls(uri):
+    if not uri:
+        return []
+    m = re.search(r"/ipfs/([A-Za-z0-9]+)", uri)
+    if m:
+        cid = m.group(1)
+        return [uri, f"https://ipfs.io/ipfs/{cid}", f"https://dweb.link/ipfs/{cid}"]
+    return [uri]
+
+
+async def fetch_socials(session, uri):
+    """Liest die Coin-Metadaten (Name, Beschreibung, Links). Leeres dict = keine Socials."""
+    for url in _ipfs_urls(uri):
+        try:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=4)) as r:
+                if r.status != 200:
+                    continue
+                meta = await r.json(content_type=None)
+                out = {}
+                for k, name in _SOCIAL_KEYS.items():
+                    v = (meta.get(k) or "").strip()
+                    if v:
+                        out[name] = v
+                if out.get("twitter") and not _X_RE.match(out["twitter"]):
+                    out.pop("twitter")   # kein echter X-Link
+                return out
+        except Exception:  # noqa: BLE001
+            continue
+    return {}
+
+
+# ---------------------------------------------------------------- DexScreener (kostenlos)
+async def dex_pairs(session, mints):
+    """Marktdaten für bis zu 30 Coins pro Abfrage. Rückgabe {mint: bestes_pair}."""
+    out = {}
+    for i in range(0, len(mints), 30):
+        chunk = mints[i:i + 30]
+        url = "https://api.dexscreener.com/tokens/v1/solana/" + ",".join(chunk)
+        try:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=8)) as r:
+                if r.status == 429:
+                    log.warning("DexScreener Limit erreicht")
+                    return out
+                data = await r.json(content_type=None)
+        except Exception as e:  # noqa: BLE001
+            log.warning("DexScreener Fehler: %s", e)
+            continue
+        for pair in data if isinstance(data, list) else []:
+            mint = ((pair.get("baseToken") or {}).get("address"))
+            if not mint:
+                continue
+            liq = float((pair.get("liquidity") or {}).get("usd") or 0)
+            best = out.get(mint)
+            if best is None or liq > float((best.get("liquidity") or {}).get("usd") or 0):
+                out[mint] = pair
+    return out
+
+
+# ---------------------------------------------------------------- Helius (kostenlos, optional)
+RAW_SUPPLY = 1_000_000_000 * 10 ** 6   # pump.fun: 1 Mrd. Tokens, 6 Dezimalstellen
+
+
+async def holders(session, cfg, mint, curve_owner=None):
+    """(anzahl_holder, top_holder_prozent) ohne Bonding-Curve. None bei Fehler."""
+    if not cfg.HELIUS_API_KEY:
+        return None
+    body = {"jsonrpc": "2.0", "id": "h", "method": "getTokenAccounts",
+            "params": {"mint": mint, "limit": 1000, "page": 1}}
+    try:
+        async with session.post(f"https://mainnet.helius-rpc.com/?api-key={cfg.HELIUS_API_KEY}",
+                                json=body, timeout=aiohttp.ClientTimeout(total=8)) as r:
+            data = await r.json(content_type=None)
+        accs = (data.get("result") or {}).get("token_accounts") or []
+    except Exception as e:  # noqa: BLE001
+        log.warning("Helius Fehler: %s", e)
+        return None
+    amounts = []
+    for a in accs:
+        amt = float(a.get("amount") or 0)
+        if amt <= 0:
+            continue
+        if curve_owner and a.get("owner") == curve_owner:
+            continue
+        amounts.append(amt)
+    if not accs:
+        return None
+    top = max(amounts) / RAW_SUPPLY * 100 if amounts else 0.0
+    return len(amounts), top
+
+
+async def sol_balance(session, cfg):
+    if not cfg.WALLET_PUBLIC_KEY:
+        return None
+    url = (f"https://mainnet.helius-rpc.com/?api-key={cfg.HELIUS_API_KEY}" if cfg.HELIUS_API_KEY
+           else "https://api.mainnet-beta.solana.com")
+    body = {"jsonrpc": "2.0", "id": 1, "method": "getBalance", "params": [cfg.WALLET_PUBLIC_KEY]}
+    try:
+        async with session.post(url, json=body, timeout=aiohttp.ClientTimeout(total=8)) as r:
+            data = await r.json(content_type=None)
+        return data["result"]["value"] / 1e9
+    except Exception:  # noqa: BLE001
+        return None
+
+
+# ---------------------------------------------------------------- Telegram
+class Telegram:
+    STATE_TAG = "#BOTSTATE"
+
+    def __init__(self, session, cfg):
+        self.s = session
+        self.cfg = cfg
+        self.base = f"https://api.telegram.org/bot{cfg.TELEGRAM_TOKEN}"
+        self.offset = 0
+        self.state_msg_id = None
+
+    @property
+    def enabled(self):
+        return bool(self.cfg.TELEGRAM_TOKEN and self.cfg.TELEGRAM_CHAT_ID)
+
+    async def _call(self, method, **params):
+        if not self.enabled:
+            return None
+        try:
+            async with self.s.post(f"{self.base}/{method}", json=params,
+                                   timeout=aiohttp.ClientTimeout(total=35)) as r:
+                data = await r.json(content_type=None)
+                if not data.get("ok"):
+                    log.warning("Telegram %s: %s", method, data.get("description"))
+                return data.get("result") if data.get("ok") else None
+        except Exception as e:  # noqa: BLE001
+            log.warning("Telegram %s Fehler: %s", method, e)
+            return None
+
+    async def send(self, text):
+        log.info("TG: %s", text.replace("\n", " | "))
+        return await self._call("sendMessage", chat_id=self.cfg.TELEGRAM_CHAT_ID, text=text[:4000],
+                                disable_web_page_preview=True)
+
+    async def updates(self):
+        res = await self._call("getUpdates", offset=self.offset, timeout=25,
+                               allowed_updates=["message"])
+        out = []
+        for u in res or []:
+            self.offset = u["update_id"] + 1
+            msg = u.get("message") or {}
+            if str((msg.get("chat") or {}).get("id")) != str(self.cfg.TELEGRAM_CHAT_ID):
+                continue   # nur dein Chat darf steuern
+            if msg.get("text"):
+                out.append(msg["text"].strip())
+        return out
+
+    # ---- Zustand im angepinnten Telegram-Message speichern (übersteht Render-Neustarts)
+    async def load_state(self):
+        chat = await self._call("getChat", chat_id=self.cfg.TELEGRAM_CHAT_ID)
+        pin = (chat or {}).get("pinned_message") or {}
+        text = pin.get("text") or ""
+        if text.startswith(self.STATE_TAG):
+            self.state_msg_id = pin.get("message_id")
+            try:
+                return json.loads(text[len(self.STATE_TAG):].strip())
+            except ValueError:
+                return None
+        return None
+
+    async def save_state(self, state):
+        text = f"{self.STATE_TAG} " + json.dumps(state, separators=(",", ":"))
+        if len(text) > 4000:
+            state = dict(state)
+            for k in ("paper", "live"):
+                if k in state:
+                    state[k] = dict(state[k], history=[])
+            text = f"{self.STATE_TAG} " + json.dumps(state, separators=(",", ":"))
+        if self.state_msg_id:
+            res = await self._call("editMessageText", chat_id=self.cfg.TELEGRAM_CHAT_ID,
+                                   message_id=self.state_msg_id, text=text)
+            if res:
+                return
+        res = await self._call("sendMessage", chat_id=self.cfg.TELEGRAM_CHAT_ID, text=text,
+                               disable_notification=True)
+        if res:
+            self.state_msg_id = res["message_id"]
+            await self._call("pinChatMessage", chat_id=self.cfg.TELEGRAM_CHAT_ID,
+                             message_id=self.state_msg_id, disable_notification=True)

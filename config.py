@@ -1,0 +1,109 @@
+"""Alle Einstellungen. Startwerte aus Render-Environment, danach in der App unter
+"Einstellungen" änderbar (werden gespeichert)."""
+import os
+from dataclasses import dataclass, fields, asdict
+
+SECRETS = {"PUMPPORTAL_API_KEY", "WALLET_PUBLIC_KEY", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID",
+           "HELIUS_API_KEY", "APP_PASSWORD", "MODE"}
+
+
+def _conv(raw, cur):
+    if isinstance(cur, bool):
+        return str(raw).strip().lower() in ("1", "true", "yes", "ja", "on")
+    if isinstance(cur, int):
+        return int(float(raw))
+    if isinstance(cur, float):
+        return float(raw)
+    return str(raw)
+
+
+@dataclass
+class Settings:
+    # ---- Zugänge (nur in Render setzen) ----
+    APP_PASSWORD: str = ""
+    PUMPPORTAL_API_KEY: str = ""      # nur für echte Trades nötig (kostenlos erstellbar)
+    WALLET_PUBLIC_KEY: str = ""       # Wallet des PumpPortal-Keys (für Kontostand)
+    HELIUS_API_KEY: str = ""          # optional, kostenlos: Holder-Zahlen
+    TELEGRAM_TOKEN: str = ""          # optional: Push + Speicher
+    TELEGRAM_CHAT_ID: str = ""
+
+    MODE: str = "paper"               # paper | live
+    AUTO_LIVE: bool = False
+
+    # ---- Einsatz & Risiko ----
+    BUY_SOL: float = 0.02
+    MAX_OPEN_POSITIONS: int = 2
+    MAX_LOSSES_PER_DAY: int = 2
+    PAPER_USES_DAY_LIMIT: bool = False
+    MAX_DAILY_LOSS_SOL: float = 0.06
+    SLIPPAGE_PCT: int = 20
+    PRIORITY_FEE_SOL: float = 0.0005
+
+    # ---- Vorfilter beim Launch ----
+    DEV_BUY_MAX_SOL: float = 3.0
+    REQUIRE_TWITTER: bool = True
+    REQUIRE_SOCIALS: bool = True
+
+    # ---- Beobachtung ----
+    MIN_AGE_S: int = 20
+    MAX_AGE_S: int = 300
+    MAX_WATCHING: int = 60
+
+    # ---- Einstiegssignal (Werte aus DexScreener, 5-Min-Fenster) ----
+    MIN_MCAP_USD: float = 6000
+    MAX_MCAP_USD: float = 25000
+    MIN_BUYS_5M: int = 25
+    MIN_BUY_SELL_RATIO: float = 1.5
+    MIN_VOL_5M_USD: float = 3000
+    MIN_CHANGE_5M_PCT: float = 10
+    MAX_DRAWDOWN_FROM_PEAK: float = 0.20
+    MIN_HOLDERS: int = 15             # nur mit Helius-Key
+    MAX_TOP_HOLDER_PCT: float = 15.0  # nur mit Helius-Key
+
+    # ---- Ausstieg (deine Regeln) ----
+    TP1_PCT: float = 100.0
+    TP1_SELL_FRACTION: float = 0.5
+    STOP_LOSS_PCT: float = 30.0
+    HOLDER_DROP_PCT: float = 10.0
+    HOLDER_DROP_MIN: int = 3
+    TRAIL_AFTER_TP1_PCT: float = 35.0
+    MAX_HOLD_S: int = 600
+    MAX_HOLD_MIN_PNL_PCT: float = 20.0
+    DEAD_MIN_TRADES_5M: int = 3
+
+    # ---- Papier-Kosten ----
+    PAPER_FEE_PCT_PER_SIDE: float = 2.0
+    PAPER_SLIPPAGE_PCT_PER_SIDE: float = 3.0
+
+    # ---- Papier-Test ----
+    GATE_MIN_TRADES: int = 30
+    GATE_MIN_PROFIT_FACTOR: float = 1.3
+
+    def runtime_editable(self):
+        return [f.name for f in fields(self) if f.name not in SECRETS]
+
+    def set_value(self, name, raw):
+        name = name.upper()
+        if name not in self.runtime_editable():
+            raise KeyError(f"{name} ist nicht änderbar")
+        val = _conv(raw, getattr(self, name))
+        setattr(self, name, val)
+        return val
+
+    def editable_dict(self):
+        return {k: getattr(self, k) for k in self.runtime_editable()}
+
+    def overrides(self):
+        base = Settings()
+        return {k: v for k, v in asdict(self).items()
+                if k in self.runtime_editable() and getattr(base, k) != v}
+
+
+def load_settings():
+    s = Settings()
+    for f in fields(s):
+        raw = os.getenv(f.name)
+        if raw not in (None, ""):
+            setattr(s, f.name, _conv(raw, getattr(s, f.name)))
+    s.MODE = "live" if str(s.MODE).lower() == "live" else "paper"
+    return s

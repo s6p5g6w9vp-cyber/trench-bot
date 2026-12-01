@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trench">
+<meta name="theme-color" content="#07090c">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.json">
+<title>Trench</title>
+<style>
+:root{--bg:#07090c;--card:#10141a;--card2:#161b23;--line:#222a35;--txt:#e9eef5;--mut:#7d8898;
+--g:#2bff88;--r:#ff4d6a;--y:#ffd15c;--b:#5cb8ff;--rad:18px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 8px) 14px calc(env(safe-area-inset-bottom) + 88px)}
+h1{font-size:28px;margin:6px 2px 14px;letter-spacing:-.5px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--mut);margin:22px 4px 8px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--rad);padding:16px;margin-bottom:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mut{color:var(--mut);font-size:13px}.g{color:var(--g)}.r{color:var(--r)}.y{color:var(--y)}
+.badge{font-size:12px;font-weight:700;padding:5px 10px;border-radius:99px;letter-spacing:.5px}
+.b-paper{background:#ffd15c22;color:var(--y)}.b-live{background:#2bff8822;color:var(--g)}.b-off{background:#ff4d6a22;color:var(--r)}
+.big{font-size:34px;font-weight:700;letter-spacing:-1px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--card2);border-radius:14px;padding:12px}
+.stat b{display:block;font-size:20px;margin-top:2px}
+.btn{appearance:none;border:0;border-radius:14px;padding:15px;font-size:16px;font-weight:700;width:100%;color:#07090c;background:var(--g)}
+.btn.sec{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+.btn.red{background:var(--r);color:#fff}.btn.sm{padding:9px 12px;font-size:14px;width:auto}
+.bar{height:8px;background:var(--card2);border-radius:9px;overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--y),var(--g));border-radius:9px}
+.pos{border-left:4px solid var(--line)}.pos.up{border-left-color:var(--g)}.pos.dn{border-left-color:var(--r)}
+.pnl{font-size:26px;font-weight:800}
+.ev{padding:10px 2px;border-bottom:1px solid var(--line);white-space:pre-line;font-size:14px}
+.ev .t{color:var(--mut);font-size:12px;margin-right:6px}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0b0e13ee;backdrop-filter:blur(16px);
+-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);padding:8px 6px calc(env(safe-area-inset-bottom) + 6px)}
+.tabs button{flex:1;background:none;border:0;color:var(--mut);font-size:11px;font-weight:600;padding:4px 0}
+.tabs button span{display:block;font-size:22px;margin-bottom:2px;filter:grayscale(1);opacity:.6}
+.tabs button.on{color:var(--g)}.tabs button.on span{filter:none;opacity:1}
+.page{display:none}.page.on{display:block}
+input{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:9px;font-size:16px;width:110px;text-align:right}
+.set{padding:10px 0;border-bottom:1px solid var(--line)}.set label{font-size:14px}
+.set small{display:block;color:var(--mut);font-size:12px}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translateX(-50%);background:var(--card2);
+border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.3s;z-index:9;pointer-events:none}
+.toast.on{opacity:1}
+.dot{width:8px;height:8px;border-radius:9px;display:inline-block;margin-right:6px;background:var(--r)}.dot.ok{background:var(--g);box-shadow:0 0 10px var(--g)}
+a{color:var(--b);text-decoration:none}
+#login{display:none;min-height:80vh;flex-direction:column;justify-content:center}
+.tog{display:flex;background:var(--card2);border-radius:14px;padding:4px}
+.tog button{flex:1;border:0;background:none;color:var(--mut);padding:11px;border-radius:11px;font-weight:700;font-size:15px}
+.tog button.on{background:var(--card);color:var(--txt);box-shadow:0 1px 0 var(--line)}
+.chip{font-size:12px;background:var(--card2);padding:3px 8px;border-radius:8px;color:var(--mut);margin-right:4px}
+</style>
+</head>
+<body>
+<div class="toast" id="toast"></div>
+
+<div id="login">
+  <div class="big" style="font-size:44px">⚡ Trench</div>
+  <p class="mut">Dein Meme-Coin-Bot. Passwort (APP_PASSWORD aus Render):</p>
+  <input id="pw" type="password" style="width:100%;text-align:left;margin:10px 0 14px" placeholder="Passwort">
+  <button class="btn" onclick="login()">Öffnen</button>
+</div>
+
+<div id="app" style="display:none">
+<!-- HOME -->
+<section class="page on" id="p-home">
+  <div class="row"><h1>⚡ Trench</h1><span id="mode" class="badge"></span></div>
+  <div class="card">
+    <div class="mut"><span id="wsdot" class="dot"></span><span id="wstxt"></span></div>
+    <div class="row" style="margin-top:10px">
+      <div><div class="mut">Wallet</div><div class="big" id="bal">–</div></div>
+      <div style="text-align:right"><div class="mut">Heute</div><div id="today" style="font-weight:600"></div></div>
+    </div>
+    <div style="margin-top:14px"><button class="btn" id="runbtn" onclick="toggleRun()"></button></div>
+  </div>
+  <h2>Papier-Test</h2>
+  <div class="card">
+    <div class="row"><b id="gtitle"></b><span id="gpf" class="mut"></span></div>
+    <div class="bar"><i id="gbar"></i></div>
+    <div class="mut" id="ghint"></div>
+  </div>
+  <h2>Statistik <span id="stmode"></span></h2>
+  <div class="card">
+    <svg id="spark" viewBox="0 0 300 70" width="100%" height="70" preserveAspectRatio="none"></svg>
+    <div class="grid" style="margin-top:10px">
+      <div class="stat"><span class="mut">Netto</span><b id="snet"></b></div>
+      <div class="stat"><span class="mut">Trades</span><b id="str"></b></div>
+      <div class="stat"><span class="mut">Trefferquote</span><b id="swr"></b></div>
+      <div class="stat"><span class="mut">Profit-Faktor</span><b id="spf"></b></div>
+    </div>
+  </div>
+</section>
+
+<!-- TRADES -->
+<section class="page" id="p-trades">
+  <h1>Offene Trades</h1>
+  <div id="poslist"></div>
+  <button class="btn red" id="sellall" onclick="sellAll(this)" style="margin-top:6px">Alles verkaufen</button>
+</section>
+
+<!-- RADAR -->
+<section class="page" id="p-radar">
+  <h1>Radar</h1>
+  <p class="mut" id="radarinfo"></p>
+  <div id="radar"></div>
+</section>
+
+<!-- LOG -->
+<section class="page" id="p-log">
+  <h1>Verlauf</h1>
+  <div class="card" id="events" style="padding:6px 14px"></div>
+</section>
+
+<!-- SETTINGS -->
+<section class="page" id="p-set">
+  <h1>Einstellungen</h1>
+  <div class="card">
+    <div class="mut" style="margin-bottom:8px">Modus</div>
+    <div class="tog"><button id="mpaper" onclick="cmd('paper')">📝 Papier</button><button id="mlive" onclick="goLive()">🟢 Live</button></div>
+    <p class="mut" id="liveinfo"></p>
+  </div>
+  <div id="setlist"></div>
+  <button class="btn sec" onclick="resetPaper(this)" style="margin-top:10px">Papier-Statistik zurücksetzen</button>
+  <button class="btn sec" onclick="logout()" style="margin-top:10px">Abmelden</button>
+</section>
+</div>
+
+<nav class="tabs" id="tabs" style="display:none">
+  <button class="on" data-p="home"><span>🏠</span>Start</button>
+  <button data-p="trades"><span>💹</span>Trades</button>
+  <button data-p="radar"><span>📡</span>Radar</button>
+  <button data-p="log"><span>📜</span>Verlauf</button>
+  <button data-p="set"><span>⚙️</span>Setup</button>
+</nav>
+
+<script>
+let PW = null, S = null, editing = false;
+try { PW = localStorage.getItem('pw'); } catch (e) {}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LABELS = {
+  BUY_SOL:['Einsatz pro Trade (SOL)','Risiko'], MAX_OPEN_POSITIONS:['Max. offene Trades','Risiko'],
+  MAX_LOSSES_PER_DAY:['Verluste/Tag bis Stopp','Risiko'], MAX_DAILY_LOSS_SOL:['Max. Tagesverlust (SOL)','Risiko'],
+  PAPER_USES_DAY_LIMIT:['Tageslimit auch im Papier-Modus','Risiko'], AUTO_LIVE:['Nach Test automatisch live','Risiko'],
+  SLIPPAGE_PCT:['Slippage %','Risiko'], PRIORITY_FEE_SOL:['Priority-Fee (SOL)','Risiko'],
+  DEV_BUY_MAX_SOL:['Dev-Kauf max. (SOL)','Vorfilter'], REQUIRE_TWITTER:['X-Link Pflicht','Vorfilter'], REQUIRE_SOCIALS:['Socials Pflicht','Vorfilter'],
+  MIN_AGE_S:['Frühester Kauf (Sek.)','Einstieg'], MAX_AGE_S:['Beobachten bis (Sek.)','Einstieg'], MAX_WATCHING:['Max. Coins auf Radar','Einstieg'],
+  MIN_MCAP_USD:['Market Cap min. ($)','Einstieg'], MAX_MCAP_USD:['Market Cap max. ($)','Einstieg'],
+  MIN_BUYS_5M:['Käufe in 5 Min. min.','Einstieg'], MIN_BUY_SELL_RATIO:['Käufe/Verkäufe min.','Einstieg'],
+  MIN_VOL_5M_USD:['Volumen 5 Min. min. ($)','Einstieg'], MIN_CHANGE_5M_PCT:['Kurs +% in 5 Min. min.','Einstieg'],
+  MAX_DRAWDOWN_FROM_PEAK:['Max. Rückgang vom Hoch (0.2=20%)','Einstieg'],
+  MIN_HOLDERS:['Holder min. (Helius)','Einstieg'], MAX_TOP_HOLDER_PCT:['Top-Holder max. % (Helius)','Einstieg'],
+  TP1_PCT:['Take-Profit 1 bei +%','Ausstieg'], TP1_SELL_FRACTION:['Davon verkaufen (0.5=50%)','Ausstieg'],
+  STOP_LOSS_PCT:['Stop-Loss −%','Ausstieg'], HOLDER_DROP_PCT:['Holder-Rückgang −% → raus','Ausstieg'],
+  HOLDER_DROP_MIN:['… mind. Holder weniger','Ausstieg'], TRAIL_AFTER_TP1_PCT:['Trailing nach TP1 −%','Ausstieg'],
+  MAX_HOLD_S:['Max. Haltezeit (Sek.)','Ausstieg'], MAX_HOLD_MIN_PNL_PCT:['… außer Gewinn über %','Ausstieg'],
+  DEAD_MIN_TRADES_5M:['Tot unter Trades/5 Min.','Ausstieg'],
+  PAPER_FEE_PCT_PER_SIDE:['Papier: Gebühr % je Seite','Papier-Test'], PAPER_SLIPPAGE_PCT_PER_SIDE:['Papier: Slippage % je Seite','Papier-Test'],
+  GATE_MIN_TRADES:['Test: min. Trades','Papier-Test'], GATE_MIN_PROFIT_FACTOR:['Test: min. Profit-Faktor','Papier-Test'],
+};
+
+function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),2600); }
+function showLogin(){ $('login').style.display='flex'; $('app').style.display='none'; $('tabs').style.display='none'; }
+function login(){ PW=$('pw').value; try{localStorage.setItem('pw',PW)}catch(e){} load(); }
+function logout(){ PW=null; try{localStorage.removeItem('pw')}catch(e){} showLogin(); }
+
+async function api(path, body){
+  const r = await fetch(path, {method: body?'POST':'GET', headers:{'X-Pass':PW||'','Content-Type':'application/json'}, body: body?JSON.stringify(body):undefined});
+  if (r.status===401){ showLogin(); throw new Error('auth'); }
+  return r.json();
+}
+async function load(){
+  if(!PW){ showLogin(); return; }
+  try { S = await api('/api/state'); render(); } catch(e) { if(e.message!=='auth') $('wstxt') && ($('wstxt').textContent='Keine Verbindung …'); }
+}
+async function cmd(c, arg, value){
+  try { const r = await api('/api/cmd', {cmd:c, arg, value}); S=r.state; toast(r.msg); render(); } catch(e){}
+}
+function confirmTap(btn, fn){
+  if(btn.dataset.armed){ delete btn.dataset.armed; btn.textContent=btn.dataset.txt; fn(); return; }
+  btn.dataset.txt=btn.textContent; btn.dataset.armed=1; btn.textContent='Sicher? Nochmal tippen';
+  setTimeout(()=>{ if(btn.dataset.armed){ delete btn.dataset.armed; btn.textContent=btn.dataset.txt; } }, 3000);
+}
+const toggleRun = () => cmd(S.paused?'resume':'pause');
+const sellAll = b => confirmTap(b, ()=>cmd('sell','all'));
+const resetPaper = b => confirmTap(b, ()=>cmd('reset_paper'));
+const goLive = () => { if(S.mode==='live') return; if(!S.gate.passed){ toast('Erst Papier-Test bestehen'); return; } cmd('live'); };
+const fmtT = s => s<60?s+'s':s<3600?Math.floor(s/60)+'m':Math.floor(s/3600)+'h';
+const sol = v => (v>=0?'+':'')+v.toFixed(4)+' SOL';
+
+function spark(hist){
+  let c=0; const pts=[0].concat(hist.map(v=>c+=v));
+  const mn=Math.min(...pts), mx=Math.max(...pts), rg=(mx-mn)||1;
+  const xy=pts.map((v,i)=>[i*(300/Math.max(pts.length-1,1)), 64-((v-mn)/rg)*58]);
+  const d=xy.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+  const col = c>=0?'var(--g)':'var(--r)';
+  $('spark').innerHTML = pts.length<2 ? '<text x="150" y="40" fill="#7d8898" font-size="12" text-anchor="middle">Noch keine Trades</text>'
+    : `<path d="${d} L300,70 L0,70 Z" fill="${c>=0?'#2bff8818':'#ff4d6a18'}"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.5"/>`;
+}
+
+function render(){
+  $('login').style.display='none'; $('app').style.display='block'; $('tabs').style.display='flex';
+  const live = S.mode==='live';
+  $('mode').className='badge '+(S.paused?'b-off':live?'b-live':'b-paper');
+  $('mode').textContent = S.paused?'PAUSIERT':live?'LIVE':'PAPIER';
+  $('wsdot').className='dot'+(S.ws?' ok':'');
+  $('wstxt').textContent = S.ws ? `Online · scannt ${S.watching} Coins` : 'Verbindet …';
+  $('bal').textContent = S.balance==null?'–':S.balance.toFixed(3)+' SOL';
+  $('today').innerHTML = `${S.day.seen} neu · ${S.day.watched} geprüft<br><span class="mut">Verluste ${S.day.losses}/${S.day.max_losses}${S.day.blocked?' · 🛑 Stopp':''}</span>`;
+  $('runbtn').textContent = S.paused ? '▶️  Bot starten' : '⏸  Bot pausieren';
+  $('runbtn').className = 'btn'+(S.paused?'':' sec');
+  const p=S.paper, need=S.gate.need;
+  $('gtitle').innerHTML = S.gate.passed ? '<span class="g">✅ Bestanden</span>' : `${Math.min(p.trades,need)} / ${need} Trades`;
+  $('gpf').textContent = `PF ${p.pf} (≥ ${S.gate.pf})`;
+  $('gbar').style.width = Math.min(100, p.trades/need*100)+'%';
+  $('ghint').textContent = S.gate.passed ? 'Du kannst unter Setup auf Live schalten.' : 'Echte Käufe erst nach bestandenem Test.';
+  const st = live ? S.live : S.paper;
+  $('stmode').textContent = live?'(Live)':'(Papier)';
+  spark(st.history);
+  $('snet').innerHTML = `<span class="${st.net>=0?'g':'r'}">${sol(st.net)}</span>`;
+  $('str').textContent = st.trades; $('swr').textContent = st.winrate+'%'; $('spf').textContent = st.pf;
+
+  $('poslist').innerHTML = S.positions.length ? S.positions.map(x=>`
+    <div class="card pos ${x.pnl>=0?'up':'dn'}">
+      <div class="row"><b style="font-size:18px">${esc(x.symbol)}</b><span class="badge ${x.mode==='live'?'b-live':'b-paper'}">${x.mode==='live'?'LIVE':'PAPIER'}</span></div>
+      <div class="row" style="margin:8px 0"><span class="pnl ${x.pnl>=0?'g':'r'}">${x.pnl>=0?'+':''}${x.pnl}%</span>
+        <span class="mut" style="text-align:right">MC $${x.mcap.toLocaleString('de')}<br>Einstieg $${x.entry.toLocaleString('de')}</span></div>
+      <div class="mut">Rest ${x.rest}% ${x.tp1?'· TP1 ✓':''} · seit ${fmtT(x.held)}</div>
+      <div class="row" style="margin-top:12px;gap:8px">
+        <a class="btn sec sm" style="flex:1;text-align:center" href="https://axiom.trade/meme/${esc(x.mint)}" target="_blank">Axiom ↗</a>
+        <button class="btn red sm" style="flex:1" onclick="confirmTap(this,()=>cmd('sell','${esc(x.mint)}'))">Verkaufen</button>
+      </div></div>`).join('') : '<div class="card mut">Gerade keine offenen Trades. Der Bot sucht …</div>';
+  $('sellall').style.display = S.positions.length?'block':'none';
+
+  $('radarinfo').textContent = `${S.watching} Coins unter Beobachtung (nach Vorfilter). Top 15 nach Market Cap:`;
+  $('radar').innerHTML = S.watch.map(w=>`
+    <div class="card" style="padding:12px 14px">
+      <div class="row"><b>${esc(w.symbol)} <span class="mut" style="font-weight:400">${esc(w.name).slice(0,18)}</span></b><span class="mut">${fmtT(w.age)}</span></div>
+      <div class="row" style="margin-top:6px"><span>$${w.mcap.toLocaleString('de')}</span><span class="${w.chg5>=0?'g':'r'}">${w.chg5>=0?'+':''}${w.chg5}%</span></div>
+      <div style="margin-top:6px"><span class="chip">🟢 ${w.buys5}</span><span class="chip">🔴 ${w.sells5}</span><span class="chip">Vol $${w.vol5.toLocaleString('de')}</span>${w.holders!=null?`<span class="chip">👥 ${w.holders}</span>`:''}${w.x?'<span class="chip">𝕏</span>':''}</div>
+    </div>`).join('') || '<div class="card mut">Noch keine Marktdaten …</div>';
+
+  $('events').innerHTML = S.events.map(e=>`<div class="ev"><span class="t">${new Date(e.t*1000).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})}</span>${esc(e.text)}</div>`).join('') || '<div class="ev mut">Noch nichts passiert.</div>';
+
+  $('mpaper').className = live?'':'on'; $('mlive').className = live?'on':'';
+  $('liveinfo').textContent = !S.has.live_ready ? 'Für Live fehlt PUMPPORTAL_API_KEY in Render.' :
+     S.gate.passed ? 'Live freigeschaltet.' : 'Live wird nach bestandenem Papier-Test freigeschaltet.';
+  if(!editing) renderSettings();
+}
+
+function renderSettings(){
+  const groups = {};
+  for (const [k,v] of Object.entries(S.config)) { const [lab,g] = LABELS[k]||[k,'Sonstiges']; (groups[g]=groups[g]||[]).push([k,v,lab]); }
+  $('setlist').innerHTML = Object.entries(groups).map(([g,items])=>`<h2>${g}</h2><div class="card" style="padding:4px 16px">`+
+    items.map(([k,v,lab])=>`<div class="set row"><label>${lab}<small>${k}</small></label>`+
+      (typeof v==='boolean' ? `<input type="checkbox" ${v?'checked':''} style="width:24px;height:24px" onchange="cmd('set','${k}',this.checked)">`
+       : `<input inputmode="decimal" value="${v}" onfocus="editing=true" onblur="editing=false" onchange="cmd('set','${k}',this.value)">`)+
+    `</div>`).join('')+`</div>`).join('');
+}
+
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));
+  window.scrollTo(0,0);
+});
+load(); setInterval(()=>{ if(PW && document.visibilityState==='visible') load(); }, 3000);
+</script>
+</body>
+</html>
