@@ -456,15 +456,23 @@ class Bot:
 
     async def telegram_loop(self):
         """Optional: Kurzbefehle auch per Telegram (/pause /resume /sell)."""
-        if not self.tg.enabled:
+        if not self.cfg.TELEGRAM_TOKEN:
             return
+        if not self.tg.enabled:
+            log.info("Telegram: warte auf eine Nachricht an den Bot, um die Chat-ID zu erkennen")
         mapping = {"/pause": "pause", "/resume": "resume", "/live": "live", "/paper": "paper"}
         while True:
             try:
                 for text in await self.tg.updates():
                     parts = text.split()
                     cmd = parts[0].lower()
-                    if cmd in mapping:
+                    if cmd == "/start":
+                        if not self._last_state:
+                            await self.restore()
+                        await self.tg.send("⚡ Trench verbunden! Hier kommen alle Käufe/Verkäufe. "
+                                           "Befehle: /pause /resume /sell all · alles Weitere in der App.")
+                        await self.save()
+                    elif cmd in mapping:
                         await self.tg.send(await self.command(mapping[cmd]))
                     elif cmd == "/sell":
                         await self.tg.send(await self.command("sell", parts[1] if len(parts) > 1 else "all"))

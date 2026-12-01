@@ -162,7 +162,7 @@ class Telegram:
         return bool(self.cfg.TELEGRAM_TOKEN and self.cfg.TELEGRAM_CHAT_ID)
 
     async def _call(self, method, **params):
-        if not self.enabled:
+        if not self.cfg.TELEGRAM_TOKEN:
             return None
         try:
             async with self.s.post(f"{self.base}/{method}", json=params,
@@ -176,6 +176,8 @@ class Telegram:
             return None
 
     async def send(self, text):
+        if not self.enabled:
+            return None
         log.info("TG: %s", text.replace("\n", " | "))
         return await self._call("sendMessage", chat_id=self.cfg.TELEGRAM_CHAT_ID, text=text[:4000],
                                 disable_web_page_preview=True)
@@ -187,6 +189,11 @@ class Telegram:
         for u in res or []:
             self.offset = u["update_id"] + 1
             msg = u.get("message") or {}
+            if not self.cfg.TELEGRAM_CHAT_ID and (msg.get("chat") or {}).get("type") == "private":
+                self.cfg.TELEGRAM_CHAT_ID = str(msg["chat"]["id"])   # erste Nachricht = dein Chat
+                log.info("TELEGRAM_CHAT_ID erkannt: %s", self.cfg.TELEGRAM_CHAT_ID)
+                out.append("/start")
+                continue
             if str((msg.get("chat") or {}).get("id")) != str(self.cfg.TELEGRAM_CHAT_ID):
                 continue   # nur dein Chat darf steuern
             if msg.get("text"):
