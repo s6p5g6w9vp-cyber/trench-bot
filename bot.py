@@ -62,6 +62,7 @@ class Bot:
         self.started = time.time()
         self._reset_notice = None
         self.sol_usd = None
+        self.near = {}             # Gründe, warum Coins knapp nicht gekauft wurden
         self.stopping = False      # Render beendet diese Instanz (Neustart/Deploy)
 
     # ------------------------------------------------------------ Meldungen
@@ -451,7 +452,11 @@ class Bot:
         if mint in self.buying or not self.can_open() or self.stopping:
             return
         check = entry_check_early if self.cfg.ENTRY_MODE == "early" else entry_check
-        ok, _ = check(w, self.cfg)
+        ok, fails = check(w, self.cfg)
+        if fails and len(fails) <= 2:   # knapp verpasst -> für den Statusbericht zählen
+            for f in fails:
+                key = f.split(" ")[0]
+                self.near[key] = self.near.get(key, 0) + 1
         if ok and self.cfg.HELIUS_API_KEY:
             await self.refresh_holders(w, 20)
             ok, _ = check(w, self.cfg)
@@ -551,6 +556,7 @@ class Bot:
     # ------------------------------------------------------------ Hintergrund
     async def housekeeping_loop(self):
         last_save = last_ping = last_bal = 0
+        last_report = time.time()
         while True:
             await asyncio.sleep(5)
             now = time.time()
@@ -572,6 +578,16 @@ class Bot:
                     self.balance = await sol_balance(self.session, self.cfg)
                     if not self.sol_usd or int(now) % 600 < 60:
                         self.sol_usd = await sol_usd(self.session) or self.sol_usd
+                if now - last_report > 300:
+                    last_report = now
+                    ws = list(self.watches.values())
+                    with_curve = [w for w in ws if w.samples]
+                    best = max((w.real_sol - w.dev_buy_sol for w in with_curve), default=0)
+                    top = sorted(self.near.items(), key=lambda x: -x[1])[:4]
+                    log.info("STATUS Radar %d | mit Curve %d | SOL $%s | bester Zufluss %.1f SOL | "
+                             "knapp verpasst: %s | Helius-DAS heute %d", len(ws), len(with_curve),
+                             f"{self.sol_usd:.0f}" if self.sol_usd else "?", best, top, self.day_helius)
+                    self.near = {}
                 if now - last_save > 60:
                     last_save = now
                     await self.save()
