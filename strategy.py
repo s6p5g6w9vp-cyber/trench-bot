@@ -147,6 +147,31 @@ def snipe_check(m, socials, dev_launches, cfg):
     return not fails, fails
 
 
+def snipe_confirm_check(w, cfg, now=None):
+    """Bestätigung nach dem Launch: Dev hat nicht verkauft, andere kaufen nach, kein Absturz.
+    Rückgabe (kaufen?, verwerfen?, gründe)."""
+    now = now if now is not None else time.time()
+    age = w.age(now)
+    # Dev-Dump während der Beobachtung -> sofort verwerfen
+    for (_, _, a), (_, _, b) in zip(w.samples, w.samples[1:]):
+        if w.dev_buy_sol > 0 and a - b >= max(0.5, cfg.RUG_DEV_SHARE * w.dev_buy_sol):
+            return False, True, ["Dev-Dump"]
+    if age > cfg.SNIPE_CONFIRM_MAX_S:
+        return False, True, ["Bestätigung zu spät"]
+    fails = []
+    if age < cfg.SNIPE_CONFIRM_S:
+        fails.append("warte")
+    if not w.samples:
+        fails.append("keine Daten")
+        return False, False, fails
+    others = w.real_sol - w.dev_buy_sol
+    if others < cfg.SNIPE_MIN_OTHERS_SOL:
+        fails.append(f"Nachkäufer {others:.1f} SOL")
+    if w.peak_mc_sol and w.mc_sol < w.peak_mc_sol * (1 - cfg.SNIPE_MAX_DROP):
+        fails.append("fällt")
+    return not fails, False, fails
+
+
 def entry_check_early(w, cfg, now=None):
     """Früheinstieg: Geld fließt schnell rein, Market Cap ist aber erst wenig gestiegen."""
     now = now if now is not None else time.time()
@@ -229,14 +254,17 @@ def exit_check(p, w, cfg, now=None):
     pnl = p.pnl_pct(mc)
     held = now - p.opened
 
-    # 1) Rug-Erkennung: SOL wird in einer Messung massiv aus der Curve abgezogen
+    # 1) Rug-/Dev-Dump-Erkennung (Werte von 2 aufeinanderfolgenden Curve-Messungen)
     if w and len(w.samples) >= 2:
-        prev, cur = w.samples[-2][2], w.samples[-1][2]
-        out = prev - cur
-        share = out / prev * 100 if prev > 0.5 else 0
-        # absolut nur, wenn es auch relativ spürbar ist (bei großen Curves ist 1,5 SOL normales Verkaufen)
-        if (out >= cfg.RUG_OUTFLOW_SOL and share >= 10) or share >= cfg.RUG_OUTFLOW_PCT:
-            return 1.0, f"Rug erkannt (−{out:.1f} SOL) {pnl:+.0f}%"
+        (_, mc0, r0), (_, mc1, r1) = w.samples[-2], w.samples[-1]
+        out = r0 - r1
+        # Abfluss in Höhe des Dev-Kaufs = Dev verkauft (nur, wenn es für die Curve auch groß ist)
+        dev_dump = (w.dev_buy_sol > 0 and out >= max(0.5, cfg.RUG_DEV_SHARE * w.dev_buy_sol)
+                    and r0 > 0 and out / r0 >= 0.15)
+        crash = mc0 > 0 and (mc0 - mc1) / mc0 * 100 >= cfg.RUG_PRICE_DROP_PCT
+        if dev_dump or crash:
+            why = "Dev-Dump" if dev_dump else "Crash"
+            return 1.0, f"{why} (−{out:.1f} SOL) {pnl:+.0f}%"
     # 2) Harter Stop
     if pnl <= -cfg.STOP_LOSS_PCT:
         return 1.0, f"Stop-Loss {pnl:.0f}%"

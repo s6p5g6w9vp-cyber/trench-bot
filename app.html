@@ -168,7 +168,9 @@ const LABELS = {
   SNIPE_DEV_MIN_SOL:['Dev-Kauf min. (SOL)','Sniper'], SNIPE_DEV_MAX_SOL:['Dev-Kauf max. (SOL)','Sniper'],
   SNIPE_MAX_DEV_LAUNCHES:['Max. Launches des Devs in 24 h','Sniper'], SNIPE_REQUIRE_TELEGRAM_OR_WEB:['Telegram/Website zusätzlich Pflicht','Sniper'],
   SNIPE_MAX_DELAY_S:['Max. Verzögerung bis Kauf (Sek.)','Sniper'], SNIPE_FAIL_AFTER_S:['Läuft nicht nach (Sek.) …','Sniper'],
-  SNIPE_FAIL_MIN_PNL_PCT:['… unter +% → raus','Sniper'], POSITION_POLL_S:['Offene Trades prüfen alle (Sek.)','Sniper'],
+  SNIPE_FAIL_MIN_PNL_PCT:['… unter +% → raus','Sniper'], SNIPE_CONFIRM_S:['Bestätigung: beobachten (Sek.)','Sniper'],
+  SNIPE_CONFIRM_MAX_S:['Bestätigung: spätestens (Sek.)','Sniper'], SNIPE_MIN_OTHERS_SOL:['Nachkäufer min. (SOL)','Sniper'],
+  SNIPE_MAX_DROP:['Max. Rückgang in Bestätigung (0.15=15%)','Sniper'], POSITION_POLL_S:['Offene Trades prüfen alle (Sek.)','Sniper'],
   BUY_SOL:['Einsatz pro Trade (SOL)','Risiko'], MAX_OPEN_POSITIONS:['Max. offene Trades','Risiko'],
   MAX_LOSSES_PER_DAY:['Verluste/Tag bis Stopp','Risiko'], MAX_DAILY_LOSS_SOL:['Max. Tagesverlust (SOL)','Risiko'],
   PAPER_USES_DAY_LIMIT:['Tageslimit auch im Papier-Modus','Risiko'], AUTO_LIVE:['Nach Test automatisch live','Risiko'],
@@ -187,7 +189,7 @@ const LABELS = {
   MAX_DRAWDOWN_FROM_PEAK:['Max. Rückgang vom Hoch (0.2=20%)','DexScreener-Einstieg'],
   MIN_HOLDERS:['Holder min. (Helius)','DexScreener-Einstieg'], MAX_TOP_HOLDER_PCT:['Top-Holder max. % (Helius)','DexScreener-Einstieg'],
   TP1_PCT:['Take-Profit 1 bei +%','Ausstieg'], TP2_PCT:['Take-Profit 2 bei +%','Ausstieg'], TP2_SELL_FRACTION:['TP2: vom Rest verkaufen (0.5=50%)','Ausstieg'],
-  BREAKEVEN_AFTER_TP1:['Nach TP1 nie ins Minus','Ausstieg'], RUG_OUTFLOW_SOL:['Rug: SOL-Abfluss in 1 Messung','Ausstieg'], RUG_OUTFLOW_PCT:['Rug: Abfluss in % der Curve','Ausstieg'], TP1_SELL_FRACTION:['Davon verkaufen (0.5=50%)','Ausstieg'],
+  BREAKEVEN_AFTER_TP1:['Nach TP1 nie ins Minus','Ausstieg'], RUG_DEV_SHARE:['Dev-Dump: Abfluss ≥ Anteil Dev-Kauf','Ausstieg'], RUG_PRICE_DROP_PCT:['Crash: Kurs −% in 1 Messung','Ausstieg'], TP1_SELL_FRACTION:['Davon verkaufen (0.5=50%)','Ausstieg'],
   STOP_LOSS_PCT:['Stop-Loss −%','Ausstieg'], HOLDER_DROP_PCT:['Holder-Rückgang −% → raus','Ausstieg'],
   HOLDER_DROP_MIN:['… mind. Holder weniger','Ausstieg'], HOLDER_CONFIRM_READS:['Holder-Einbruch bestätigen (Messungen)','Ausstieg'], TRAIL_AFTER_TP1_PCT:['Trailing nach TP1 −%','Ausstieg'],
   MAX_HOLD_S:['Max. Haltezeit (Sek.)','Ausstieg'], MAX_HOLD_MIN_PNL_PCT:['… außer Gewinn über %','Ausstieg'],
@@ -195,7 +197,7 @@ const LABELS = {
   PAPER_FEE_PCT_PER_SIDE:['Papier: Gebühr % je Seite','Papier-Test'], PAPER_SLIPPAGE_PCT_PER_SIDE:['Papier: Slippage % je Seite','Papier-Test'],
   GATE_MIN_TRADES:['Test: min. Trades','Papier-Test'], GATE_MIN_PROFIT_FACTOR:['Test: min. Profit-Faktor','Papier-Test'],
 };
-const STRAT = {snipe:'Kauft 1–4 s nach dem Launch, wenn der Dev sauber wirkt. Schnell raus, wenn es nicht läuft.',
+const STRAT = {snipe:'Prüft jeden Launch sofort, beobachtet 15 s und kauft nur, wenn der Dev hält und andere nachkaufen.',
   early:'Kauft in den ersten 90 s, wenn schnell SOL in die Curve fließt.', dex:'Kauft später nach DexScreener-Daten (langsamer).'};
 
 function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),2600); }

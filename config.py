@@ -53,6 +53,10 @@ class Settings:
     SNIPE_MAX_DEV_LAUNCHES: int = 1   # Dev hat in 24 h schon so viele Coins gestartet -> Spam, überspringen
     SNIPE_REQUIRE_TELEGRAM_OR_WEB: bool = True   # zusätzlich zum X-Link
     SNIPE_MAX_DELAY_S: float = 4.0    # Socials-Check dauert länger -> zu spät, nicht kaufen
+    SNIPE_CONFIRM_S: int = 15         # erst so lange beobachten: Dev darf nicht verkaufen ...
+    SNIPE_CONFIRM_MAX_S: int = 45     # ... spätestens bis hier kaufen, sonst verwerfen
+    SNIPE_MIN_OTHERS_SOL: float = 1.0 # andere Käufer (ohne Dev) haben mind. so viel SOL reingesteckt
+    SNIPE_MAX_DROP: float = 0.15      # max. Rückgang vom Hoch während der Bestätigung
     SNIPE_FAIL_AFTER_S: int = 45      # nach 45 s ...
     SNIPE_FAIL_MIN_PNL_PCT: float = 10.0  # ... nicht über +10 % -> raus (Snipes entscheiden sich schnell)
     POSITION_POLL_S: float = 1.5      # offene Trades so oft prüfen
@@ -93,8 +97,8 @@ class Settings:
     TP2_SELL_FRACTION: float = 0.5    # ... die Hälfte vom Rest
     BREAKEVEN_AFTER_TP1: bool = True  # nach TP1 fällt der Rest nie unter den Einstieg
     STOP_LOSS_PCT: float = 25.0
-    RUG_OUTFLOW_SOL: float = 1.5      # so viel SOL in 1 Messung aus der Curve abgezogen -> sofort raus
-    RUG_OUTFLOW_PCT: float = 25.0     # ... oder so viel % der Curve
+    RUG_DEV_SHARE: float = 0.8        # Abfluss in 1 Messung >= 80 % des Dev-Kaufs -> Dev-Dump, raus
+    RUG_PRICE_DROP_PCT: float = 20.0  # oder Kurs fällt in 1 Messung (1,5 s) um so viel %
     HOLDER_DROP_PCT: float = 10.0
     HOLDER_DROP_MIN: int = 3
     HOLDER_CONFIRM_READS: int = 2     # Holder-Einbruch muss 2x hintereinander gemessen werden
