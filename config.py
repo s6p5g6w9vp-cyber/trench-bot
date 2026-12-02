@@ -45,7 +45,17 @@ class Settings:
     REQUIRE_SOCIALS: bool = True
 
     # ---- Einstiegs-Art ----
-    ENTRY_MODE: str = "early"         # early = Früheinstieg über die Bonding Curve | dex = DexScreener (später)
+    ENTRY_MODE: str = "snipe"         # snipe = Kauf beim Launch | early = Früheinstieg (Curve) | dex = DexScreener
+
+    # ---- Sniper (Kauf in den ersten Sekunden nach dem Launch) ----
+    SNIPE_DEV_MIN_SOL: float = 0.5    # Dev kauft selbst mit (zeigt Einsatz) ...
+    SNIPE_DEV_MAX_SOL: float = 2.5    # ... aber nicht so viel, dass er dumpen kann
+    SNIPE_MAX_DEV_LAUNCHES: int = 1   # Dev hat in 24 h schon so viele Coins gestartet -> Spam, überspringen
+    SNIPE_REQUIRE_TELEGRAM_OR_WEB: bool = True   # zusätzlich zum X-Link
+    SNIPE_MAX_DELAY_S: float = 4.0    # Socials-Check dauert länger -> zu spät, nicht kaufen
+    SNIPE_FAIL_AFTER_S: int = 60      # nach 60 s noch nicht im Plus ...
+    SNIPE_FAIL_MIN_PNL_PCT: float = 15.0  # ... (unter +15 %) -> raus
+    POSITION_POLL_S: float = 1.5      # offene Trades so oft prüfen
 
     # ---- Früheinstieg (Bonding Curve, alle 4 s direkt von der Blockchain) ----
     CURVE_POLL_S: float = 4.0

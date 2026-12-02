@@ -129,6 +129,24 @@ def entry_check(w, cfg, now=None):
     return not fails, fails
 
 
+def snipe_check(m, socials, dev_launches, cfg):
+    """Entscheidung direkt beim Launch, nur mit den Launch-Daten. Rückgabe (kaufen?, gründe)."""
+    fails = []
+    dev_sol = float(m.get("solAmount") or 0)
+    if not (cfg.SNIPE_DEV_MIN_SOL <= dev_sol <= cfg.SNIPE_DEV_MAX_SOL):
+        fails.append(f"Dev-Kauf {dev_sol:.2f}")
+    if dev_launches > cfg.SNIPE_MAX_DEV_LAUNCHES:
+        fails.append(f"Serien-Dev ({dev_launches} Coins)")
+    if not socials.get("twitter"):
+        fails.append("kein X-Link")
+    if cfg.SNIPE_REQUIRE_TELEGRAM_OR_WEB and not (socials.get("telegram") or socials.get("website")):
+        fails.append("nur X")
+    name = (m.get("name") or "") + (m.get("symbol") or "")
+    if not name.strip() or len(m.get("symbol") or "") > 12:
+        fails.append("Name")
+    return not fails, fails
+
+
 def entry_check_early(w, cfg, now=None):
     """Früheinstieg: Geld fließt schnell rein, Market Cap ist aber erst wenig gestiegen."""
     now = now if now is not None else time.time()
@@ -177,6 +195,8 @@ class Position:
     closed_at: float = 0.0
     sell_fails: int = 0
     curve: str = ""                 # Bonding-Curve-Adresse (Preis direkt von der Blockchain)
+    pending: bool = False           # Sniper: Einstiegskurs = erster echter Kurs NACH dem Kauf
+    kind: str = ""                  # snipe | early | dex
     sells: list = field(default_factory=list)
     log: list = field(default_factory=list)
 
@@ -224,6 +244,9 @@ def exit_check(p, w, cfg, now=None):
     if p.tp1_done and mc < p.peak_mcap * (1 - cfg.TRAIL_AFTER_TP1_PCT / 100):
         return 1.0, f"Trailing nach TP1 ({pnl:+.0f}%)"
     held = now - p.opened
+    if p.kind == "snipe" and not p.tp1_done and held >= cfg.SNIPE_FAIL_AFTER_S \
+            and pnl < cfg.SNIPE_FAIL_MIN_PNL_PCT:
+        return 1.0, f"Snipe läuft nicht ({pnl:+.0f}%)"
     if held >= cfg.MAX_HOLD_S and pnl < cfg.MAX_HOLD_MIN_PNL_PCT:
         return 1.0, f"Zeit um ({pnl:+.0f}%)"
     if w and w.dex_ok and held > 180 and w.buys5 + w.sells5 < cfg.DEAD_MIN_TRADES_5M:
