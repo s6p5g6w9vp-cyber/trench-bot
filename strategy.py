@@ -263,7 +263,7 @@ def exit_check(p, w, cfg, now=None):
                     and r0 > 0 and out / r0 >= 0.15)
         crash = mc0 > 0 and (mc0 - mc1) / mc0 * 100 >= cfg.RUG_PRICE_DROP_PCT
         if dev_dump or crash:
-            why = "Dev-Dump" if dev_dump else "Crash"
+            why = "Großverkauf" if dev_dump else "Crash"
             return 1.0, f"{why} (−{out:.1f} SOL) {pnl:+.0f}%"
     # 2) Harter Stop
     if pnl <= -cfg.STOP_LOSS_PCT:
