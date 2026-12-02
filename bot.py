@@ -15,9 +15,9 @@ import aiohttp
 from aiohttp import web
 
 from config import load_settings
-from services import (Telegram, curve_mcaps_sol, dex_pairs, fetch_socials, holders, jup_mcaps,
+from services import (Telegram, curve_states, dex_pairs, fetch_socials, holders, jup_mcaps,
                       pp_trade, sol_balance, sol_usd)
-from strategy import (Position, Stats, TokenWatch, entry_check, exit_check,
+from strategy import (Position, Stats, TokenWatch, entry_check, entry_check_early, exit_check,
                       prefilter, sell_value)
 
 try:
@@ -31,8 +31,8 @@ log = logging.getLogger("memebot")
 HERE = os.path.dirname(os.path.abspath(__file__))
 WS_URL = "wss://pumpportal.fun/api/data"
 ICON_B64 = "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"
-HELIUS_DAILY_CALLS = 2500
-STRATEGY_VERSION = 2          # bei Strategie-Änderung erhöhen -> Papier-Test startet neu      # 10 Credits/Abfrage -> bleibt unter 1 Mio. Gratis-Credits/Monat
+HELIUS_DAILY_CALLS = 1000
+STRATEGY_VERSION = 3          # bei Strategie-Änderung erhöhen -> Papier-Test startet neu      # 10 Credits/Abfrage -> bleibt unter 1 Mio. Gratis-Credits/Monat
 
 
 def today():
@@ -88,7 +88,7 @@ class Bot:
             await self.save()
         # Beim Deploy läuft die alte Instanz kurz parallel -> erst nach 25 s handeln (sonst doppelte Trades)
         await asyncio.sleep(25)
-        await asyncio.gather(self.ws_loop(), self.market_loop(), self.position_loop(),
+        await asyncio.gather(self.ws_loop(), self.market_loop(), self.curve_loop(), self.position_loop(),
                              self.housekeeping_loop(), self.telegram_loop())
 
     def on_sigterm(self):
@@ -319,6 +319,8 @@ class Bot:
     async def market_loop(self):
         while True:
             await asyncio.sleep(8)
+            if self.cfg.ENTRY_MODE == "early":
+                continue
             try:
                 mints = [m for m in self.watches if m not in self.positions]
                 if not mints:
@@ -348,21 +350,12 @@ class Bot:
         while True:
             await asyncio.sleep(2)
             try:
+                now = time.time()
                 mints = list(self.positions.keys())
                 if not mints:
                     continue
-                got = set()
-                # 1) Bonding Curve direkt (eigener Helius-Key, keine fremden Limits)
-                if self.sol_usd:
-                    curves = {m: self.positions[m].curve for m in mints}
-                    for mint, mc_sol in (await curve_mcaps_sol(self.session, self.cfg, curves)).items():
-                        w = self.watches.get(mint)
-                        if w and mc_sol > 0:
-                            mc = mc_sol * self.sol_usd
-                            w.mcap = mc
-                            w.peak_mcap = max(w.peak_mcap, mc)
-                            w.has_data = True
-                            got.add(mint)
+                # Coins mit frischem Curve-Preis versorgt der curve_loop; hier nur migrierte/fehlende
+                got = {m for m in mints if self.watches.get(m) and now - self.watches[m].curve_t < 8}
                 # 2) Kauf/Verkauf-Zahlen + migrierte Coins von DexScreener (wenn nicht gesperrt)
                 pairs = {}
                 if not self._pos_dex_skip(mints, got):
@@ -387,6 +380,42 @@ class Bot:
                     await self.evaluate(mint)
             except Exception as e:  # noqa: BLE001
                 log.exception("Positions-Loop: %s", e)
+
+    async def curve_loop(self):
+        """Liest alle CURVE_POLL_S Sekunden die Bonding Curves aller frischen Coins + offenen Trades
+        in EINER Helius-Abfrage (1 Credit)."""
+        while True:
+            await asyncio.sleep(self.cfg.CURVE_POLL_S)
+            try:
+                if not self.cfg.HELIUS_API_KEY:
+                    continue
+                if not self.sol_usd:
+                    self.sol_usd = await sol_usd(self.session)
+                    if not self.sol_usd:
+                        continue
+                now = time.time()
+                keys = {}
+                for m, p in self.positions.items():
+                    if p.curve:
+                        keys[m] = p.curve
+                if self.cfg.ENTRY_MODE == "early":
+                    fresh = sorted((w for m, w in self.watches.items()
+                                    if m not in self.positions and w.curve
+                                    and w.age(now) <= self.cfg.EARLY_MAX_AGE_S + 5),
+                                   key=lambda w: w.created, reverse=True)
+                    for w in fresh[:100 - len(keys)]:
+                        keys[w.mint] = w.curve
+                if not keys:
+                    continue
+                states = await curve_states(self.session, self.cfg, keys)
+                for mint, (mc_sol, real_sol) in states.items():
+                    w = self.watches.get(mint)
+                    if w:
+                        w.update_curve(mc_sol, real_sol, self.sol_usd, now)
+                for mint in keys:
+                    await self.evaluate(mint)
+            except Exception as e:  # noqa: BLE001
+                log.exception("Curve-Loop: %s", e)
 
     def _pos_dex_skip(self, mints, got):
         """DexScreener für Positionen nur alle 10 s, wenn der Curve-Preis schon da ist."""
@@ -414,17 +443,18 @@ class Bot:
         if p:
             if p.closing or p.closed_at or self.stopping:
                 return
-            await self.refresh_holders(w, 12)
+            await self.refresh_holders(w, 20)
             frac, why = exit_check(p, w, self.cfg)
             if frac > 0:
                 await self.sell(p, frac, why)
             return
         if mint in self.buying or not self.can_open() or self.stopping:
             return
-        ok, _ = entry_check(w, self.cfg)
+        check = entry_check_early if self.cfg.ENTRY_MODE == "early" else entry_check
+        ok, _ = check(w, self.cfg)
         if ok and self.cfg.HELIUS_API_KEY:
             await self.refresh_holders(w, 20)
-            ok, _ = entry_check(w, self.cfg)
+            ok, _ = check(w, self.cfg)
         if ok:
             await self.buy(w)
 
@@ -456,8 +486,12 @@ class Bot:
             self.positions[w.mint] = p
             tag = "📝 PAPIER-KAUF" if mode == "paper" else "🟢 KAUF"
             hold = f" | Holder {w.holders}" if w.holders is not None else ""
-            await self.event("buy", f"{tag} {w.symbol}\nMC ${w.mcap:,.0f} | 5m: {w.buys5} Käufe / "
-                                    f"{w.sells5} Verk. | {w.chg5:+.0f}%{hold}\n"
+            if w.samples:
+                info = (f"MC ${w.mcap:,.0f} ({w.mc_sol:.0f} SOL) | Alter {w.age():.0f}s | "
+                        f"Zufluss {w.real_sol - w.dev_buy_sol:.1f} SOL{hold}")
+            else:
+                info = f"MC ${w.mcap:,.0f} | 5m: {w.buys5} Käufe / {w.sells5} Verk. | {w.chg5:+.0f}%{hold}"
+            await self.event("buy", f"{tag} {w.symbol}\n{info}\n"
                                     f"https://axiom.trade/meme/{w.mint}")
         finally:
             self.buying.discard(w.mint)
@@ -529,7 +563,9 @@ class Bot:
                     self.day_loss_sol = 0.0
                     self.day_seen = self.day_watched = self.day_helius = 0
                 for mint, w in list(self.watches.items()):
-                    if mint not in self.positions and w.age(now) > self.cfg.MAX_AGE_S:
+                    max_age = (self.cfg.EARLY_MAX_AGE_S + 10 if self.cfg.ENTRY_MODE == "early"
+                               else self.cfg.MAX_AGE_S)
+                    if mint not in self.positions and w.age(now) > max_age:
                         self.watches.pop(mint, None)
                 if now - last_bal > 60:
                     last_bal = now

@@ -151,12 +151,18 @@ const LABELS = {
   PAPER_USES_DAY_LIMIT:['Tageslimit auch im Papier-Modus','Risiko'], AUTO_LIVE:['Nach Test automatisch live','Risiko'],
   SLIPPAGE_PCT:['Slippage %','Risiko'], PRIORITY_FEE_SOL:['Priority-Fee (SOL)','Risiko'],
   DEV_BUY_MAX_SOL:['Dev-Kauf max. (SOL)','Vorfilter'], REQUIRE_TWITTER:['X-Link Pflicht','Vorfilter'], REQUIRE_SOCIALS:['Socials Pflicht','Vorfilter'],
-  MIN_AGE_S:['Frühester Kauf (Sek.)','Einstieg'], MAX_AGE_S:['Beobachten bis (Sek.)','Einstieg'], MAX_WATCHING:['Max. Coins auf Radar','Einstieg'],
-  MIN_MCAP_USD:['Market Cap min. ($)','Einstieg'], MAX_MCAP_USD:['Market Cap max. ($)','Einstieg'],
-  MIN_BUYS_5M:['Käufe in 5 Min. min.','Einstieg'], MIN_BUY_SELL_RATIO:['Käufe/Verkäufe min.','Einstieg'],
-  MIN_VOL_5M_USD:['Volumen 5 Min. min. ($)','Einstieg'], MIN_CHANGE_5M_PCT:['Kurs +% in 5 Min. min.','Einstieg'], MAX_CHANGE_5M_PCT:['Kurs +% in 5 Min. max. (überhitzt)','Einstieg'],
-  MAX_DRAWDOWN_FROM_PEAK:['Max. Rückgang vom Hoch (0.2=20%)','Einstieg'],
-  MIN_HOLDERS:['Holder min. (Helius)','Einstieg'], MAX_TOP_HOLDER_PCT:['Top-Holder max. % (Helius)','Einstieg'],
+  ENTRY_MODE:['Einstieg: early oder dex','Früheinstieg'], CURVE_POLL_S:['Curve abfragen alle (Sek.)','Früheinstieg'],
+  EARLY_MIN_AGE_S:['Frühester Kauf (Sek.)','Früheinstieg'], EARLY_MAX_AGE_S:['Spätester Kauf (Sek.)','Früheinstieg'],
+  EARLY_MIN_MC_SOL:['MC min. (SOL, Start ≈ 28)','Früheinstieg'], EARLY_MAX_MC_SOL:['MC max. (SOL)','Früheinstieg'],
+  EARLY_MIN_INFLOW_SOL:['Zufluss min. (SOL, ohne Dev)','Früheinstieg'], EARLY_INFLOW_15S_SOL:['Frischer Zufluss in 12 s (SOL)','Früheinstieg'],
+  EARLY_MAX_DROP:['Max. Rückgang vom Hoch (0.12=12%)','Früheinstieg'], EARLY_MIN_HOLDERS:['Holder min.','Früheinstieg'],
+  EARLY_MAX_TOP_PCT:['Top-Holder max. %','Früheinstieg'],
+  MIN_AGE_S:['Frühester Kauf (Sek.)','DexScreener-Einstieg'], MAX_AGE_S:['Beobachten bis (Sek.)','DexScreener-Einstieg'], MAX_WATCHING:['Max. Coins auf Radar','Einstieg'],
+  MIN_MCAP_USD:['Market Cap min. ($)','DexScreener-Einstieg'], MAX_MCAP_USD:['Market Cap max. ($)','DexScreener-Einstieg'],
+  MIN_BUYS_5M:['Käufe in 5 Min. min.','DexScreener-Einstieg'], MIN_BUY_SELL_RATIO:['Käufe/Verkäufe min.','DexScreener-Einstieg'],
+  MIN_VOL_5M_USD:['Volumen 5 Min. min. ($)','DexScreener-Einstieg'], MIN_CHANGE_5M_PCT:['Kurs +% in 5 Min. min.','DexScreener-Einstieg'], MAX_CHANGE_5M_PCT:['Kurs +% in 5 Min. max. (überhitzt)','DexScreener-Einstieg'],
+  MAX_DRAWDOWN_FROM_PEAK:['Max. Rückgang vom Hoch (0.2=20%)','DexScreener-Einstieg'],
+  MIN_HOLDERS:['Holder min. (Helius)','DexScreener-Einstieg'], MAX_TOP_HOLDER_PCT:['Top-Holder max. % (Helius)','DexScreener-Einstieg'],
   TP1_PCT:['Take-Profit 1 bei +%','Ausstieg'], TP1_SELL_FRACTION:['Davon verkaufen (0.5=50%)','Ausstieg'],
   STOP_LOSS_PCT:['Stop-Loss −%','Ausstieg'], HOLDER_DROP_PCT:['Holder-Rückgang −% → raus','Ausstieg'],
   HOLDER_DROP_MIN:['… mind. Holder weniger','Ausstieg'], HOLDER_CONFIRM_READS:['Holder-Einbruch bestätigen (Messungen)','Ausstieg'], TRAIL_AFTER_TP1_PCT:['Trailing nach TP1 −%','Ausstieg'],
@@ -243,8 +249,8 @@ function render(){
   $('radar').innerHTML = S.watch.map(w=>`
     <div class="card" style="padding:12px 14px">
       <div class="row"><b>${esc(w.symbol)} <span class="mut" style="font-weight:400">${esc(w.name).slice(0,18)}</span></b><span class="mut">${fmtT(w.age)}</span></div>
-      <div class="row" style="margin-top:6px"><span>$${w.mcap.toLocaleString('de')}</span><span class="${w.chg5>=0?'g':'r'}">${w.chg5>=0?'+':''}${w.chg5}%</span></div>
-      <div style="margin-top:6px"><span class="chip">🟢 ${w.buys5}</span><span class="chip">🔴 ${w.sells5}</span><span class="chip">Vol $${w.vol5.toLocaleString('de')}</span>${w.holders!=null?`<span class="chip">👥 ${w.holders}</span>`:''}${w.x?'<span class="chip">𝕏</span>':''}</div>
+      <div class="row" style="margin-top:6px"><span>$${w.mcap.toLocaleString('de')}</span>${w.mc_sol?'':`<span class="${w.chg5>=0?'g':'r'}">${w.chg5>=0?'+':''}${w.chg5}%</span>`}</div>
+      <div style="margin-top:6px">${w.mc_sol?`<span class="chip">${w.mc_sol} SOL</span><span class="chip">💧 ${w.inflow} SOL</span>`:`<span class="chip">🟢 ${w.buys5}</span><span class="chip">🔴 ${w.sells5}</span><span class="chip">Vol $${w.vol5.toLocaleString('de')}</span>`}${w.holders!=null?`<span class="chip">👥 ${w.holders}</span>`:''}${w.x?'<span class="chip">𝕏</span>':''}</div>
     </div>`).join('') || '<div class="card mut">Noch keine Marktdaten …</div>';
 
   $('events').innerHTML = S.events.map(e=>`<div class="ev"><span class="t">${new Date(e.t*1000).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})}</span>${esc(e.text)}</div>`).join('') || '<div class="ev mut">Noch nichts passiert.</div>';

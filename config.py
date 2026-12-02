@@ -44,10 +44,25 @@ class Settings:
     REQUIRE_TWITTER: bool = True
     REQUIRE_SOCIALS: bool = True
 
+    # ---- Einstiegs-Art ----
+    ENTRY_MODE: str = "early"         # early = Früheinstieg über die Bonding Curve | dex = DexScreener (später)
+
+    # ---- Früheinstieg (Bonding Curve, alle 4 s direkt von der Blockchain) ----
+    CURVE_POLL_S: float = 4.0
+    EARLY_MIN_AGE_S: int = 8
+    EARLY_MAX_AGE_S: int = 90
+    EARLY_MIN_MC_SOL: float = 32.0    # Start = ca. 28 SOL -> schon etwas gelaufen ...
+    EARLY_MAX_MC_SOL: float = 55.0    # ... aber noch nicht explodiert
+    EARLY_MIN_INFLOW_SOL: float = 3.0 # SOL, die Käufer (ohne Dev) reingesteckt haben
+    EARLY_INFLOW_15S_SOL: float = 1.0 # davon in den letzten ~15 s (Beschleunigung)
+    EARLY_MAX_DROP: float = 0.12      # max. Rückgang vom bisherigen Hoch
+    EARLY_MIN_HOLDERS: int = 12
+    EARLY_MAX_TOP_PCT: float = 12.0   # größter Holder (ohne Curve) max. % der Supply
+
     # ---- Beobachtung ----
     MIN_AGE_S: int = 20
     MAX_AGE_S: int = 300
-    MAX_WATCHING: int = 30            # 1 DexScreener-Abfrage alle 5 s (Gratis-Limit)
+    MAX_WATCHING: int = 90            # max. 100 Curves pro Abfrage (inkl. offene Trades)
 
     # ---- Einstiegssignal (Werte aus DexScreener, 5-Min-Fenster) ----
     MIN_MCAP_USD: float = 6000

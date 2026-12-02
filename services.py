@@ -223,9 +223,10 @@ async def sol_balance(session, cfg):
 
 
 # ---------------------------------------------------------------- Bonding Curve direkt (Helius, eigener Key)
-async def curve_mcaps_sol(session, cfg, curves):
-    """{mint: curve_adresse} -> {mint: market_cap_in_SOL}. Liest die pump.fun-Bonding-Curve
-    direkt von der Blockchain (1 Credit für bis zu 100 Coins). Fertig migrierte Coins fehlen."""
+async def curve_states(session, cfg, curves):
+    """{mint: curve_adresse} -> {mint: (market_cap_SOL, SOL_in_der_Curve)}. Liest die pump.fun-
+    Bonding-Curve direkt von der Blockchain (1 Helius-Credit für bis zu 100 Coins).
+    Fertig migrierte Coins fehlen im Ergebnis."""
     if not cfg.HELIUS_API_KEY or not curves:
         return {}
     mints = [m for m, c in curves.items() if c][:100]
@@ -245,11 +246,11 @@ async def curve_mcaps_sol(session, cfg, curves):
     for mint, acc in zip(mints, vals):
         try:
             raw = base64.b64decode(acc["data"][0])
-            v_tok, v_sol, _rt, _rs, _sup, complete = struct.unpack_from("<QQQQQ?", raw, 8)
+            v_tok, v_sol, _rt, real_sol, _sup, complete = struct.unpack_from("<QQQQQ?", raw, 8)
             if complete or not v_tok:
                 continue
             price_sol = (v_sol / 1e9) / (v_tok / 1e6)
-            out[mint] = price_sol * 1_000_000_000
+            out[mint] = (price_sol * 1_000_000_000, real_sol / 1e9)
         except Exception:  # noqa: BLE001
             continue
     return out

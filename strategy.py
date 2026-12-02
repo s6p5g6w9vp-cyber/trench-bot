@@ -22,6 +22,13 @@ class TokenWatch:
         self.vol5 = 0.0
         self.chg5 = 0.0
         self.last_data = 0.0
+        self.dex_ok = False            # Kauf/Verkauf-Zahlen von DexScreener vorhanden
+        # Bonding Curve (Früheinstieg)
+        self.mc_sol = 0.0
+        self.peak_mc_sol = 0.0
+        self.real_sol = 0.0
+        self.samples = []              # (zeit, mc_sol, real_sol)
+        self.curve_t = 0.0
         # Holder (Helius, optional)
         self.holders = None
         self.top_pct = None
@@ -35,14 +42,37 @@ class TokenWatch:
         if mc <= 0:
             return
         self.has_data = True
-        self.mcap = mc
-        self.peak_mcap = max(self.peak_mcap, mc)
+        self.dex_ok = True
+        if not self.curve_t or now - self.curve_t > 8:   # Curve-Preis ist aktueller
+            self.mcap = mc
+            self.peak_mcap = max(self.peak_mcap, mc)
         t5 = (pair.get("txns") or {}).get("m5") or {}
         self.buys5 = int(t5.get("buys") or 0)
         self.sells5 = int(t5.get("sells") or 0)
         self.vol5 = float((pair.get("volume") or {}).get("m5") or 0)
         self.chg5 = float((pair.get("priceChange") or {}).get("m5") or 0)
         self.last_data = now
+
+    def update_curve(self, mc_sol, real_sol, sol_usd, now=None):
+        now = now if now is not None else time.time()
+        self.mc_sol = mc_sol
+        self.peak_mc_sol = max(self.peak_mc_sol, mc_sol)
+        self.real_sol = real_sol
+        self.samples = (self.samples + [(now, mc_sol, real_sol)])[-40:]
+        self.curve_t = now
+        if sol_usd:
+            self.mcap = mc_sol * sol_usd
+            self.peak_mcap = max(self.peak_mcap, self.mcap)
+            self.has_data = True
+            self.last_data = now
+
+    def inflow_since(self, seconds, now=None):
+        """SOL, die in den letzten `seconds` netto in die Curve geflossen sind."""
+        now = now if now is not None else time.time()
+        old = [s for s in self.samples if now - s[0] >= seconds]
+        if not old or not self.samples:
+            return None
+        return self.samples[-1][2] - old[-1][2]
 
     def set_holders(self, count, top_pct, now=None):
         self.holder_hist = (self.holder_hist + [count])[-3:]
@@ -57,7 +87,8 @@ class TokenWatch:
         return {"mint": self.mint, "symbol": self.symbol, "name": self.name,
                 "age": int(self.age()), "mcap": round(self.mcap), "buys5": self.buys5,
                 "sells5": self.sells5, "vol5": round(self.vol5), "chg5": round(self.chg5, 1),
-                "holders": self.holders, "top": None if self.top_pct is None else round(self.top_pct, 1),
+                "holders": self.holders, "mc_sol": round(self.mc_sol, 1),
+                "inflow": round(max(self.real_sol - self.dev_buy_sol, 0), 2), "top": None if self.top_pct is None else round(self.top_pct, 1),
                 "x": bool(self.socials.get("twitter"))}
 
 
@@ -94,6 +125,37 @@ def entry_check(w, cfg, now=None):
     if w.holders is not None and w.holders < cfg.MIN_HOLDERS:
         fails.append(f"Holder {w.holders}")
     if w.top_pct is not None and w.top_pct > cfg.MAX_TOP_HOLDER_PCT:
+        fails.append(f"Top-Holder {w.top_pct:.0f}%")
+    return not fails, fails
+
+
+def entry_check_early(w, cfg, now=None):
+    """Früheinstieg: Geld fließt schnell rein, Market Cap ist aber erst wenig gestiegen."""
+    now = now if now is not None else time.time()
+    fails = []
+    if not w.samples:
+        return False, ["noch keine Curve-Daten"]
+    age = w.age(now)
+    if age < cfg.EARLY_MIN_AGE_S:
+        fails.append("zu jung")
+    if age > cfg.EARLY_MAX_AGE_S:
+        fails.append("zu alt")
+    if not (cfg.EARLY_MIN_MC_SOL <= w.mc_sol <= cfg.EARLY_MAX_MC_SOL):
+        fails.append(f"MC {w.mc_sol:.0f} SOL")
+    community = w.real_sol - w.dev_buy_sol
+    if community < cfg.EARLY_MIN_INFLOW_SOL:
+        fails.append(f"Zufluss {community:.1f} SOL")
+    recent = w.inflow_since(12, now)
+    if recent is None or recent < cfg.EARLY_INFLOW_15S_SOL:
+        fails.append("kein frischer Zufluss")
+    if w.peak_mc_sol and w.mc_sol < w.peak_mc_sol * (1 - cfg.EARLY_MAX_DROP):
+        fails.append("fällt vom Hoch")
+    last = [s[1] for s in w.samples[-4:]]
+    if len(last) >= 3 and sum(1 for a, b in zip(last, last[1:]) if b < a * 0.99) > 1:
+        fails.append("unruhig")
+    if w.holders is not None and w.holders < cfg.EARLY_MIN_HOLDERS:
+        fails.append(f"Holder {w.holders}")
+    if w.top_pct is not None and w.top_pct > cfg.EARLY_MAX_TOP_PCT:
         fails.append(f"Top-Holder {w.top_pct:.0f}%")
     return not fails, fails
 
@@ -164,7 +226,7 @@ def exit_check(p, w, cfg, now=None):
     held = now - p.opened
     if held >= cfg.MAX_HOLD_S and pnl < cfg.MAX_HOLD_MIN_PNL_PCT:
         return 1.0, f"Zeit um ({pnl:+.0f}%)"
-    if w and w.has_data and held > 180 and w.buys5 + w.sells5 < cfg.DEAD_MIN_TRADES_5M:
+    if w and w.dex_ok and held > 180 and w.buys5 + w.sells5 < cfg.DEAD_MIN_TRADES_5M:
         return 1.0, f"Kein Handel mehr ({pnl:+.0f}%)"
     return 0.0, None
 
