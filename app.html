@@ -166,7 +166,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LABELS = {
   SNIPE_DEV_MIN_SOL:['Dev-Kauf min. (SOL)','Sniper'], SNIPE_DEV_MAX_SOL:['Dev-Kauf max. (SOL)','Sniper'],
-  SNIPE_MAX_DEV_LAUNCHES:['Max. Launches des Devs in 24 h','Sniper'], SNIPE_REQUIRE_TELEGRAM_OR_WEB:['Telegram/Website zusätzlich Pflicht','Sniper'],
+  SNIPE_MAX_DEV_LAUNCHES:['Max. Launches des Devs in 24 h','Sniper'], SNIPE_REQUIRE_X:['X-Link Pflicht','Sniper'], SNIPE_REQUIRE_TELEGRAM_OR_WEB:['Telegram/Website Pflicht','Sniper'],
   SNIPE_MAX_DELAY_S:['Max. Verzögerung bis Kauf (Sek.)','Sniper'], SNIPE_FAIL_AFTER_S:['Läuft nicht nach (Sek.) …','Sniper'],
   SNIPE_FAIL_MIN_PNL_PCT:['… unter +% → raus','Sniper'], SNIPE_CONFIRM_S:['Bestätigung: beobachten (Sek.)','Sniper'],
   SNIPE_CONFIRM_MAX_S:['Bestätigung: spätestens (Sek.)','Sniper'], SNIPE_MIN_OTHERS_SOL:['Nachkäufer min. (SOL)','Sniper'],

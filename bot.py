@@ -357,13 +357,17 @@ class Bot:
         if not ok:
             self.skip(fails[0])
             return
-        async with self.socials_sem:
-            try:
-                socials = await asyncio.wait_for(fetch_socials(self.session, m.get("uri")),
-                                                 self.cfg.SNIPE_MAX_DELAY_S)
-            except asyncio.TimeoutError:
-                self.skip("Socials zu langsam")
-                return
+        socials = {}
+        if self.cfg.SNIPE_REQUIRE_X or self.cfg.SNIPE_REQUIRE_TELEGRAM_OR_WEB:
+            async with self.socials_sem:
+                try:
+                    socials = await asyncio.wait_for(fetch_socials(self.session, m.get("uri")),
+                                                     self.cfg.SNIPE_MAX_DELAY_S)
+                except asyncio.TimeoutError:
+                    self.skip("Socials zu langsam")
+                    return
+        else:   # Socials nur zur Info nachladen, blockiert den Snipe nicht
+            asyncio.create_task(self._load_socials_later(m))
         ok, fails = snipe_check(m, socials, launches, self.cfg)
         if not ok:
             self.skip(fails[0])
@@ -379,6 +383,16 @@ class Bot:
         w.snipe = True               # Kandidat: wird 15 s bestätigt, dann gekauft
         self.watches[mint] = w
         self.day_watched += 1
+
+    async def _load_socials_later(self, m):
+        try:
+            async with self.socials_sem:
+                soc = await asyncio.wait_for(fetch_socials(self.session, m.get("uri")), 6)
+            w = self.watches.get(m.get("mint"))
+            if w:
+                w.socials = soc
+        except Exception:  # noqa: BLE001
+            pass
 
     # ------------------------------------------------------------ Marktdaten + Entscheidungen
     async def market_loop(self):

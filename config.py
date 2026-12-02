@@ -51,6 +51,7 @@ class Settings:
     SNIPE_DEV_MIN_SOL: float = 0.0    # Dev-Kauf egal (86 % der Devs kaufen <0,5 SOL) ...
     SNIPE_DEV_MAX_SOL: float = 4.0    # ... nur nicht riesig (Dump-Gefahr)
     SNIPE_MAX_DEV_LAUNCHES: int = 1   # Dev hat in 24 h schon so viele Coins gestartet -> Spam, überspringen
+    SNIPE_REQUIRE_X: bool = False     # X-Link Pflicht? (aus: mehr Trades, Bestätigung filtert Müll)
     SNIPE_REQUIRE_TELEGRAM_OR_WEB: bool = False  # X-Link reicht
     SNIPE_MAX_DELAY_S: float = 4.0    # Socials-Check dauert länger -> zu spät, nicht kaufen
     SNIPE_CONFIRM_S: int = 10         # erst so lange beobachten: Dev darf nicht verkaufen ...

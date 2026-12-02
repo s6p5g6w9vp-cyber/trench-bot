@@ -137,7 +137,7 @@ def snipe_check(m, socials, dev_launches, cfg):
         fails.append(f"Dev-Kauf {dev_sol:.2f}")
     if dev_launches > cfg.SNIPE_MAX_DEV_LAUNCHES:
         fails.append(f"Serien-Dev ({dev_launches} Coins)")
-    if not socials.get("twitter"):
+    if cfg.SNIPE_REQUIRE_X and not socials.get("twitter"):
         fails.append("kein X-Link")
     if cfg.SNIPE_REQUIRE_TELEGRAM_OR_WEB and not (socials.get("telegram") or socials.get("website")):
         fails.append("nur X")
