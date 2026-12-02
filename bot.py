@@ -316,11 +316,15 @@ class Bot:
     # ------------------------------------------------------------ Marktdaten + Entscheidungen
     async def market_loop(self):
         while True:
-            await asyncio.sleep(5)
+            await asyncio.sleep(6)
             try:
                 mints = [m for m in self.watches if m not in self.positions]
                 if not mints:
                     continue
+                # Budget: max. 12 Coins pro Runde, reihum (Positionen haben Vorrang im eigenen Loop)
+                if len(mints) > 12:
+                    self._rr = (getattr(self, "_rr", 0) + 12) % len(mints)
+                    mints = (mints[self._rr:] + mints[:self._rr])[:12]
                 pairs = await dex_pairs(self.session, mints)
                 for mint, pair in pairs.items():
                     w = self.watches.get(mint)

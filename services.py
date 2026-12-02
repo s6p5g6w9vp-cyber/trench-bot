@@ -77,10 +77,13 @@ async def fetch_socials(session, uri):
 
 # ---------------------------------------------------------------- DexScreener (kostenlos)
 class _Limiter:
-    """Hält Abfragen unter dem Gratis-Limit und pausiert nach einer Sperre (HTTP 429)."""
+    """Gratis-Limit von DexScreener: zählt abgefragte Adressen (nicht nur Anfragen).
+    Token-Bucket mit `per_min` Adressen pro Minute + Pause nach Sperre (HTTP 429)."""
     def __init__(self, per_min):
-        self.gap = 60.0 / per_min
-        self.next_ok = 0.0
+        self.rate = per_min / 60.0
+        self.cap = float(per_min) / 4
+        self.tokens = self.cap
+        self.t = time.monotonic()
         self.block_until = 0.0
         self.backoff = 0.0
         self.lock = asyncio.Lock()
@@ -89,23 +92,28 @@ class _Limiter:
     def blocked(self):
         return time.monotonic() < self.block_until
 
-    async def wait(self):
+    async def wait(self, n=1):
         async with self.lock:
-            now = time.monotonic()
-            if self.next_ok > now:
-                await asyncio.sleep(self.next_ok - now)
-            self.next_ok = time.monotonic() + self.gap
+            while True:
+                now = time.monotonic()
+                self.tokens = min(self.cap, self.tokens + (now - self.t) * self.rate)
+                self.t = now
+                if self.tokens >= n:
+                    self.tokens -= n
+                    return
+                await asyncio.sleep((n - self.tokens) / self.rate)
 
     def hit_limit(self):
         self.backoff = min(max(self.backoff * 2, 15.0), 120.0)
         self.block_until = time.monotonic() + self.backoff
+        self.tokens = 0
         log.warning("DexScreener Limit – Pause %.0f s", self.backoff)
 
     def ok(self):
         self.backoff = 0.0
 
 
-DEX = _Limiter(per_min=50)
+DEX = _Limiter(per_min=200)
 
 
 async def dex_pairs(session, mints):
@@ -114,8 +122,8 @@ async def dex_pairs(session, mints):
     for i in range(0, len(mints), 30):
         if DEX.blocked:
             return out
-        await DEX.wait()
         chunk = mints[i:i + 30]
+        await DEX.wait(len(chunk))
         url = "https://api.dexscreener.com/tokens/v1/solana/" + ",".join(chunk)
         try:
             async with session.get(url, timeout=aiohttp.ClientTimeout(total=8)) as r:
