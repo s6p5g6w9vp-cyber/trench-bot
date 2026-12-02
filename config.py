@@ -47,7 +47,7 @@ class Settings:
     # ---- Beobachtung ----
     MIN_AGE_S: int = 20
     MAX_AGE_S: int = 300
-    MAX_WATCHING: int = 60
+    MAX_WATCHING: int = 30            # 1 DexScreener-Abfrage alle 5 s (Gratis-Limit)
 
     # ---- Einstiegssignal (Werte aus DexScreener, 5-Min-Fenster) ----
     MIN_MCAP_USD: float = 6000

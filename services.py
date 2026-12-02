@@ -1,7 +1,9 @@
 """Netzwerk: PumpPortal (Handel), Coin-Metadaten, DexScreener, Helius, Telegram (Push + Speicher)."""
+import asyncio
 import json
 import logging
 import re
+import time
 
 import aiohttp
 
@@ -74,20 +76,56 @@ async def fetch_socials(session, uri):
 
 
 # ---------------------------------------------------------------- DexScreener (kostenlos)
+class _Limiter:
+    """Hält Abfragen unter dem Gratis-Limit und pausiert nach einer Sperre (HTTP 429)."""
+    def __init__(self, per_min):
+        self.gap = 60.0 / per_min
+        self.next_ok = 0.0
+        self.block_until = 0.0
+        self.backoff = 0.0
+        self.lock = asyncio.Lock()
+
+    @property
+    def blocked(self):
+        return time.monotonic() < self.block_until
+
+    async def wait(self):
+        async with self.lock:
+            now = time.monotonic()
+            if self.next_ok > now:
+                await asyncio.sleep(self.next_ok - now)
+            self.next_ok = time.monotonic() + self.gap
+
+    def hit_limit(self):
+        self.backoff = min(max(self.backoff * 2, 15.0), 120.0)
+        self.block_until = time.monotonic() + self.backoff
+        log.warning("DexScreener Limit – Pause %.0f s", self.backoff)
+
+    def ok(self):
+        self.backoff = 0.0
+
+
+DEX = _Limiter(per_min=50)
+
+
 async def dex_pairs(session, mints):
     """Marktdaten für bis zu 30 Coins pro Abfrage. Rückgabe {mint: bestes_pair}."""
     out = {}
     for i in range(0, len(mints), 30):
+        if DEX.blocked:
+            return out
+        await DEX.wait()
         chunk = mints[i:i + 30]
         url = "https://api.dexscreener.com/tokens/v1/solana/" + ",".join(chunk)
         try:
             async with session.get(url, timeout=aiohttp.ClientTimeout(total=8)) as r:
                 if r.status == 429:
-                    log.warning("DexScreener Limit erreicht")
+                    DEX.hit_limit()
                     return out
                 data = await r.json(content_type=None)
+                DEX.ok()
         except Exception as e:  # noqa: BLE001
-            log.warning("DexScreener Fehler: %s", e)
+            log.warning("DexScreener Fehler: %s", type(e).__name__)
             continue
         for pair in data if isinstance(data, list) else []:
             mint = ((pair.get("baseToken") or {}).get("address"))
@@ -97,6 +135,34 @@ async def dex_pairs(session, mints):
             best = out.get(mint)
             if best is None or liq > float((best.get("liquidity") or {}).get("usd") or 0):
                 out[mint] = pair
+    return out
+
+
+# ---------------------------------------------------------------- Jupiter (kostenlos, Ersatz-Preis)
+_JUP_NEXT = 0.0
+
+
+async def jup_mcaps(session, mints):
+    """Market Cap in $ aus dem Jupiter-Preis (pump.fun: 1 Mrd. Tokens). Für offene Trades,
+    falls DexScreener gerade sperrt."""
+    global _JUP_NEXT
+    if not mints or time.monotonic() < _JUP_NEXT:
+        return {}
+    _JUP_NEXT = time.monotonic() + 3.0      # ohne Key max. 0,5 Abfragen/s
+    try:
+        async with session.get("https://api.jup.ag/price/v3", params={"ids": ",".join(mints[:50])},
+                               timeout=aiohttp.ClientTimeout(total=6)) as r:
+            if r.status != 200:
+                return {}
+            data = await r.json(content_type=None)
+    except Exception:  # noqa: BLE001
+        return {}
+    out = {}
+    for m, v in (data or {}).items():
+        try:
+            out[m] = float(v.get("usdPrice")) * 1_000_000_000
+        except (TypeError, ValueError, AttributeError):
+            pass
     return out
 
 

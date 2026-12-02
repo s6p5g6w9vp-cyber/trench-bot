@@ -15,7 +15,7 @@ import aiohttp
 from aiohttp import web
 
 from config import load_settings
-from services import Telegram, dex_pairs, fetch_socials, holders, pp_trade, sol_balance
+from services import Telegram, dex_pairs, fetch_socials, holders, jup_mcaps, pp_trade, sol_balance
 from strategy import (Position, Stats, TokenWatch, entry_check, exit_check,
                       prefilter, sell_value)
 
@@ -316,7 +316,7 @@ class Bot:
     # ------------------------------------------------------------ Marktdaten + Entscheidungen
     async def market_loop(self):
         while True:
-            await asyncio.sleep(4)
+            await asyncio.sleep(5)
             try:
                 mints = [m for m in self.watches if m not in self.positions]
                 if not mints:
@@ -332,9 +332,9 @@ class Bot:
                 log.exception("Markt-Loop: %s", e)
 
     async def position_loop(self):
-        """Offene Positionen öfter prüfen (1,5 s) -> Stop-Loss greift früher."""
+        """Offene Positionen alle 2 s prüfen -> Stop-Loss greift früher."""
         while True:
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(2)
             try:
                 mints = list(self.positions.keys())
                 if not mints:
@@ -344,6 +344,14 @@ class Bot:
                     w = self.watches.get(mint)
                     if w:
                         w.update_market(pair)
+                missing = [m for m in mints if m not in pairs]
+                if missing:   # DexScreener sperrt/fehlt -> Preis von Jupiter
+                    for mint, mc in (await jup_mcaps(self.session, missing)).items():
+                        w = self.watches.get(mint)
+                        if w and mc > 0:
+                            w.mcap = mc
+                            w.peak_mcap = max(w.peak_mcap, mc)
+                            w.has_data = True
                 for mint in mints:
                     await self.evaluate(mint)
             except Exception as e:  # noqa: BLE001
