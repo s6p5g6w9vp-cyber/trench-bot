@@ -7,6 +7,7 @@ import base64
 import json
 import logging
 import os
+import signal
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -29,7 +30,8 @@ log = logging.getLogger("memebot")
 HERE = os.path.dirname(os.path.abspath(__file__))
 WS_URL = "wss://pumpportal.fun/api/data"
 ICON_B64 = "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"
-HELIUS_DAILY_CALLS = 2500      # 10 Credits/Abfrage -> bleibt unter 1 Mio. Gratis-Credits/Monat
+HELIUS_DAILY_CALLS = 2500
+STRATEGY_VERSION = 2          # bei Strategie-Änderung erhöhen -> Papier-Test startet neu      # 10 Credits/Abfrage -> bleibt unter 1 Mio. Gratis-Credits/Monat
 
 
 def today():
@@ -57,6 +59,8 @@ class Bot:
         self.socials_sem = asyncio.Semaphore(8)
         self._last_state = ""
         self.started = time.time()
+        self._reset_notice = None
+        self.stopping = False      # Render beendet diese Instanz (Neustart/Deploy)
 
     # ------------------------------------------------------------ Meldungen
     async def event(self, kind, text, push=True):
@@ -72,9 +76,30 @@ class Bot:
         self.tg = Telegram(self.session, self.cfg)
         await self.restore()
         await self.start_web()
+        try:
+            asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, self.on_sigterm)
+        except (NotImplementedError, RuntimeError):
+            pass
         await self.event("info", f"🚀 Bot gestartet – Modus {self.cfg.MODE.upper()}", push=True)
-        await asyncio.gather(self.ws_loop(), self.market_loop(), self.housekeeping_loop(),
-                             self.telegram_loop())
+        if self._reset_notice:
+            await self.event("info", self._reset_notice)
+            await self.save()
+        # Beim Deploy läuft die alte Instanz kurz parallel -> erst nach 25 s handeln (sonst doppelte Trades)
+        await asyncio.sleep(25)
+        await asyncio.gather(self.ws_loop(), self.market_loop(), self.position_loop(),
+                             self.housekeeping_loop(), self.telegram_loop())
+
+    def on_sigterm(self):
+        self.stopping = True
+        log.info("SIGTERM – höre auf zu handeln, speichere Zustand")
+        asyncio.get_running_loop().create_task(self._final_save())
+
+    async def _final_save(self):
+        try:
+            await self.save()
+        finally:
+            await asyncio.sleep(1)
+            os._exit(0)
 
     # ------------------------------------------------------------ App / Web
     def authed(self, req):
@@ -191,7 +216,7 @@ class Bot:
 
     # ------------------------------------------------------------ Speicher (Telegram, optional)
     def state(self):
-        return {"v": 2, "mode": self.cfg.MODE, "paused": self.paused, "gate": self.gate_notified,
+        return {"v": 2, "sv": STRATEGY_VERSION, "mode": self.cfg.MODE, "paused": self.paused, "gate": self.gate_notified,
                 "day": self.day, "dl": self.day_losses, "dls": round(self.day_loss_sol, 5),
                 "paper": self.stats["paper"].to_dict(), "live": self.stats["live"].to_dict(),
                 "pos": [p.to_dict() for p in self.positions.values()], "cfg": self.cfg.overrides()}
@@ -209,6 +234,11 @@ class Bot:
         st = await self.tg.load_state() if self.tg.enabled else None
         if not st:
             return
+        if st.get("sv") != STRATEGY_VERSION:
+            # neue Strategie -> alte Papier-Ergebnisse zählen nicht mehr
+            self._reset_notice = (f"🔧 Strategie v{STRATEGY_VERSION} aktiv – Papier-Test startet neu "
+                                  f"(alt: {Stats(st.get('paper')).summary()})")
+            st = {k: v for k, v in st.items() if k in ("live", "pos", "mode", "paused")}
         try:
             for k, v in (st.get("cfg") or {}).items():
                 try:
@@ -288,7 +318,7 @@ class Bot:
         while True:
             await asyncio.sleep(4)
             try:
-                mints = list(self.watches.keys())
+                mints = [m for m in self.watches if m not in self.positions]
                 if not mints:
                     continue
                 pairs = await dex_pairs(self.session, mints)
@@ -300,6 +330,24 @@ class Bot:
                     await self.evaluate(mint)
             except Exception as e:  # noqa: BLE001
                 log.exception("Markt-Loop: %s", e)
+
+    async def position_loop(self):
+        """Offene Positionen öfter prüfen (1,5 s) -> Stop-Loss greift früher."""
+        while True:
+            await asyncio.sleep(1.5)
+            try:
+                mints = list(self.positions.keys())
+                if not mints:
+                    continue
+                pairs = await dex_pairs(self.session, mints)
+                for mint, pair in pairs.items():
+                    w = self.watches.get(mint)
+                    if w:
+                        w.update_market(pair)
+                for mint in mints:
+                    await self.evaluate(mint)
+            except Exception as e:  # noqa: BLE001
+                log.exception("Positions-Loop: %s", e)
 
     async def refresh_holders(self, w, max_age):
         if not self.cfg.HELIUS_API_KEY or self.day_helius >= HELIUS_DAILY_CALLS:
@@ -317,14 +365,14 @@ class Bot:
             return
         p = self.positions.get(mint)
         if p:
-            if p.closing or p.closed_at:
+            if p.closing or p.closed_at or self.stopping:
                 return
-            await self.refresh_holders(w, 30)
+            await self.refresh_holders(w, 12)
             frac, why = exit_check(p, w, self.cfg)
             if frac > 0:
                 await self.sell(p, frac, why)
             return
-        if mint in self.buying or not self.can_open():
+        if mint in self.buying or not self.can_open() or self.stopping:
             return
         ok, _ = entry_check(w, self.cfg)
         if ok and self.cfg.HELIUS_API_KEY:

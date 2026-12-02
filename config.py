@@ -51,13 +51,14 @@ class Settings:
 
     # ---- Einstiegssignal (Werte aus DexScreener, 5-Min-Fenster) ----
     MIN_MCAP_USD: float = 6000
-    MAX_MCAP_USD: float = 25000
+    MAX_MCAP_USD: float = 12000       # Auswertung: Käufe über 15k $ sofort gedumpt
     MIN_BUYS_5M: int = 25
-    MIN_BUY_SELL_RATIO: float = 1.5
+    MIN_BUY_SELL_RATIO: float = 1.8   # Auswertung: unter 1,8 fast nur Verlierer
     MIN_VOL_5M_USD: float = 3000
     MIN_CHANGE_5M_PCT: float = 10
+    MAX_CHANGE_5M_PCT: float = 300    # nicht in überhitzte Pumps (+600 %/+1000 % = sofort Dump)
     MAX_DRAWDOWN_FROM_PEAK: float = 0.20
-    MIN_HOLDERS: int = 15             # nur mit Helius-Key
+    MIN_HOLDERS: int = 50             # Auswertung: Gewinner hatten 80+ Holder
     MAX_TOP_HOLDER_PCT: float = 15.0  # nur mit Helius-Key
 
     # ---- Ausstieg (deine Regeln) ----
@@ -66,6 +67,7 @@ class Settings:
     STOP_LOSS_PCT: float = 30.0
     HOLDER_DROP_PCT: float = 10.0
     HOLDER_DROP_MIN: int = 3
+    HOLDER_CONFIRM_READS: int = 2     # Holder-Einbruch muss 2x hintereinander gemessen werden
     TRAIL_AFTER_TP1_PCT: float = 35.0
     MAX_HOLD_S: int = 600
     MAX_HOLD_MIN_PNL_PCT: float = 20.0

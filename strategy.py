@@ -26,6 +26,7 @@ class TokenWatch:
         self.holders = None
         self.top_pct = None
         self.holders_at = 0.0
+        self.holder_hist = []          # letzte Messungen (gegen Datenfehler)
         self.x_mentions = None
 
     def update_market(self, pair, now=None):
@@ -44,6 +45,7 @@ class TokenWatch:
         self.last_data = now
 
     def set_holders(self, count, top_pct, now=None):
+        self.holder_hist = (self.holder_hist + [count])[-3:]
         self.holders = count
         self.top_pct = top_pct
         self.holders_at = now if now is not None else time.time()
@@ -85,6 +87,8 @@ def entry_check(w, cfg, now=None):
         fails.append(f"Volumen ${w.vol5:,.0f}")
     if w.chg5 < cfg.MIN_CHANGE_5M_PCT:
         fails.append(f"5m {w.chg5:+.0f}%")
+    if w.chg5 > cfg.MAX_CHANGE_5M_PCT:
+        fails.append(f"überhitzt {w.chg5:+.0f}%")
     if w.peak_mcap and w.mcap < w.peak_mcap * (1 - cfg.MAX_DRAWDOWN_FROM_PEAK):
         fails.append("fällt vom Hoch")
     if w.holders is not None and w.holders < cfg.MIN_HOLDERS:
@@ -142,10 +146,16 @@ def exit_check(p, w, cfg, now=None):
     if pnl <= -cfg.STOP_LOSS_PCT:
         return 1.0, f"Stop-Loss {pnl:.0f}%"
     if w and w.holders is not None:
-        p.peak_holders = max(p.peak_holders, w.holders)
-        drop = p.peak_holders - w.holders
-        if drop >= cfg.HOLDER_DROP_MIN and w.holders < p.peak_holders * (1 - cfg.HOLDER_DROP_PCT / 100):
+        # Einbruch zählt nur, wenn die letzten N Messungen ALLE darunter liegen
+        # (Auswertung: einzelne Helius-Messungen springen z. B. 37→7, obwohl der Kurs steigt)
+        recent = w.holder_hist[-cfg.HOLDER_CONFIRM_READS:]
+        limit = p.peak_holders * (1 - cfg.HOLDER_DROP_PCT / 100)
+        if (p.peak_holders and len(recent) >= cfg.HOLDER_CONFIRM_READS
+                and all(h < limit and p.peak_holders - h >= cfg.HOLDER_DROP_MIN for h in recent)):
             return 1.0, f"Holder fallen {p.peak_holders}→{w.holders}"
+        # Höchststand erst danach aktualisieren, und nur mit bestätigtem Wert
+        if len(recent) >= 2:
+            p.peak_holders = max(p.peak_holders, min(recent))
     if not p.tp1_done and pnl >= cfg.TP1_PCT:
         return cfg.TP1_SELL_FRACTION, f"TP1 +{pnl:.0f}%"
     if p.tp1_done and mc < p.peak_mcap * (1 - cfg.TRAIL_AFTER_TP1_PCT / 100):
