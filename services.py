@@ -244,7 +244,9 @@ async def curve_states(session, cfg, curves):
         vals = (data.get("result") or {}).get("value") or []
     except Exception as e:  # noqa: BLE001
         log.warning("Curve-Abfrage Fehler: %s", type(e).__name__)
-        return {}
+        return None                      # None = Abfrage fehlgeschlagen (nicht: "alle migriert")
+    if not vals:
+        return None
     out = {}
     for mint, acc in zip(mints, vals):
         if not acc:

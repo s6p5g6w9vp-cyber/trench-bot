@@ -45,7 +45,12 @@ class Settings:
     REQUIRE_SOCIALS: bool = True
 
     # ---- Einstiegs-Art ----
-    ENTRY_MODE: str = "snipe"         # snipe = Kauf beim Launch | early = Früheinstieg (Curve) | dex = DexScreener
+    ENTRY_MODE: str = "auto"          # auto = Lern-Modus | snipe | early | dex
+
+    # ---- Lern-Modus ----
+    LAB_REC_S: int = 300              # jeden Launch so lange aufzeichnen
+    LAB_MIN_RECS: int = 300           # erst ab so vielen Aufzeichnungen Strategien testen
+    LAB_EVERY_MIN: int = 30           # so oft neu testen
 
     # ---- Sniper (Kauf in den ersten Sekunden nach dem Launch) ----
     SNIPE_DEV_MIN_SOL: float = 0.0    # Dev-Kauf egal (86 % der Devs kaufen <0,5 SOL) ...
@@ -63,7 +68,7 @@ class Settings:
     POSITION_POLL_S: float = 2.0      # Curves (Kandidaten + offene Trades) so oft prüfen
 
     # ---- Früheinstieg (Bonding Curve, alle 4 s direkt von der Blockchain) ----
-    CURVE_POLL_S: float = 4.0
+    CURVE_POLL_S: float = 5.0         # Aufzeichnung/Beobachtung: alle 5 s
     EARLY_MIN_AGE_S: int = 8
     EARLY_MAX_AGE_S: int = 90
     EARLY_MIN_MC_SOL: float = 32.0    # Start = ca. 28 SOL -> schon etwas gelaufen ...

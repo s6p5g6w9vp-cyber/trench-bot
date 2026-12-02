@@ -13,8 +13,11 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import aiohttp
+import types as _types
+from collections import deque
 from aiohttp import web
 
+import lab
 from config import load_settings
 from services import (CURVE_STATS, Telegram, curve_states, dex_pairs, fetch_socials, holders, jup_mcaps,
                       pp_trade, sol_balance, sol_usd)
@@ -34,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WS_URL = "wss://pumpportal.fun/api/data"
 ICON_B64 = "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"
 HELIUS_DAILY_CALLS = 1000
-STRATEGY_VERSION = 7          # bei Strategie-Änderung erhöhen -> Papier-Test startet neu      # 10 Credits/Abfrage -> bleibt unter 1 Mio. Gratis-Credits/Monat
+STRATEGY_VERSION = 8          # bei Strategie-Änderung erhöhen -> Papier-Test startet neu      # 10 Credits/Abfrage -> bleibt unter 1 Mio. Gratis-Credits/Monat
 
 
 def today():
@@ -69,6 +72,9 @@ class Bot:
         self.closed = []           # letzte abgeschlossene Trades (für die App)
         self.day_snipes = 0
         self.day_curve = 0
+        self.recs = deque(maxlen=4000)   # Aufzeichnungen fertiger Coins (Lern-Labor)
+        self.lab = None                  # beste gefundene Variante (oder None)
+        self.lab_info = {"state": "sammelt", "t": 0}
         self.day_skips = {}
         self.stopping = False      # Render beendet diese Instanz (Neustart/Deploy)
 
@@ -97,6 +103,7 @@ class Bot:
         # Beim Deploy läuft die alte Instanz kurz parallel -> erst nach 25 s handeln (sonst doppelte Trades)
         await asyncio.sleep(25)
         await asyncio.gather(self.ws_loop(), self.market_loop(), self.curve_loop(), self.position_loop(),
+                             self.lab_loop(),
                              self.housekeeping_loop(), self.telegram_loop())
 
     def on_sigterm(self):
@@ -141,6 +148,9 @@ class Bot:
                     "max_losses": c.MAX_LOSSES_PER_DAY, "blocked": self.day_blocked(),
                     "helius": self.day_helius},
             "entry_mode": c.ENTRY_MODE,
+            "lab": {"info": self.lab_info, "best": self.lab, "recs": len(self.recs),
+                    "recording": sum(1 for w in self.watches.values() if getattr(w, "rec", False)),
+                    "need": c.LAB_MIN_RECS, "tested": len(lab.GRID)},
             "closed": list(reversed(self.closed[-30:])),
             "snipes": self.day_snipes,
             "skips": sorted(self.day_skips.items(), key=lambda x: -x[1])[:6],
@@ -238,7 +248,7 @@ class Bot:
                 "day": self.day, "dl": self.day_losses, "dls": round(self.day_loss_sol, 5),
                 "paper": self.stats["paper"].to_dict(), "live": self.stats["live"].to_dict(),
                 "pos": [p.to_dict() for p in self.positions.values()], "cfg": self.cfg.overrides(),
-                "closed": self.closed[-12:]}
+                "closed": self.closed[-12:], "lab": self.lab}
 
     async def save(self):
         if not self.tg.enabled:
@@ -270,6 +280,9 @@ class Bot:
             self.gate_notified = st.get("gate", False)
             self.stats = {"paper": Stats(st.get("paper")), "live": Stats(st.get("live"))}
             self.closed = st.get("closed") or []
+            self.lab = st.get("lab")
+            if self.lab:
+                self.lab_info = {"state": "aktiv", "t": 0, "recs": self.lab.get("recs", 0)}
             if st.get("day") == today():
                 self.day_losses = st.get("dl", 0)
                 self.day_loss_sol = st.get("dls", 0.0)
@@ -321,6 +334,9 @@ class Bot:
             self.dev_seen[dev] = hist[-20:]
         if self.cfg.ENTRY_MODE == "snipe":
             await self.on_create_snipe(m, t0)
+            return
+        if self.cfg.ENTRY_MODE == "auto":
+            self.on_create_record(m, t0)
             return
         if not self.can_watch():
             return
@@ -383,6 +399,79 @@ class Bot:
         w.snipe = True               # Kandidat: wird 15 s bestätigt, dann gekauft
         self.watches[mint] = w
         self.day_watched += 1
+
+    def on_create_record(self, m, t0):
+        """Lern-Modus: jeden Launch 5 Min. aufzeichnen (und ggf. nach bester Variante kaufen)."""
+        mint, dev = m.get("mint"), m.get("traderPublicKey")
+        if not mint or not m.get("bondingCurveKey") or mint in self.watches:
+            return
+        if float(m.get("solAmount") or 0) > self.cfg.SNIPE_DEV_MAX_SOL:
+            self.skip("Dev-Kauf zu groß")
+            return
+        launches = len(self.dev_seen.get(dev, [])) if dev else 99
+        rec_count = sum(1 for w in self.watches.values() if getattr(w, "rec", False))
+        if rec_count >= 90:
+            self.skip("Radar voll")
+            return
+        w = TokenWatch(m)
+        w.created = t0
+        w.rec = True
+        w.serial = launches > self.cfg.SNIPE_MAX_DEV_LAUNCHES
+        self.watches[mint] = w
+        self.day_watched += 1
+
+    def finish_record(self, w):
+        if len(w.samples) >= 6:
+            self.recs.append({"t0": w.created, "serial": getattr(w, "serial", False),
+                              "s": [(round(t - w.created, 1), round(mc, 3), round(r, 4)) for t, mc, r in w.samples]})
+
+    async def lab_loop(self):
+        """Alle 30 Min.: alle Varianten an den Aufzeichnungen testen, beste übernehmen."""
+        while True:
+            await asyncio.sleep(60)
+            try:
+                if self.cfg.ENTRY_MODE != "auto":
+                    continue
+                if time.time() - self.lab_info.get("t", 0) < self.cfg.LAB_EVERY_MIN * 60:
+                    continue
+                recs = [r for r in self.recs if not r.get("serial")]
+                if len(recs) < self.cfg.LAB_MIN_RECS:
+                    self.lab_info = {"state": "sammelt", "recs": len(recs), "need": self.cfg.LAB_MIN_RECS,
+                                     "t": self.lab_info.get("t", 0)}
+                    continue
+                res = await asyncio.to_thread(lab.optimize, recs)
+                old = self.lab["label"] if self.lab else None
+                if res:
+                    self.lab = res
+                    self.lab_info = {"state": "aktiv", "t": int(time.time()), "recs": len(recs)}
+                    if res["label"] != old:
+                        await self.event("info", f"🧠 Neue beste Strategie (aus {len(recs)} Coins, "
+                                                 f"{res['tested']} Varianten getestet):\n{res['label']}\n"
+                                                 f"Backtest: alt Ø {res['train']['avg'] * 100:+.0f}% "
+                                                 f"({res['train']['n']} Trades), neu Ø {res['test']['avg'] * 100:+.0f}% "
+                                                 f"({res['test']['n']} Trades)")
+                else:
+                    self.lab = None
+                    self.lab_info = {"state": "nichts", "t": int(time.time()), "recs": len(recs)}
+                    if old:
+                        await self.event("info", "🧠 Keine Variante ist mehr profitabel – Bot pausiert Käufe.")
+                log.info("LAB %s", self.lab_info | ({"best": self.lab["label"]} if self.lab else {}))
+                await self.save()
+            except Exception as e:  # noqa: BLE001
+                log.exception("Lab: %s", e)
+
+    def exit_cfg(self, p):
+        """Ausstiegsregeln: im Auto-Modus die vom Labor getesteten, sonst die normalen."""
+        if p.kind != "auto" or p.ex not in lab.EXITS:
+            return self.cfg
+        e = lab.EXITS[p.ex]
+        c = _types.SimpleNamespace(**self.cfg.__dict__)
+        c.STOP_LOSS_PCT, c.TP1_PCT, c.TP1_SELL_FRACTION = e["sl"], e["tp1"], e["tp1f"]
+        c.TP2_PCT, c.TP2_SELL_FRACTION, c.TRAIL_AFTER_TP1_PCT = e["tp2"], e["tp2f"], e["trail"]
+        c.SNIPE_FAIL_AFTER_S, c.SNIPE_FAIL_MIN_PNL_PCT = e["fail_s"], e["fail_pnl"]
+        c.RUG_PRICE_DROP_PCT, c.MAX_HOLD_S, c.MAX_HOLD_MIN_PNL_PCT = e["crash"], e["max_s"], 1e9
+        c.RUG_DEV_SHARE, c.BREAKEVEN_AFTER_TP1 = 1e9, True    # wie im Backtest
+        return c
 
     async def _load_socials_later(self, m):
         try:
@@ -472,7 +561,10 @@ class Bot:
                 poll_watches = time.time() - last_watch >= self.cfg.CURVE_POLL_S
                 cands = [w for m, w in self.watches.items()
                          if getattr(w, "snipe", False) and m not in self.positions]
-                if not self.positions and not cands and not (poll_watches and self.cfg.ENTRY_MODE == "early"):
+                recw = [w for m, w in self.watches.items()
+                        if getattr(w, "rec", False) and m not in self.positions]
+                if (not self.positions and not cands
+                        and not (poll_watches and self.cfg.ENTRY_MODE in ("early", "auto"))):
                     continue
                 if not self.sol_usd:
                     self.sol_usd = await sol_usd(self.session)
@@ -485,6 +577,10 @@ class Bot:
                         keys[m] = p.curve
                 for w in cands[:100 - len(keys)]:
                     if w.curve:
+                        keys[w.mint] = w.curve
+                if self.cfg.ENTRY_MODE == "auto" and poll_watches:
+                    last_watch = now
+                    for w in sorted(recw, key=lambda w: w.created, reverse=True)[:100 - len(keys)]:
                         keys[w.mint] = w.curve
                 if self.cfg.ENTRY_MODE == "early" and poll_watches:
                     last_watch = now
@@ -500,6 +596,16 @@ class Bot:
                 if self.day_curve > 30000 and self.day_curve % 3:   # Helius-Gratis-Budget (1 Mio./Monat) schützen
                     continue
                 states = await curve_states(self.session, self.cfg, keys)
+                if states is None:               # Abfrage fehlgeschlagen -> nächste Runde
+                    continue
+                # Aufzeichnung beenden: 5 Min. vorbei oder Coin migriert (nicht mehr auf der Curve)
+                for w in recw:
+                    gone = w.mint not in states and (w.samples or w.age(now) > 30)   # neu = evtl. noch nicht sichtbar
+                    if w.mint in keys and (w.age(now) > self.cfg.LAB_REC_S or gone):
+                        self.finish_record(w)
+                        if w.mint not in self.positions:
+                            self.watches.pop(w.mint, None)
+                        w.rec = False
                 for mint, (mc_sol, real_sol) in states.items():
                     w = self.watches.get(mint)
                     if w:
@@ -542,7 +648,7 @@ class Bot:
             if p.closing or p.closed_at or self.stopping or p.pending:
                 return
             await self.refresh_holders(w, 20)
-            frac, why = exit_check(p, w, self.cfg)
+            frac, why = exit_check(p, w, self.exit_cfg(p))
             if frac > 0:
                 await self.sell(p, frac, why)
             return
@@ -558,6 +664,16 @@ class Bot:
                 w.snipe = False
                 self.day_snipes += 1
                 await self.buy(w, kind="snipe")
+            return
+        if self.cfg.ENTRY_MODE == "auto":
+            if (self.lab and getattr(w, "rec", False) and not getattr(w, "bought", False)
+                    and not getattr(w, "serial", False) and len(w.samples) >= 2 and self.can_open()):
+                v = lab.variant_from(self.lab["variant"])
+                s = [(t - w.created, mc, r) for t, mc, r in w.samples]
+                tmp = {"s": s}
+                if v.amin <= s[-1][0] <= v.amax and lab.entry_ok(v, s, len(s) - 1, lab.prepare(tmp)):
+                    w.bought = True
+                    await self.buy(w, kind="auto", ex=v.ex)
             return
         if not self.can_open():
             return
@@ -585,7 +701,7 @@ class Bot:
                 and open_now + len(self.buying) < self.cfg.MAX_OPEN_POSITIONS)
 
     # ------------------------------------------------------------ Handel
-    async def buy(self, w, kind=None):
+    async def buy(self, w, kind=None, ex=""):
         kind = kind or self.cfg.ENTRY_MODE
         mode = self.cfg.MODE
         self.buying.add(w.mint)
@@ -599,11 +715,14 @@ class Bot:
             p = Position(mint=w.mint, symbol=w.symbol, mode=mode, opened=time.time(),
                          entry_mcap=w.mcap, sol_in=self.cfg.BUY_SOL, peak_mcap=w.mcap,
                          last_mcap=w.mcap, peak_holders=w.holders or 0, curve=w.curve or "",
-                         kind=kind, pending=(kind == "snipe" and not w.samples))
+                         kind=kind, pending=(kind == "auto" or (kind == "snipe" and not w.samples)), ex=ex)
             self.positions[w.mint] = p
             tag = "📝 PAPIER-KAUF" if mode == "paper" else "🟢 KAUF"
             hold = f" | Holder {w.holders}" if w.holders is not None else ""
-            if kind == "snipe":
+            if kind == "auto":
+                info = (f"🧠 Lern-Strategie | {w.age():.0f}s nach Launch | MC ${w.mcap:,.0f} ({w.mc_sol:.0f} SOL)\n"
+                        f"{self.lab['label'] if self.lab else ''}")
+            elif kind == "snipe":
                 soc = " ".join(k for k in ("twitter", "telegram", "website") if w.socials.get(k))
                 info = (f"🎯 Snipe {time.time() - w.created:.0f}s nach Launch (Dev hält) | MC ${w.mcap:,.0f} | "
                         f"Dev {w.dev_buy_sol:.2f} SOL, Nachkäufer {w.real_sol - w.dev_buy_sol:.1f} SOL | {soc}")

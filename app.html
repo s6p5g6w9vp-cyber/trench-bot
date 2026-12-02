@@ -103,11 +103,12 @@ input{background:var(--panel2);border:1px solid var(--line);color:var(--ink);bor
     <svg class="spark" id="spark" viewBox="0 0 300 64" preserveAspectRatio="none"></svg>
   </div>
   <div class="strip">
-    <div class="tile"><span>Snipes</span><b class="num" id="s1">–</b></div>
+    <div class="tile"><span>Heute</span><b class="num" id="s1">–</b></div>
     <div class="tile"><span>Treffer</span><b class="num" id="s2">–</b></div>
     <div class="tile"><span>Profit-F.</span><b class="num" id="s3">–</b></div>
     <div class="tile"><span>Wallet</span><b class="num" id="s4">–</b></div>
   </div>
+  <div class="card" id="labcard"></div>
   <h2>Offene Trades <small id="poscount"></small></h2>
   <div id="poslist"></div>
   <div class="card" id="gate">
@@ -142,7 +143,7 @@ input{background:var(--panel2);border:1px solid var(--line);color:var(--ink);bor
   </div>
   <h2>Strategie</h2>
   <div class="card">
-    <div class="seg" id="strat"><button data-v="snipe">Sniper</button><button data-v="early">Früh</button><button data-v="dex">Spät</button></div>
+    <div class="seg" id="strat"><button data-v="auto">🧠 Auto</button><button data-v="snipe">Sniper</button><button data-v="early">Früh</button><button data-v="dex">Spät</button></div>
     <p class="m" style="font-size:13px;margin:10px 2px 0" id="stratinfo"></p>
   </div>
   <div id="setlist"></div>
@@ -165,6 +166,7 @@ try { PW = localStorage.getItem('pw'); } catch (e) {}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LABELS = {
+  LAB_REC_S:['Aufzeichnen pro Coin (Sek.)','Lern-Modus'], LAB_MIN_RECS:['Erst testen ab Coins','Lern-Modus'], LAB_EVERY_MIN:['Neu testen alle (Min.)','Lern-Modus'],
   SNIPE_DEV_MIN_SOL:['Dev-Kauf min. (SOL)','Sniper'], SNIPE_DEV_MAX_SOL:['Dev-Kauf max. (SOL)','Sniper'],
   SNIPE_MAX_DEV_LAUNCHES:['Max. Launches des Devs in 24 h','Sniper'], SNIPE_REQUIRE_X:['X-Link Pflicht','Sniper'], SNIPE_REQUIRE_TELEGRAM_OR_WEB:['Telegram/Website Pflicht','Sniper'],
   SNIPE_MAX_DELAY_S:['Max. Verzögerung bis Kauf (Sek.)','Sniper'], SNIPE_FAIL_AFTER_S:['Läuft nicht nach (Sek.) …','Sniper'],
@@ -197,7 +199,8 @@ const LABELS = {
   PAPER_FEE_PCT_PER_SIDE:['Papier: Gebühr % je Seite','Papier-Test'], PAPER_SLIPPAGE_PCT_PER_SIDE:['Papier: Slippage % je Seite','Papier-Test'],
   GATE_MIN_TRADES:['Test: min. Trades','Papier-Test'], GATE_MIN_PROFIT_FACTOR:['Test: min. Profit-Faktor','Papier-Test'],
 };
-const STRAT = {snipe:'Prüft jeden Launch sofort, beobachtet 15 s und kauft nur, wenn der Dev hält und andere nachkaufen.',
+const STRAT = {auto:'Lernt selbst: zeichnet jeden Launch auf, testet alle 30 Min. über 250 Varianten und tradet nur die, die auf alten UND neuen Daten Gewinn macht.',
+  snipe:'Prüft jeden Launch sofort, beobachtet 15 s und kauft nur, wenn der Dev hält und andere nachkaufen.',
   early:'Kauft in den ersten 90 s, wenn schnell SOL in die Curve fließt.', dex:'Kauft später nach DexScreener-Daten (langsamer).'};
 
 function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),2600); }
@@ -239,7 +242,7 @@ function posCard(x){
   // Skala −30 % (Stop) … 0 … +100 % (TP1)
   const SL=S.config.STOP_LOSS_PCT||25, TP=S.config.TP1_PCT||70, span=SL+TP;
   const pct = Math.max(-SL, Math.min(TP, x.pnl)), left = (pct+SL)/span*100, zero = SL/span*100;
-  const kind = {snipe:'🎯 Snipe', early:'⚡ Früh', dex:'📈 Spät'}[x.kind] || '';
+  const kind = {auto:'🧠 Auto', snipe:'🎯 Snipe', early:'⚡ Früh', dex:'📈 Spät'}[x.kind] || '';
   return `<div class="card pos">
     <div class="row"><b style="font-size:17px">${esc(x.symbol)}<span class="tag">${kind}</span>${x.mode==='live'?'<span class="tag g">LIVE</span>':''}</b>
       <span class="m num" style="font-size:13px">${fmtT(x.held)}</span></div>
@@ -266,9 +269,10 @@ function render(){
   $('tpnl').className='pnl num '+(tp>0?'g':tp<0?'r':'');
   const w=today.filter(t=>t.pnl_sol>0).length;
   $('tsub').textContent=today.length?`${today.length} Trades · ${w} Gewinner · ${today.length-w} Verlierer`:'Noch kein Trade heute';
-  $('stratlbl').textContent={snipe:'🎯 Sniper',early:'⚡ Früheinstieg',dex:'📈 Spät'}[S.entry_mode]||'';
+  $('stratlbl').textContent={auto:'🧠 Lern-Modus',snipe:'🎯 Sniper',early:'⚡ Früheinstieg',dex:'📈 Spät'}[S.entry_mode]||'';
+  renderLab();
   spark(today);
-  $('s1').textContent=S.snipes; $('s2').textContent=st.winrate+'%'; $('s3').textContent=st.pf;
+  $('s1').textContent=today.length; $('s2').textContent=st.winrate+'%'; $('s3').textContent=st.pf;
   $('s4').textContent=S.balance==null?'–':S.balance.toFixed(2);
   $('poscount').textContent=S.positions.length?S.positions.length+' offen':'';
   $('poslist').innerHTML=S.positions.length?S.positions.map(posCard).join(''):
@@ -283,7 +287,7 @@ function render(){
 
   $('trsum').textContent=`${st.trades} gesamt · ${sol(st.net,3)}`;
   $('closed').innerHTML=S.closed.length?S.closed.map(t=>`<div class="tr">
-    <span class="s">${esc(t.symbol)}<span class="tag">${{snipe:'🎯',early:'⚡',dex:'📈'}[t.kind]||''} ${t.mode==='live'?'LIVE':'Papier'}</span></span>
+    <span class="s">${esc(t.symbol)}<span class="tag">${{auto:'🧠',snipe:'🎯',early:'⚡',dex:'📈'}[t.kind]||''} ${t.mode==='live'?'LIVE':'Papier'}</span></span>
     <span class="v num ${t.pnl_sol>=0?'g':'r'}">${t.pnl_pct>=0?'+':''}${t.pnl_pct}%</span>
     <span class="w">${esc(t.why)}</span><span class="t num">${ago(t.t)} · ${fmtT(t.held)}</span></div>`).join(''):'<div class="empty">Noch keine abgeschlossenen Trades.</div>';
   $('sellall').style.display=S.positions.length?'block':'none';
@@ -299,8 +303,35 @@ function render(){
   if(!editing) renderSettings();
 }
 
+function renderLab(){
+  const c=$('labcard'), L=S.lab;
+  if(S.entry_mode!=='auto' || !L){ c.style.display='none'; return; }
+  c.style.display='block';
+  const i=L.info||{}, b=L.best;
+  const pc=v=>(v>=0?'+':'')+Math.round(v*100)+'%';
+  let body;
+  if(b){
+    body=`<div class="row"><b>🧠 Aktive Strategie</b><span class="pill p-live">IM TEST PROFITABEL</span></div>
+      <div style="margin:10px 0 8px;font-size:14px">${esc(b.label)}</div>
+      <div class="strip" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">
+        <div class="tile"><span>Backtest alt</span><b class="num g">${pc(b.train.avg)}</b><span>${b.train.n} Trades · ${b.train.win}% Treffer</span></div>
+        <div class="tile"><span>Backtest neu</span><b class="num g">${pc(b.test.avg)}</b><span>${b.test.n} Trades · ${b.test.win}% Treffer</span></div>
+      </div>
+      <div class="m" style="font-size:12.5px;margin-top:8px">Ø pro Trade nach Gebühren · ${b.candidates} von ${L.tested} Varianten profitabel · ${L.recs} Coins aufgezeichnet</div>`;
+  } else if(i.state==='nichts'){
+    body=`<b>🧠 Kein profitables Muster gefunden</b>
+      <div class="m" style="font-size:13px;margin-top:6px">${L.tested} Varianten an ${i.recs} Coins getestet – keine war auf alten und neuen Daten im Plus. Der Bot kauft deshalb nichts und testet alle 30 Min. neu.</div>`;
+  } else {
+    const n=Math.min(L.recs,L.need);
+    body=`<div class="row"><b>🧠 Lernt gerade</b><span class="m num">${n}/${L.need} Coins</span></div>
+      <div class="bar"><i style="width:${n/L.need*100}%"></i></div>
+      <div class="m" style="font-size:13px">Zeichnet jeden Launch 5 Min. auf (gerade ${L.recording}). Ab ${L.need} Coins testet er ${L.tested} Strategien und tradet nur eine, die nachweislich Gewinn macht.</div>`;
+  }
+  c.innerHTML=body;
+}
+
 function renderSettings(){
-  const order=['Sniper','Früheinstieg','Risiko','Ausstieg','Vorfilter','DexScreener-Einstieg','Papier-Test','Sonstiges'];
+  const order=['Lern-Modus','Sniper','Früheinstieg','Risiko','Ausstieg','Vorfilter','DexScreener-Einstieg','Papier-Test','Sonstiges'];
   const groups={};
   for(const [k,v] of Object.entries(S.config)){ if(k==='ENTRY_MODE') continue; const [lab,g]=LABELS[k]||[k,'Sonstiges']; (groups[g]=groups[g]||[]).push([k,v,lab]); }
   $('setlist').innerHTML=order.filter(g=>groups[g]).map(g=>`<h2>${g}</h2><div class="card" style="padding:2px 14px">`+

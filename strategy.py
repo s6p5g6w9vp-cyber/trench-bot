@@ -222,7 +222,8 @@ class Position:
     sell_fails: int = 0
     curve: str = ""                 # Bonding-Curve-Adresse (Preis direkt von der Blockchain)
     pending: bool = False           # Sniper: Einstiegskurs = erster echter Kurs NACH dem Kauf
-    kind: str = ""                  # snipe | early | dex
+    kind: str = ""                  # snipe | early | dex | auto
+    ex: str = ""                    # Ausstiegs-Set (Lern-Modus)
     sells: list = field(default_factory=list)
     log: list = field(default_factory=list)
 
@@ -288,7 +289,7 @@ def exit_check(p, w, cfg, now=None):
     if p.tp1_done and mc < p.peak_mcap * (1 - cfg.TRAIL_AFTER_TP1_PCT / 100):
         return 1.0, f"Trailing ({pnl:+.0f}%)"
     # 6) Zeit
-    if p.kind == "snipe" and not p.tp1_done and held >= cfg.SNIPE_FAIL_AFTER_S \
+    if p.kind in ("snipe", "auto") and not p.tp1_done and held >= cfg.SNIPE_FAIL_AFTER_S \
             and pnl < cfg.SNIPE_FAIL_MIN_PNL_PCT:
         return 1.0, f"Snipe läuft nicht ({pnl:+.0f}%)"
     if held >= cfg.MAX_HOLD_S and pnl < cfg.MAX_HOLD_MIN_PNL_PCT:
