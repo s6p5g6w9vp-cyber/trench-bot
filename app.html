@@ -186,7 +186,8 @@ const LABELS = {
   MIN_VOL_5M_USD:['Volumen 5 Min. min. ($)','DexScreener-Einstieg'], MIN_CHANGE_5M_PCT:['Kurs +% in 5 Min. min.','DexScreener-Einstieg'], MAX_CHANGE_5M_PCT:['Kurs +% in 5 Min. max. (überhitzt)','DexScreener-Einstieg'],
   MAX_DRAWDOWN_FROM_PEAK:['Max. Rückgang vom Hoch (0.2=20%)','DexScreener-Einstieg'],
   MIN_HOLDERS:['Holder min. (Helius)','DexScreener-Einstieg'], MAX_TOP_HOLDER_PCT:['Top-Holder max. % (Helius)','DexScreener-Einstieg'],
-  TP1_PCT:['Take-Profit 1 bei +%','Ausstieg'], TP1_SELL_FRACTION:['Davon verkaufen (0.5=50%)','Ausstieg'],
+  TP1_PCT:['Take-Profit 1 bei +%','Ausstieg'], TP2_PCT:['Take-Profit 2 bei +%','Ausstieg'], TP2_SELL_FRACTION:['TP2: vom Rest verkaufen (0.5=50%)','Ausstieg'],
+  BREAKEVEN_AFTER_TP1:['Nach TP1 nie ins Minus','Ausstieg'], RUG_OUTFLOW_SOL:['Rug: SOL-Abfluss in 1 Messung','Ausstieg'], RUG_OUTFLOW_PCT:['Rug: Abfluss in % der Curve','Ausstieg'], TP1_SELL_FRACTION:['Davon verkaufen (0.5=50%)','Ausstieg'],
   STOP_LOSS_PCT:['Stop-Loss −%','Ausstieg'], HOLDER_DROP_PCT:['Holder-Rückgang −% → raus','Ausstieg'],
   HOLDER_DROP_MIN:['… mind. Holder weniger','Ausstieg'], HOLDER_CONFIRM_READS:['Holder-Einbruch bestätigen (Messungen)','Ausstieg'], TRAIL_AFTER_TP1_PCT:['Trailing nach TP1 −%','Ausstieg'],
   MAX_HOLD_S:['Max. Haltezeit (Sek.)','Ausstieg'], MAX_HOLD_MIN_PNL_PCT:['… außer Gewinn über %','Ausstieg'],
@@ -234,7 +235,8 @@ function spark(trades){
 
 function posCard(x){
   // Skala −30 % (Stop) … 0 … +100 % (TP1)
-  const pct = Math.max(-30, Math.min(100, x.pnl)), left = (pct+30)/130*100;
+  const SL=S.config.STOP_LOSS_PCT||25, TP=S.config.TP1_PCT||70, span=SL+TP;
+  const pct = Math.max(-SL, Math.min(TP, x.pnl)), left = (pct+SL)/span*100, zero = SL/span*100;
   const kind = {snipe:'🎯 Snipe', early:'⚡ Früh', dex:'📈 Spät'}[x.kind] || '';
   return `<div class="card pos">
     <div class="row"><b style="font-size:17px">${esc(x.symbol)}<span class="tag">${kind}</span>${x.mode==='live'?'<span class="tag g">LIVE</span>':''}</b>
@@ -242,9 +244,9 @@ function posCard(x){
     ${x.pending ? '<div class="m" style="margin:12px 0">Kurs wird geholt …</div>' : `
     <div class="row" style="margin-top:6px"><span class="big num ${x.pnl>=0?'g':'r'}">${x.pnl>=0?'+':''}${x.pnl}%</span>
       <span class="m num" style="text-align:right;font-size:13px">MC ${usd(x.mcap)}<br>Einstieg ${usd(x.entry)}</span></div>
-    <div class="meter"><s style="left:23%"></s><b style="left:calc(${left}% - 2px)"></b></div>
-    <div class="scale num"><span>Stop −30%</span><span>0</span><span>TP +100%</span></div>`}
-    <div class="m" style="font-size:12.5px;margin-top:6px">Rest ${x.rest}%${x.tp1?' · Hälfte bei TP1 verkauft ✓':''}</div>
+    <div class="meter" style="background:linear-gradient(90deg,var(--rd) 0 ${zero}%,var(--panel2) ${zero}% 100%)"><s style="left:${zero}%"></s><b style="left:calc(${left}% - 2px)"></b></div>
+    <div class="scale num"><span>Stop −${SL}%</span><span>0</span><span>${x.tp1?'TP2 +'+(S.config.TP2_PCT||250):'TP1 +'+TP}%</span></div>`}
+    <div class="m" style="font-size:12.5px;margin-top:6px">Rest ${x.rest}%${x.tp1?' · TP1 ✓ (Rest abgesichert)':''}${x.tp2?' · TP2 ✓':''}</div>
     <div class="btns"><a class="btn sec" href="https://axiom.trade/meme/${esc(x.mint)}" target="_blank" rel="noopener">Axiom ↗</a>
       <button class="btn red" data-sell="${esc(x.mint)}">Verkaufen</button></div></div>`;
 }

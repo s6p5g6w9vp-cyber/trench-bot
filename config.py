@@ -53,8 +53,8 @@ class Settings:
     SNIPE_MAX_DEV_LAUNCHES: int = 1   # Dev hat in 24 h schon so viele Coins gestartet -> Spam, überspringen
     SNIPE_REQUIRE_TELEGRAM_OR_WEB: bool = True   # zusätzlich zum X-Link
     SNIPE_MAX_DELAY_S: float = 4.0    # Socials-Check dauert länger -> zu spät, nicht kaufen
-    SNIPE_FAIL_AFTER_S: int = 60      # nach 60 s noch nicht im Plus ...
-    SNIPE_FAIL_MIN_PNL_PCT: float = 15.0  # ... (unter +15 %) -> raus
+    SNIPE_FAIL_AFTER_S: int = 45      # nach 45 s ...
+    SNIPE_FAIL_MIN_PNL_PCT: float = 10.0  # ... nicht über +10 % -> raus (Snipes entscheiden sich schnell)
     POSITION_POLL_S: float = 1.5      # offene Trades so oft prüfen
 
     # ---- Früheinstieg (Bonding Curve, alle 4 s direkt von der Blockchain) ----
@@ -87,14 +87,19 @@ class Settings:
     MAX_TOP_HOLDER_PCT: float = 15.0  # nur mit Helius-Key
 
     # ---- Ausstieg (deine Regeln) ----
-    TP1_PCT: float = 100.0
-    TP1_SELL_FRACTION: float = 0.5
-    STOP_LOSS_PCT: float = 30.0
+    TP1_PCT: float = 70.0             # bei +70 % ...
+    TP1_SELL_FRACTION: float = 0.5    # ... Hälfte raus (Einsatz fast zurück)
+    TP2_PCT: float = 250.0            # bei +250 % ...
+    TP2_SELL_FRACTION: float = 0.5    # ... die Hälfte vom Rest
+    BREAKEVEN_AFTER_TP1: bool = True  # nach TP1 fällt der Rest nie unter den Einstieg
+    STOP_LOSS_PCT: float = 25.0
+    RUG_OUTFLOW_SOL: float = 1.5      # so viel SOL in 1 Messung aus der Curve abgezogen -> sofort raus
+    RUG_OUTFLOW_PCT: float = 25.0     # ... oder so viel % der Curve
     HOLDER_DROP_PCT: float = 10.0
     HOLDER_DROP_MIN: int = 3
     HOLDER_CONFIRM_READS: int = 2     # Holder-Einbruch muss 2x hintereinander gemessen werden
-    TRAIL_AFTER_TP1_PCT: float = 35.0
-    MAX_HOLD_S: int = 600
+    TRAIL_AFTER_TP1_PCT: float = 30.0
+    MAX_HOLD_S: int = 480
     MAX_HOLD_MIN_PNL_PCT: float = 20.0
     DEAD_MIN_TRADES_5M: int = 3
 

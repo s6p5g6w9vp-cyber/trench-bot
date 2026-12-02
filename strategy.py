@@ -191,6 +191,7 @@ class Position:
     peak_holders: int = 0
     last_mcap: float = 0.0
     tp1_done: bool = False
+    tp2_done: bool = False
     closing: bool = False
     closed_at: float = 0.0
     sell_fails: int = 0
@@ -218,7 +219,7 @@ class Position:
 
 
 def exit_check(p, w, cfg, now=None):
-    """(anteil_der_restposition 0..1, grund)"""
+    """(anteil_der_restposition 0..1, grund). Reihenfolge = Priorität."""
     now = now if now is not None else time.time()
     mc = w.mcap if w and w.has_data else p.last_mcap
     if not mc:
@@ -226,24 +227,39 @@ def exit_check(p, w, cfg, now=None):
     p.last_mcap = mc
     p.peak_mcap = max(p.peak_mcap or mc, mc)
     pnl = p.pnl_pct(mc)
+    held = now - p.opened
+
+    # 1) Rug-Erkennung: SOL wird in einer Messung massiv aus der Curve abgezogen
+    if w and len(w.samples) >= 2:
+        prev, cur = w.samples[-2][2], w.samples[-1][2]
+        out = prev - cur
+        share = out / prev * 100 if prev > 0.5 else 0
+        # absolut nur, wenn es auch relativ spürbar ist (bei großen Curves ist 1,5 SOL normales Verkaufen)
+        if (out >= cfg.RUG_OUTFLOW_SOL and share >= 10) or share >= cfg.RUG_OUTFLOW_PCT:
+            return 1.0, f"Rug erkannt (−{out:.1f} SOL) {pnl:+.0f}%"
+    # 2) Harter Stop
     if pnl <= -cfg.STOP_LOSS_PCT:
         return 1.0, f"Stop-Loss {pnl:.0f}%"
-    if w and w.holders is not None:
-        # Einbruch zählt nur, wenn die letzten N Messungen ALLE darunter liegen
-        # (Auswertung: einzelne Helius-Messungen springen z. B. 37→7, obwohl der Kurs steigt)
+    # 3) Nach TP1: Rest nie wieder ins Minus
+    if p.tp1_done and cfg.BREAKEVEN_AFTER_TP1 and pnl <= 0:
+        return 1.0, "Break-even nach TP1"
+    # 4) Holder-Einbruch (nicht bei Snipes: dort zu früh/zu ungenau)
+    if w and w.holders is not None and p.kind != "snipe":
         recent = w.holder_hist[-cfg.HOLDER_CONFIRM_READS:]
         limit = p.peak_holders * (1 - cfg.HOLDER_DROP_PCT / 100)
         if (p.peak_holders and len(recent) >= cfg.HOLDER_CONFIRM_READS
                 and all(h < limit and p.peak_holders - h >= cfg.HOLDER_DROP_MIN for h in recent)):
             return 1.0, f"Holder fallen {p.peak_holders}→{w.holders}"
-        # Höchststand erst danach aktualisieren, und nur mit bestätigtem Wert
         if len(recent) >= 2:
             p.peak_holders = max(p.peak_holders, min(recent))
+    # 5) Gewinne staffeln
     if not p.tp1_done and pnl >= cfg.TP1_PCT:
         return cfg.TP1_SELL_FRACTION, f"TP1 +{pnl:.0f}%"
+    if p.tp1_done and not p.tp2_done and pnl >= cfg.TP2_PCT:
+        return cfg.TP2_SELL_FRACTION, f"TP2 +{pnl:.0f}%"
     if p.tp1_done and mc < p.peak_mcap * (1 - cfg.TRAIL_AFTER_TP1_PCT / 100):
-        return 1.0, f"Trailing nach TP1 ({pnl:+.0f}%)"
-    held = now - p.opened
+        return 1.0, f"Trailing ({pnl:+.0f}%)"
+    # 6) Zeit
     if p.kind == "snipe" and not p.tp1_done and held >= cfg.SNIPE_FAIL_AFTER_S \
             and pnl < cfg.SNIPE_FAIL_MIN_PNL_PCT:
         return 1.0, f"Snipe läuft nicht ({pnl:+.0f}%)"
