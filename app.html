@@ -322,7 +322,7 @@ function renderLab(){
     body=`<b>🧠 Kein profitables Muster gefunden</b>
       <div class="m" style="font-size:13px;margin-top:6px">${L.tested} Varianten an ${i.recs} Coins getestet – keine war auf alten und neuen Daten im Plus. Der Bot kauft deshalb nichts und testet alle 30 Min. neu.</div>`;
   } else {
-    const n=Math.min(L.recs,L.need);
+    const n=Math.min((L.info&&L.info.recs!=null)?L.info.recs:L.recs,L.need);
     body=`<div class="row"><b>🧠 Lernt gerade</b><span class="m num">${n}/${L.need} Coins</span></div>
       <div class="bar"><i style="width:${n/L.need*100}%"></i></div>
       <div class="m" style="font-size:13px">Zeichnet jeden Launch 5 Min. auf (gerade ${L.recording}). Ab ${L.need} Coins testet er ${L.tested} Strategien und tradet nur eine, die nachweislich Gewinn macht.</div>`;

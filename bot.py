@@ -4,6 +4,7 @@ Ablauf: neue Coins (PumpPortal, gratis) -> Vorfilter (Dev-Kauf, X-Link) -> Markt
 """
 import asyncio
 import base64
+import gzip
 import json
 import logging
 import os
@@ -75,6 +76,9 @@ class Bot:
         self.recs = deque(maxlen=4000)   # Aufzeichnungen fertiger Coins (Lern-Labor)
         self.lab = None                  # beste gefundene Variante (oder None)
         self.lab_info = {"state": "sammelt", "t": 0}
+        self.recs_file = None            # Telegram-file_id der gespeicherten Aufzeichnungen
+        self.recs_msg = None
+        self._recs_saved = 0
         self.day_skips = {}
         self.stopping = False      # Render beendet diese Instanz (Neustart/Deploy)
 
@@ -91,6 +95,8 @@ class Bot:
         self.session = aiohttp.ClientSession(headers={"User-Agent": "memebot/2.0"})
         self.tg = Telegram(self.session, self.cfg)
         await self.restore()
+        await self.load_recs()
+        asyncio.get_running_loop().create_task(self._reload_recs_after_deploy())
         await self.start_web()
         try:
             asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, self.on_sigterm)
@@ -113,6 +119,7 @@ class Bot:
 
     async def _final_save(self):
         try:
+            await self.save_recs()
             await self.save()
         finally:
             await asyncio.sleep(1)
@@ -248,7 +255,8 @@ class Bot:
                 "day": self.day, "dl": self.day_losses, "dls": round(self.day_loss_sol, 5),
                 "paper": self.stats["paper"].to_dict(), "live": self.stats["live"].to_dict(),
                 "pos": [p.to_dict() for p in self.positions.values()], "cfg": self.cfg.overrides(),
-                "closed": self.closed[-12:], "lab": self.lab}
+                "closed": self.closed[-12:], "lab": self.lab,
+                "rf": self.recs_file, "rm": self.recs_msg}
 
     async def save(self):
         if not self.tg.enabled:
@@ -281,6 +289,7 @@ class Bot:
             self.stats = {"paper": Stats(st.get("paper")), "live": Stats(st.get("live"))}
             self.closed = st.get("closed") or []
             self.lab = st.get("lab")
+            self.recs_file, self.recs_msg = st.get("rf"), st.get("rm")
             if self.lab:
                 self.lab_info = {"state": "aktiv", "t": 0, "recs": self.lab.get("recs", 0)}
             if st.get("day") == today():
@@ -434,11 +443,12 @@ class Bot:
                     continue
                 if time.time() - self.lab_info.get("t", 0) < self.cfg.LAB_EVERY_MIN * 60:
                     continue
-                recs = [r for r in self.recs if not r.get("serial")]
+                recs = list(self.recs)
                 if len(recs) < self.cfg.LAB_MIN_RECS:
                     self.lab_info = {"state": "sammelt", "recs": len(recs), "need": self.cfg.LAB_MIN_RECS,
                                      "t": self.lab_info.get("t", 0)}
                     continue
+                log.info("LAB startet Test: %d Coins, %d Varianten", len(recs), len(lab.GRID))
                 res = await asyncio.to_thread(lab.optimize, recs)
                 old = self.lab["label"] if self.lab else None
                 if res:
@@ -459,6 +469,40 @@ class Bot:
                 await self.save()
             except Exception as e:  # noqa: BLE001
                 log.exception("Lab: %s", e)
+
+    async def load_recs(self):
+        if not self.recs_file:
+            return
+        try:
+            raw = await self.tg.load_blob(self.recs_file)
+            if raw:
+                have = {r["t0"] for r in self.recs}
+                for r in json.loads(gzip.decompress(raw)):
+                    if r.get("t0") not in have:
+                        self.recs.append(r)
+                self.recs = deque(sorted(self.recs, key=lambda r: r["t0"]), maxlen=4000)
+                self._recs_saved = len(self.recs)
+                log.info("Aufzeichnungen geladen: %d Coins", len(self.recs))
+        except Exception as e:  # noqa: BLE001
+            log.warning("Aufzeichnungen nicht geladen: %s", e)
+
+    async def _reload_recs_after_deploy(self):
+        """Beim Deploy speichert die alte Instanz ihre Aufzeichnungen erst beim Beenden -> nachladen."""
+        await asyncio.sleep(90)
+        st = await self.tg.load_state() if self.tg.enabled else None
+        if st and st.get("rf") and st.get("rf") != self.recs_file:
+            self.recs_file, self.recs_msg = st["rf"], st.get("rm")
+            await self.load_recs()
+
+    async def save_recs(self):
+        if not self.tg.enabled or len(self.recs) == self._recs_saved:
+            return
+        data = gzip.compress(json.dumps([{k: v for k, v in r.items() if k != "_p"} for r in self.recs],
+                                        separators=(",", ":")).encode())
+        fid, mid = await self.tg.save_blob(data, "trench_lernen.json.gz", self.recs_msg)
+        if fid:
+            self.recs_file, self.recs_msg, self._recs_saved = fid, mid, len(self.recs)
+            await self.save()
 
     def exit_cfg(self, p):
         """Ausstiegsregeln: im Auto-Modus die vom Labor getesteten, sonst die normalen."""
@@ -667,7 +711,7 @@ class Bot:
             return
         if self.cfg.ENTRY_MODE == "auto":
             if (self.lab and getattr(w, "rec", False) and not getattr(w, "bought", False)
-                    and not getattr(w, "serial", False) and len(w.samples) >= 2 and self.can_open()):
+                    and len(w.samples) >= 2 and self.can_open()):
                 v = lab.variant_from(self.lab["variant"])
                 s = [(t - w.created, mc, r) for t, mc, r in w.samples]
                 tmp = {"s": s}
@@ -797,6 +841,7 @@ class Bot:
     # ------------------------------------------------------------ Hintergrund
     async def housekeeping_loop(self):
         last_save = last_ping = last_bal = 0
+        last_recs = time.time()
         last_report = time.time()
         while True:
             await asyncio.sleep(5)
@@ -843,6 +888,9 @@ class Bot:
                              sorted(self.day_skips.items(), key=lambda x: -x[1])[:4], self.day_curve)
                     CURVE_STATS.update(ok=0, leer=0)
                     self.near = {}
+                if now - last_recs > 900:
+                    last_recs = now
+                    await self.save_recs()
                 if now - last_save > 60:
                     last_save = now
                     await self.save()
