@@ -223,6 +223,9 @@ async def sol_balance(session, cfg):
 
 
 # ---------------------------------------------------------------- Bonding Curve direkt (Helius, eigener Key)
+CURVE_STATS = {"ok": 0, "leer": 0}
+
+
 async def curve_states(session, cfg, curves):
     """{mint: curve_adresse} -> {mint: (market_cap_SOL, SOL_in_der_Curve)}. Liest die pump.fun-
     Bonding-Curve direkt von der Blockchain (1 Helius-Credit für bis zu 100 Coins).
@@ -233,7 +236,7 @@ async def curve_states(session, cfg, curves):
     if not mints:
         return {}
     body = {"jsonrpc": "2.0", "id": 1, "method": "getMultipleAccounts",
-            "params": [[curves[m] for m in mints], {"encoding": "base64"}]}
+            "params": [[curves[m] for m in mints], {"encoding": "base64", "commitment": "confirmed"}]}
     try:
         async with session.post(f"https://mainnet.helius-rpc.com/?api-key={cfg.HELIUS_API_KEY}",
                                 json=body, timeout=aiohttp.ClientTimeout(total=5)) as r:
@@ -244,9 +247,13 @@ async def curve_states(session, cfg, curves):
         return {}
     out = {}
     for mint, acc in zip(mints, vals):
+        if not acc:
+            CURVE_STATS["leer"] += 1
+            continue
         try:
             raw = base64.b64decode(acc["data"][0])
             v_tok, v_sol, _rt, real_sol, _sup, complete = struct.unpack_from("<QQQQQ?", raw, 8)
+            CURVE_STATS["ok"] += 1
             if complete or not v_tok:
                 continue
             price_sol = (v_sol / 1e9) / (v_tok / 1e6)

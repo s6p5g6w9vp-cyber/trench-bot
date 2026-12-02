@@ -15,7 +15,7 @@ import aiohttp
 from aiohttp import web
 
 from config import load_settings
-from services import (Telegram, curve_states, dex_pairs, fetch_socials, holders, jup_mcaps,
+from services import (CURVE_STATS, Telegram, curve_states, dex_pairs, fetch_socials, holders, jup_mcaps,
                       pp_trade, sol_balance, sol_usd)
 from strategy import (Position, Stats, TokenWatch, entry_check, entry_check_early, exit_check,
                       prefilter, sell_value)
@@ -585,8 +585,10 @@ class Bot:
                     best = max((w.real_sol - w.dev_buy_sol for w in with_curve), default=0)
                     top = sorted(self.near.items(), key=lambda x: -x[1])[:4]
                     log.info("STATUS Radar %d | mit Curve %d | SOL $%s | bester Zufluss %.1f SOL | "
-                             "knapp verpasst: %s | Helius-DAS heute %d", len(ws), len(with_curve),
-                             f"{self.sol_usd:.0f}" if self.sol_usd else "?", best, top, self.day_helius)
+                             "knapp verpasst: %s | Helius-DAS heute %d | Curve ok/leer %s", len(ws), len(with_curve),
+                             f"{self.sol_usd:.0f}" if self.sol_usd else "?", best, top, self.day_helius,
+                             dict(CURVE_STATS))
+                    CURVE_STATS.update(ok=0, leer=0)
                     self.near = {}
                 if now - last_save > 60:
                     last_save = now
