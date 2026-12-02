@@ -7,6 +7,7 @@ import base64
 import json
 import logging
 import os
+import re
 import signal
 import time
 from datetime import datetime, timedelta, timezone
@@ -339,7 +340,7 @@ class Bot:
             self.day_watched += 1
 
     def skip(self, reason):
-        key = reason.split(" (")[0]
+        key = re.sub(r"\s*[\d(].*$", "", reason).strip() or reason
         self.day_skips[key] = self.day_skips.get(key, 0) + 1
 
     async def on_create_snipe(self, m, t0):
