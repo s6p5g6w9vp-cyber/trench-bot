@@ -32,7 +32,7 @@ class Settings:
 
     # ---- Einsatz & Risiko ----
     BUY_SOL: float = 0.02
-    MAX_OPEN_POSITIONS: int = 2
+    MAX_OPEN_POSITIONS: int = 3
     MAX_LOSSES_PER_DAY: int = 2
     PAPER_USES_DAY_LIMIT: bool = False
     MAX_DAILY_LOSS_SOL: float = 0.06
@@ -48,18 +48,18 @@ class Settings:
     ENTRY_MODE: str = "snipe"         # snipe = Kauf beim Launch | early = Früheinstieg (Curve) | dex = DexScreener
 
     # ---- Sniper (Kauf in den ersten Sekunden nach dem Launch) ----
-    SNIPE_DEV_MIN_SOL: float = 0.5    # Dev kauft selbst mit (zeigt Einsatz) ...
-    SNIPE_DEV_MAX_SOL: float = 2.5    # ... aber nicht so viel, dass er dumpen kann
+    SNIPE_DEV_MIN_SOL: float = 0.0    # Dev-Kauf egal (86 % der Devs kaufen <0,5 SOL) ...
+    SNIPE_DEV_MAX_SOL: float = 4.0    # ... nur nicht riesig (Dump-Gefahr)
     SNIPE_MAX_DEV_LAUNCHES: int = 1   # Dev hat in 24 h schon so viele Coins gestartet -> Spam, überspringen
-    SNIPE_REQUIRE_TELEGRAM_OR_WEB: bool = True   # zusätzlich zum X-Link
+    SNIPE_REQUIRE_TELEGRAM_OR_WEB: bool = False  # X-Link reicht
     SNIPE_MAX_DELAY_S: float = 4.0    # Socials-Check dauert länger -> zu spät, nicht kaufen
-    SNIPE_CONFIRM_S: int = 15         # erst so lange beobachten: Dev darf nicht verkaufen ...
-    SNIPE_CONFIRM_MAX_S: int = 45     # ... spätestens bis hier kaufen, sonst verwerfen
-    SNIPE_MIN_OTHERS_SOL: float = 1.0 # andere Käufer (ohne Dev) haben mind. so viel SOL reingesteckt
+    SNIPE_CONFIRM_S: int = 10         # erst so lange beobachten: Dev darf nicht verkaufen ...
+    SNIPE_CONFIRM_MAX_S: int = 40     # ... spätestens bis hier kaufen, sonst verwerfen
+    SNIPE_MIN_OTHERS_SOL: float = 0.7 # andere Käufer (ohne Dev) haben mind. so viel SOL reingesteckt
     SNIPE_MAX_DROP: float = 0.15      # max. Rückgang vom Hoch während der Bestätigung
     SNIPE_FAIL_AFTER_S: int = 45      # nach 45 s ...
     SNIPE_FAIL_MIN_PNL_PCT: float = 10.0  # ... nicht über +10 % -> raus (Snipes entscheiden sich schnell)
-    POSITION_POLL_S: float = 1.5      # offene Trades so oft prüfen
+    POSITION_POLL_S: float = 2.0      # Curves (Kandidaten + offene Trades) so oft prüfen
 
     # ---- Früheinstieg (Bonding Curve, alle 4 s direkt von der Blockchain) ----
     CURVE_POLL_S: float = 4.0
