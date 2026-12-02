@@ -114,6 +114,7 @@ class Position:
     closing: bool = False
     closed_at: float = 0.0
     sell_fails: int = 0
+    curve: str = ""                 # Bonding-Curve-Adresse (Preis direkt von der Blockchain)
     sells: list = field(default_factory=list)
     log: list = field(default_factory=list)
 

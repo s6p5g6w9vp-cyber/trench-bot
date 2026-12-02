@@ -1,6 +1,8 @@
 """Netzwerk: PumpPortal (Handel), Coin-Metadaten, DexScreener, Helius, Telegram (Push + Speicher)."""
 import asyncio
+import base64
 import json
+import struct
 import logging
 import re
 import time
@@ -113,7 +115,7 @@ class _Limiter:
         self.backoff = 0.0
 
 
-DEX = _Limiter(per_min=200)
+DEX = _Limiter(per_min=150)
 
 
 async def dex_pairs(session, mints):
@@ -216,6 +218,50 @@ async def sol_balance(session, cfg):
         async with session.post(url, json=body, timeout=aiohttp.ClientTimeout(total=8)) as r:
             data = await r.json(content_type=None)
         return data["result"]["value"] / 1e9
+    except Exception:  # noqa: BLE001
+        return None
+
+
+# ---------------------------------------------------------------- Bonding Curve direkt (Helius, eigener Key)
+async def curve_mcaps_sol(session, cfg, curves):
+    """{mint: curve_adresse} -> {mint: market_cap_in_SOL}. Liest die pump.fun-Bonding-Curve
+    direkt von der Blockchain (1 Credit für bis zu 100 Coins). Fertig migrierte Coins fehlen."""
+    if not cfg.HELIUS_API_KEY or not curves:
+        return {}
+    mints = [m for m, c in curves.items() if c][:100]
+    if not mints:
+        return {}
+    body = {"jsonrpc": "2.0", "id": 1, "method": "getMultipleAccounts",
+            "params": [[curves[m] for m in mints], {"encoding": "base64"}]}
+    try:
+        async with session.post(f"https://mainnet.helius-rpc.com/?api-key={cfg.HELIUS_API_KEY}",
+                                json=body, timeout=aiohttp.ClientTimeout(total=5)) as r:
+            data = await r.json(content_type=None)
+        vals = (data.get("result") or {}).get("value") or []
+    except Exception as e:  # noqa: BLE001
+        log.warning("Curve-Abfrage Fehler: %s", type(e).__name__)
+        return {}
+    out = {}
+    for mint, acc in zip(mints, vals):
+        try:
+            raw = base64.b64decode(acc["data"][0])
+            v_tok, v_sol, _rt, _rs, _sup, complete = struct.unpack_from("<QQQQQ?", raw, 8)
+            if complete or not v_tok:
+                continue
+            price_sol = (v_sol / 1e9) / (v_tok / 1e6)
+            out[mint] = price_sol * 1_000_000_000
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+async def sol_usd(session):
+    try:
+        async with session.get("https://api.jup.ag/price/v3",
+                               params={"ids": "So11111111111111111111111111111111111111112"},
+                               timeout=aiohttp.ClientTimeout(total=6)) as r:
+            data = await r.json(content_type=None)
+        return float(data["So11111111111111111111111111111111111111112"]["usdPrice"])
     except Exception:  # noqa: BLE001
         return None
 

@@ -15,7 +15,8 @@ import aiohttp
 from aiohttp import web
 
 from config import load_settings
-from services import Telegram, dex_pairs, fetch_socials, holders, jup_mcaps, pp_trade, sol_balance
+from services import (Telegram, curve_mcaps_sol, dex_pairs, fetch_socials, holders, jup_mcaps,
+                      pp_trade, sol_balance, sol_usd)
 from strategy import (Position, Stats, TokenWatch, entry_check, exit_check,
                       prefilter, sell_value)
 
@@ -60,6 +61,7 @@ class Bot:
         self._last_state = ""
         self.started = time.time()
         self._reset_notice = None
+        self.sol_usd = None
         self.stopping = False      # Render beendet diese Instanz (Neustart/Deploy)
 
     # ------------------------------------------------------------ Meldungen
@@ -316,7 +318,7 @@ class Bot:
     # ------------------------------------------------------------ Marktdaten + Entscheidungen
     async def market_loop(self):
         while True:
-            await asyncio.sleep(6)
+            await asyncio.sleep(8)
             try:
                 mints = [m for m in self.watches if m not in self.positions]
                 if not mints:
@@ -330,6 +332,12 @@ class Bot:
                     w = self.watches.get(mint)
                     if w:
                         w.update_market(pair)
+                    try:   # SOL-Kurs nebenbei aus DexScreener ablesen
+                        pu, pn = float(pair["priceUsd"]), float(pair["priceNative"])
+                        if pn > 0 and pair.get("quoteToken", {}).get("symbol") == "SOL":
+                            self.sol_usd = pu / pn
+                    except (KeyError, TypeError, ValueError):
+                        pass
                 for mint in mints:
                     await self.evaluate(mint)
             except Exception as e:  # noqa: BLE001
@@ -343,12 +351,31 @@ class Bot:
                 mints = list(self.positions.keys())
                 if not mints:
                     continue
-                pairs = await dex_pairs(self.session, mints)
+                got = set()
+                # 1) Bonding Curve direkt (eigener Helius-Key, keine fremden Limits)
+                if self.sol_usd:
+                    curves = {m: self.positions[m].curve for m in mints}
+                    for mint, mc_sol in (await curve_mcaps_sol(self.session, self.cfg, curves)).items():
+                        w = self.watches.get(mint)
+                        if w and mc_sol > 0:
+                            mc = mc_sol * self.sol_usd
+                            w.mcap = mc
+                            w.peak_mcap = max(w.peak_mcap, mc)
+                            w.has_data = True
+                            got.add(mint)
+                # 2) Kauf/Verkauf-Zahlen + migrierte Coins von DexScreener (wenn nicht gesperrt)
+                pairs = {}
+                if not self._pos_dex_skip(mints, got):
+                    pairs = await dex_pairs(self.session, mints)
                 for mint, pair in pairs.items():
                     w = self.watches.get(mint)
                     if w:
+                        mc_curve = w.mcap if mint in got else None
                         w.update_market(pair)
-                missing = [m for m in mints if m not in pairs]
+                        if mc_curve:                 # Curve-Preis ist aktueller
+                            w.mcap = mc_curve
+                got |= set(pairs)
+                missing = [m for m in mints if m not in got]
                 if missing:   # DexScreener sperrt/fehlt -> Preis von Jupiter
                     for mint, mc in (await jup_mcaps(self.session, missing)).items():
                         w = self.watches.get(mint)
@@ -360,6 +387,14 @@ class Bot:
                     await self.evaluate(mint)
             except Exception as e:  # noqa: BLE001
                 log.exception("Positions-Loop: %s", e)
+
+    def _pos_dex_skip(self, mints, got):
+        """DexScreener für Positionen nur alle 10 s, wenn der Curve-Preis schon da ist."""
+        now = time.time()
+        if len(got) == len(mints) and now - getattr(self, "_pos_dex_t", 0) < 10:
+            return True
+        self._pos_dex_t = now
+        return False
 
     async def refresh_holders(self, w, max_age):
         if not self.cfg.HELIUS_API_KEY or self.day_helius >= HELIUS_DAILY_CALLS:
@@ -417,7 +452,7 @@ class Bot:
                     return
             p = Position(mint=w.mint, symbol=w.symbol, mode=mode, opened=time.time(),
                          entry_mcap=w.mcap, sol_in=self.cfg.BUY_SOL, peak_mcap=w.mcap,
-                         last_mcap=w.mcap, peak_holders=w.holders or 0)
+                         last_mcap=w.mcap, peak_holders=w.holders or 0, curve=w.curve or "")
             self.positions[w.mint] = p
             tag = "📝 PAPIER-KAUF" if mode == "paper" else "🟢 KAUF"
             hold = f" | Holder {w.holders}" if w.holders is not None else ""
@@ -499,6 +534,8 @@ class Bot:
                 if now - last_bal > 60:
                     last_bal = now
                     self.balance = await sol_balance(self.session, self.cfg)
+                    if not self.sol_usd or int(now) % 600 < 60:
+                        self.sol_usd = await sol_usd(self.session) or self.sol_usd
                 if now - last_save > 60:
                     last_save = now
                     await self.save()
