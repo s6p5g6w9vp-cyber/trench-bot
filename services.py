@@ -280,19 +280,35 @@ async def sol_usd(session):
 HELIUS_CALLS = {"n": 0}
 
 
+_HEL_LOCK = asyncio.Lock()
+_HEL_NEXT = [0.0]
+
+
 async def helius_rpc(session, cfg, method, params, timeout=10):
+    """Gedrosselt (max. ~4 Anfragen/s, Gratis-Limit ist 10/s inkl. Curve-Abfragen), 2 Versuche."""
     if not cfg.HELIUS_API_KEY:
         return None
-    HELIUS_CALLS["n"] += 1
-    try:
-        async with session.post(f"https://mainnet.helius-rpc.com/?api-key={cfg.HELIUS_API_KEY}",
-                                json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
-                                timeout=aiohttp.ClientTimeout(total=timeout)) as r:
-            data = await r.json(content_type=None)
-        return data.get("result")
-    except Exception as e:  # noqa: BLE001
-        log.warning("Helius %s: %s", method, type(e).__name__)
-        return None
+    for attempt in range(3):
+        async with _HEL_LOCK:
+            wait = _HEL_NEXT[0] - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            _HEL_NEXT[0] = time.monotonic() + 0.25
+        HELIUS_CALLS["n"] += 1
+        try:
+            async with session.post(f"https://mainnet.helius-rpc.com/?api-key={cfg.HELIUS_API_KEY}",
+                                    json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+                                    timeout=aiohttp.ClientTimeout(total=timeout)) as r:
+                if r.status == 429:
+                    await asyncio.sleep(1.5 * (attempt + 1))
+                    continue
+                data = await r.json(content_type=None)
+            return data.get("result")
+        except Exception as e:  # noqa: BLE001
+            if attempt == 2:
+                log.warning("Helius %s: %s", method, type(e).__name__)
+            await asyncio.sleep(1.0 * (attempt + 1))
+    return None
 
 
 async def oldest_txs(session, cfg, address, n=16, max_pages=3):
