@@ -76,6 +76,10 @@ class Coin:
         self.meta = None
         self.external = False          # per CA hinzugefügt (Alter unbekannt)
         self.flow = brain.Flow()       # jeder Kauf/Verkauf live
+        try:                           # Dev-Kauf aus der Launch-Transaktion zählt als Dev-Bestand
+            self.flow.hold[self.dev] = float(m.get("initialBuy") or 0)
+        except (TypeError, ValueError):
+            pass
         self.snaps = {}                # Alter -> Merkmale (zum Lernen)
         self.last_stream = 0.0
         self.score, self.why, self.pct = None, [], None
@@ -451,7 +455,8 @@ class Bot:
             mc, vsol = float(m.get("marketCapSol") or 0), float(m.get("vSolInBondingCurve") or 0)
         except (TypeError, ValueError):
             return
-        if 5 <= mc <= 2000 and now - c.last_stream >= 1.0:
+        gap = 0.0 if c.mint in self.trades else 1.0     # offene Trades: jeder einzelne Trade zählt
+        if 5 <= mc <= 2000 and now - c.last_stream >= gap:
             c.last_stream = now
             c.missing_since = 0.0
             c.add(now, mc, max(0.0, vsol - 30))
@@ -535,14 +540,18 @@ class Bot:
                 c.score, c.why = brain.analyse(f, w)
                 c.pct = brain.to_pct(c.score, thr)
                 if self.cfg.SRC_BRAIN and not c.bought and not self.stopping and not self.paused \
-                        and c.score >= thr and not f["dev_sold"]:
+                        and c.score >= thr:
+                    risk = brain.rug_risk(f)
+                    if risk:
+                        self.skip("Brain: " + risk)
+                        continue
                     good = [x[2:] for x in c.why if x.startswith("✅")][:3]
                     await self.open_trade(c, "brain", "sicher", f"Brain {c.pct}/100 · " + ", ".join(good))
         if c.bought or self.stopping or self.paused:
             return
         # Quelle 1: Muster aus dem Labor
         # ohne bewiesene Strategie testet das Labor seine beste Kandidatin auf Papier weiter
-        pick = self.lab_best or self.lab_explore
+        pick = self.lab_best             # nur eine bewiesene Strategie kauft
         if self.cfg.SRC_LAB and pick:
             v = lab.variant_from(pick["variant"])
             s = c.rel()

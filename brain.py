@@ -231,6 +231,23 @@ def learn(recs, cost, min_rows=150):
     return rep
 
 
+def rug_risk(f):
+    """Harte Rug-Filter: egal wie gut der Rest aussieht, diese Coins kauft das Brain nicht."""
+    if f["dev_sold"]:
+        return "Dev hat verkauft"
+    if f["top1"] > 8:
+        return "ein Holder > 8 %"
+    if f["top10"] > 30:
+        return "Top 10 > 30 %"
+    if f["dev_pct"] > 10:
+        return "Dev hält > 10 %"
+    if f["mc"] > 120:
+        return "MC schon > 120 SOL"
+    if f["early"] > 3:
+        return "Bundle beim Launch"
+    return None
+
+
 def to_pct(score, thr):
     """Punktzahl → 0–100 für die Anzeige (Kaufschwelle = 70)."""
     thr = thr if thr and thr > 0 else PRIOR_THR
