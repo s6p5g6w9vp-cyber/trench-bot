@@ -553,6 +553,8 @@ class Bot:
                         and time.time() - last >= self.cfg.SMART_EVERY_MIN * 60):
                     last = time.time()
                     win, lose = smart.pick_coins(self.recs, self.smart_done, self.cfg.SMART_COINS_PER_RUN)
+                    if len(win) < 2 or len(lose) < 2:      # noch zu wenig passende Coins -> in 10 Min. nochmal
+                        last = time.time() - (self.cfg.SMART_EVERY_MIN - 10) * 60
                     calls0 = HELIUS_CALLS["n"]
                     for r, is_win in [(x, True) for x in win] + [(x, False) for x in lose]:
                         txs = await oldest_txs(self.session, self.cfg, r["c"])
