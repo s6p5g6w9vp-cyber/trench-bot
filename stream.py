@@ -124,6 +124,7 @@ class TradeStream:
                                         await on_trade(ev)
                     finally:
                         task.cancel()
+                    log.info("Trade-Stream: Verbindung vom Server beendet – verbinde neu")
             except Exception as e:  # noqa: BLE001
                 log.warning("Trade-Stream: %s %s", type(e).__name__, str(e)[:80])
             self.ok = False

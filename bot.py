@@ -215,7 +215,7 @@ class Bot:
         self.started = time.time()
         self.paper_bal = self.cfg.PAPER_START_SOL
         self.my_wallets = []           # [{"w","label","sol","ex","on"}]
-        self.snipe = {"on": False, "dev_min": 0.0, "dev_max": 2.0, "sol": 0.02, "ex": "sicher", "max_hour": 6}
+        self.snipe = {"on": True, "dev_min": 0.0, "dev_max": 2.0, "sol": 0.02, "ex": "sicher", "max_hour": 6}
         self.snipe_times = []
         self.brain_rep = None          # Lernbericht
         self.dev_rep = {}              # Dev-Wallet -> {"n": Launches, "best": bestes Vielfaches}
@@ -276,7 +276,7 @@ class Bot:
         return {"v": VERSION, "mode": self.cfg.MODE, "paused": self.paused,
                 "stats": {k: s.to_dict() for k, s in self.stats.items()},
                 "closed": self.closed[-8:], "cfg": self.cfg.overrides(),
-                "lab": self.lab_best, "lx": {k: v for k, v in (self.lab_explore or {}).items() if k in ("variant", "label", "worst")} or None, "auto": 2, "rf": self.blob_file, "rm": self.blob_msg,
+                "lab": self.lab_best, "lx": {k: v for k, v in (self.lab_explore or {}).items() if k in ("variant", "label", "worst")} or None, "auto": 3, "rf": self.blob_file, "rm": self.blob_msg,
                 "day": self.day, "dl": round(self.day_loss_live, 5),
                 "trades": [asdict(t) for t in self.trades.values()],
                 "pb": round(self.paper_bal, 6), "mw": self.my_wallets, "sn": self.snipe}
@@ -315,8 +315,8 @@ class Bot:
         self.paper_bal = st.get("pb", self.cfg.PAPER_START_SOL)
         self.my_wallets = st.get("mw") or []
         self.snipe.update(st.get("sn") or {})
-        if (st.get("auto") or 0) < 2:          # Brain übernimmt die Automatik; blindes Sniping aus
-            self.snipe["on"] = False
+        if (st.get("auto") or 0) < 3:          # Sniper wieder an, mit „Gewinn sichern“
+            self.snipe.update(on=True, ex="sicher")
         for d in st.get("trades") or []:        # offene Trades nach Neustart weiterführen
             try:
                 t = Trade(**d)
