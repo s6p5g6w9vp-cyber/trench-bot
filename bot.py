@@ -406,9 +406,10 @@ class Bot:
         c = Coin(m, time.time())
         self.coins[m["mint"]] = c
         self.day_tracked += 1
-        rep = self.dev_rep.setdefault(c.dev or "?", {"n": 0, "best": 0.0})
-        c.dev_prev = dict(rep)
-        rep["n"] += 1
+        if c.dev:
+            rep = self.dev_rep.setdefault(c.dev, {"n": 0, "best": 0.0})
+            c.dev_prev = dict(rep)
+            rep["n"] += 1
         self.ws_send({"method": "subscribeTokenTrade", "keys": [c.mint]})
         if c.uri:
             asyncio.get_running_loop().create_task(self.load_meta(c))
