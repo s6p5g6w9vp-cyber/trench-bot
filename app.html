@@ -7,379 +7,298 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trench">
-<meta name="theme-color" content="#050607">
+<meta name="theme-color" content="#0a0b0d">
 <link rel="apple-touch-icon" href="/icon.png">
 <link rel="manifest" href="/manifest.json">
 <title>Trench</title>
 <style>
-:root{--bg:#050607;--panel:#0d1013;--panel2:#13171c;--line:#1e242c;--ink:#eef2f6;--mut:#7f8a99;
---g:#2bff88;--gd:#2bff8822;--r:#ff4d6a;--rd:#ff4d6a22;--y:#ffcf4d;--yd:#ffcf4d22;--b:#6cb8ff}
+/* VOICE: ruhiges Cockpit, Zahlen zuerst
+   IDEA: Instrumententafel – jede Signalquelle ist ein eigenes Instrument mit Prüfstand
+   PICTURE: Quellen-Karten mit Test-Fortschritt, offene Trades mit Stop→Ziel-Skala
+   COLOUR/TYPE: Graphit, Limette als einziger Akzent, Bernstein = Papier, Rot = Verlust; System-Font, tabellarische Ziffern
+   LAYOUT: eine Spalte, 4 Tabs unten */
+:root{--bg:#0a0b0d;--p1:#121418;--p2:#1a1d23;--ln:#252932;--ink:#eef1f5;--mut:#8b94a3;
+--ac:#b6ff3b;--acd:#b6ff3b1f;--rd:#ff5c7a;--rdd:#ff5c7a1f;--am:#ffc145;--amd:#ffc1451f;--bl:#7cc4ff;--r:20px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif}
-body{padding:calc(env(safe-area-inset-top) + 6px) 14px calc(env(safe-area-inset-bottom) + 92px)}
-.num{font-variant-numeric:tabular-nums}
-.top{display:flex;align-items:center;justify-content:space-between;margin:4px 2px 14px}
-.brand{font-size:22px;font-weight:800;letter-spacing:-.4px;display:flex;align-items:center;gap:8px}
-.brand i{width:9px;height:9px;border-radius:9px;background:var(--r);display:inline-block}
-.brand i.on{background:var(--g);box-shadow:0 0 12px var(--g);animation:pulse 2s infinite}
-@keyframes pulse{50%{opacity:.4}}
-@media(prefers-reduced-motion:reduce){.brand i.on{animation:none}}
-.pill{font-size:12px;font-weight:800;padding:6px 11px;border-radius:99px;letter-spacing:.3px}
-.p-paper{background:var(--yd);color:var(--y)}.p-live{background:var(--gd);color:var(--g)}.p-off{background:var(--rd);color:var(--r)}
-.hero{background:radial-gradient(120% 90% at 0% 0%,#163024 0%,var(--panel) 55%);border:1px solid var(--line);border-radius:22px;padding:18px 18px 12px;margin-bottom:12px}
-.hero.neg{background:radial-gradient(120% 90% at 0% 0%,#341520 0%,var(--panel) 55%)}
-.lbl{color:var(--mut);font-size:13px}
-.pnl{font-size:42px;font-weight:800;letter-spacing:-1.5px;line-height:1.05;margin:4px 0 2px}
-.sub{color:var(--mut);font-size:13px}
-svg.spark{display:block;width:100%;height:64px;margin-top:10px}
-.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
-.tile{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 10px 9px}
-.tile b{display:block;font-size:19px;font-weight:800;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile span{color:var(--mut);font-size:11.5px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
-h2{font-size:15px;margin:18px 4px 8px;display:flex;justify-content:space-between;align-items:baseline}
-h2 small{color:var(--mut);font-weight:500;font-size:13px}
-.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.bar{height:7px;background:var(--panel2);border-radius:8px;overflow:hidden;margin:10px 0 6px}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--y),var(--g));border-radius:8px;transition:width .4s}
-.g{color:var(--g)}.r{color:var(--r)}.y{color:var(--y)}.m{color:var(--mut)}
-.pos{position:relative;overflow:hidden}
-.pos .big{font-size:30px;font-weight:800;letter-spacing:-1px}
-.meter{position:relative;height:8px;border-radius:8px;background:linear-gradient(90deg,var(--rd) 0 23%,var(--panel2) 23% 100%);margin:12px 0 4px}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 6px) 14px calc(env(safe-area-inset-bottom) + 96px)}
+.n{font-variant-numeric:tabular-nums}.g{color:var(--ac)}.r{color:var(--rd)}.a{color:var(--am)}.m{color:var(--mut)}
+.top{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 16px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:23px;letter-spacing:-.5px}
+.brand svg{width:26px;height:26px}
+.dot{width:8px;height:8px;border-radius:8px;background:var(--rd)}.dot.on{background:var(--ac);box-shadow:0 0 10px var(--ac)}
+.mode{font-size:12px;font-weight:800;letter-spacing:.6px;padding:7px 12px;border-radius:99px;border:0}
+.mode.paper{background:var(--amd);color:var(--am)}.mode.live{background:var(--acd);color:var(--ac)}.mode.off{background:var(--rdd);color:var(--rd)}
+.card{background:var(--p1);border:1px solid var(--ln);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.lbl{font-size:12.5px;color:var(--mut)}
+.big{font-size:26px;font-weight:800;letter-spacing:-1px;line-height:1.1;margin-top:2px}
+.sub{font-size:12.5px;color:var(--mut);margin-top:10px}
+h2{font-size:14px;font-weight:700;margin:20px 4px 9px;display:flex;justify-content:space-between;align-items:baseline}
+h2 small{font-weight:500;color:var(--mut);font-size:12.5px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.chip{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:99px;background:var(--p2);color:var(--mut);white-space:nowrap}
+.chip.ok{background:var(--acd);color:var(--ac)}.chip.wait{background:var(--amd);color:var(--am)}.chip.bad{background:var(--rdd);color:var(--rd)}
+.src h3{margin:0;font-size:17px}
+.src .line{font-size:13.5px;margin:8px 0 12px;color:#cfd5de}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.kpi{background:var(--p2);border-radius:12px;padding:8px 9px}
+.kpi span{display:block;font-size:11px;color:var(--mut)}.kpi b{font-size:15.5px}
+.bar{height:6px;border-radius:6px;background:var(--p2);overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;background:var(--ac);border-radius:6px}
+.bar.am i{background:var(--am)}
+.gate{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
+.tr{border-left:3px solid var(--ln)}.tr.up{border-left-color:var(--ac)}.tr.dn{border-left-color:var(--rd)}
+.tr .pnl{font-size:28px;font-weight:800;letter-spacing:-1px}
+.meter{position:relative;height:8px;border-radius:8px;margin:14px 0 4px}
 .meter b{position:absolute;top:-4px;width:4px;height:16px;border-radius:3px;background:var(--ink)}
-.meter s{position:absolute;top:0;bottom:0;width:2px;background:var(--line)}
 .scale{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
-.btn{appearance:none;border:0;border-radius:14px;min-height:46px;padding:0 14px;font-size:15px;font-weight:800;width:100%;color:#050607;background:var(--g);cursor:pointer}
-.btn.sec{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
-.btn.red{background:var(--r);color:#fff}.btn:focus-visible,input:focus-visible{outline:3px solid var(--b);outline-offset:2px}
-.btns{display:flex;gap:8px;margin-top:12px}.btns>*{flex:1;text-align:center;display:flex;align-items:center;justify-content:center;text-decoration:none}
-.tag{font-size:11px;font-weight:800;padding:3px 7px;border-radius:7px;background:var(--panel2);color:var(--mut);margin-left:6px;vertical-align:middle}
-.tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:11px 2px;border-bottom:1px solid var(--line)}
-.tr:last-child{border-bottom:0}
-.tr .s{font-weight:700}.tr .v{text-align:right;font-weight:800}.tr .w{font-size:12.5px;color:var(--mut)}.tr .t{text-align:right;font-size:12.5px;color:var(--mut)}
-.empty{color:var(--mut);text-align:center;padding:22px 10px}
-.skip{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
-.skip:last-child{border:0}
-.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#08090bf0;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line);padding:7px 6px calc(env(safe-area-inset-bottom) + 6px);z-index:5}
-.tabs button{flex:1;background:none;border:0;color:var(--mut);font-size:11px;font-weight:700;padding:4px 0;min-height:48px}
-.tabs svg{display:block;margin:0 auto 3px;width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.tabs button.on{color:var(--g)}
+.why{font-size:12.5px;color:var(--mut);margin-top:6px}
+.btn{appearance:none;border:0;border-radius:14px;min-height:46px;padding:0 14px;font:700 15px inherit;font-family:inherit;width:100%;cursor:pointer;background:var(--ac);color:#0a0b0d}
+.btn.sec{background:var(--p2);color:var(--ink);border:1px solid var(--ln)}.btn.red{background:var(--rd);color:#fff}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--bl);outline-offset:2px}
+.btns{display:flex;gap:8px;margin-top:12px}.btns>*{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.list .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:11px 0;border-bottom:1px solid var(--ln)}
+.list .it:last-child{border-bottom:0}
+.it .s{font-weight:700}.it .v{text-align:right;font-weight:800}.it .w{font-size:12.5px;color:var(--mut)}.it .t{font-size:12px;color:var(--mut);text-align:right}
+.empty{color:var(--mut);text-align:center;padding:22px 8px;font-size:14px}
+.filters{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px}
+.filters button{border:1px solid var(--ln);background:var(--p1);color:var(--mut);border-radius:99px;padding:8px 13px;font-weight:700;font-size:13px;white-space:nowrap;min-height:38px}
+.filters button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fam{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em;align-items:center;gap:8px;font-size:13px;margin:7px 0}
+.fam .track{height:8px;background:var(--p2);border-radius:8px;position:relative;overflow:hidden}
+.fam .track i{position:absolute;top:0;bottom:0;border-radius:8px}
+.fam .track s{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--mut)}
+.strat{padding:10px 0;border-bottom:1px solid var(--ln);font-size:13px}.strat:last-child{border:0}
+.folds{display:flex;gap:5px;margin-top:5px}.folds span{font-size:11.5px;padding:2px 7px;border-radius:7px;background:var(--p2)}
+.set{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--ln)}
+.set:last-child{border:0}.set label{font-size:14px}.set small{display:block;color:var(--mut);font-size:11.5px}
+input{background:var(--p2);border:1px solid var(--ln);color:var(--ink);border-radius:10px;padding:9px;font-size:16px;width:96px;text-align:right}
+input[type=checkbox]{width:26px;height:26px;accent-color:var(--ac)}
+.seg{display:flex;background:var(--p2);border-radius:14px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:none;color:var(--mut);min-height:44px;border-radius:11px;font-weight:800;font-size:14px}
+.seg button.on{background:var(--p1);color:var(--ink);box-shadow:0 0 0 1px var(--ln)}
+details summary{cursor:pointer;color:var(--mut);font-weight:700;padding:6px 2px;list-style:none}
+details summary::before{content:"▸ ";}details[open] summary::before{content:"▾ "}
+.ev{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--ln);font-size:13px}
+.ev:last-child{border:0}.ev span:last-child{white-space:pre-line}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0d0e11ee;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--ln);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);z-index:5}
+.tabs button{flex:1;border:0;background:none;color:var(--mut);font-size:11px;font-weight:700;min-height:50px}
+.tabs svg{display:block;margin:0 auto 3px;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs button.on{color:var(--ac)}
 .page{display:none}.page.on{display:block}
-input{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px;font-size:16px;width:104px;text-align:right}
-.set{padding:10px 0;border-bottom:1px solid var(--line)}.set:last-child{border:0}.set label{font-size:14px}
-.set small{display:block;color:var(--mut);font-size:11.5px}
-.seg{display:flex;background:var(--panel2);border-radius:13px;padding:4px;gap:4px}
-.seg button{flex:1;border:0;background:none;color:var(--mut);min-height:42px;border-radius:10px;font-weight:800;font-size:14px}
-.seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
-.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.3s;z-index:9;pointer-events:none;max-width:90vw}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translateX(-50%);background:var(--p2);border:1px solid var(--ln);border-radius:12px;padding:10px 16px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:92vw}
 .toast.on{opacity:1}
-#login{display:none;min-height:80vh;flex-direction:column;justify-content:center}
-.chip{font-size:12px;background:var(--panel2);padding:3px 8px;border-radius:8px;color:var(--mut);margin:4px 4px 0 0;display:inline-block}
-@media(max-width:360px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}.pnl{font-size:36px}}
+#login{display:none;min-height:82vh;flex-direction:column;justify-content:center}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:360px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.big{font-size:26px}}
 </style>
 </head>
 <body>
 <div class="toast" id="toast"></div>
-
 <div id="login">
-  <div class="brand" style="font-size:40px"><i class="on"></i>Trench</div>
-  <p class="m">Dein Sniper-Bot. Passwort eingeben:</p>
-  <input id="pw" type="password" style="width:100%;text-align:left;margin:10px 0 14px" placeholder="Passwort" autocomplete="current-password">
+  <div class="brand" style="font-size:38px"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="#b6ff3b"/></svg>Trench</div>
+  <p class="m">Passwort (APP_PASSWORD):</p>
+  <input id="pw" type="password" autocomplete="current-password" style="width:100%;text-align:left;margin:8px 0 14px" placeholder="Passwort">
   <button class="btn" id="loginbtn">Öffnen</button>
 </div>
 
 <div id="app" style="display:none">
-<div class="top">
-  <div class="brand"><i id="dot"></i>Trench</div>
-  <span id="mode" class="pill"></span>
-</div>
+  <div class="top">
+    <div class="brand"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="#b6ff3b"/></svg>Trench<span class="dot" id="dot"></span></div>
+    <button class="mode" id="mode"></button>
+  </div>
 
-<!-- COCKPIT -->
-<section class="page on" id="p-home">
-  <div class="hero" id="hero">
-    <div class="row"><span class="lbl">Heute</span><span class="lbl" id="stratlbl"></span></div>
-    <div class="pnl num" id="tpnl">–</div>
-    <div class="sub num" id="tsub"></div>
-    <svg class="spark" id="spark" viewBox="0 0 300 64" preserveAspectRatio="none"></svg>
-  </div>
-  <div class="strip">
-    <div class="tile"><span>Heute</span><b class="num" id="s1">–</b></div>
-    <div class="tile"><span>Treffer</span><b class="num" id="s2">–</b></div>
-    <div class="tile"><span>Profit-F.</span><b class="num" id="s3">–</b></div>
-    <div class="tile"><span>Wallet</span><b class="num" id="s4">–</b></div>
-  </div>
-  <div class="card" id="labcard"></div>
-  <div class="card" id="smartcard"></div>
-  <h2>Offene Trades <small id="poscount"></small></h2>
-  <div id="poslist"></div>
-  <div class="card" id="gate">
-    <div class="row"><b id="gtitle"></b><span class="m num" id="gpf"></span></div>
-    <div class="bar"><i id="gbar"></i></div>
-    <div class="m" style="font-size:13px" id="ghint"></div>
-  </div>
-  <button class="btn" id="runbtn"></button>
-</section>
+  <section class="page on" id="p-home">
+    <div class="card hero">
+      <div><div class="lbl">Heute · Papier</div><div class="big n" id="tp">–</div></div>
+      <div><div class="lbl">Heute · Live</div><div class="big n" id="tl">–</div></div>
+      <div class="sub n" id="heroSub" style="grid-column:1/-1"></div>
+    </div>
+    <h2>Signalquellen <small>jede muss sich erst beweisen</small></h2>
+    <div id="sources"></div>
+    <h2>Offene Trades <small id="opencount"></small></h2>
+    <div id="open"></div>
+    <button class="btn sec" id="pausebtn" style="margin-top:4px"></button>
+  </section>
 
-<!-- TRADES -->
-<section class="page" id="p-trades">
-  <h2 style="margin-top:4px">Letzte Trades <small id="trsum"></small></h2>
-  <div class="card" style="padding:4px 14px" id="closed"></div>
-  <button class="btn red" id="sellall" style="margin-top:4px">Alle offenen Trades verkaufen</button>
-</section>
+  <section class="page" id="p-trades">
+    <h2 style="margin-top:2px">Abgeschlossene Trades <small id="trsum"></small></h2>
+    <div class="filters" id="filters">
+      <button data-f="all" class="on">Alle</button><button data-f="lab">🧠 Muster</button>
+      <button data-f="smart">👛 Smart</button><button data-f="live">Live</button>
+    </div>
+    <div class="card list" id="closed" style="padding:2px 16px"></div>
+    <button class="btn red" id="sellall" style="display:none">Alle offenen Trades verkaufen</button>
+  </section>
 
-<!-- FILTER / LOG -->
-<section class="page" id="p-log">
-  <h2 style="margin-top:4px">Heute aussortiert <small id="seen"></small></h2>
-  <div class="card" style="padding:4px 14px" id="skips"></div>
-  <h2>Verlauf</h2>
-  <div class="card" style="padding:4px 14px" id="events"></div>
-</section>
+  <section class="page" id="p-lab">
+    <h2 style="margin-top:2px">Datensammlung</h2>
+    <div class="card" id="rec"></div>
+    <h2>🧠 Labor <small id="labt"></small></h2>
+    <div class="card" id="labcard"></div>
+    <h2>👛 Smart Money</h2>
+    <div class="card" id="smartcard"></div>
+    <h2>Verlauf</h2>
+    <details><summary>Letzte 20 Ereignisse anzeigen</summary><div class="card" id="events" style="padding:2px 16px"></div></details>
+  </section>
 
-<!-- SETUP -->
-<section class="page" id="p-set">
-  <h2 style="margin-top:4px">Modus</h2>
-  <div class="card">
-    <div class="seg"><button id="mpaper">Papier</button><button id="mlive">Live</button></div>
-    <p class="m" style="font-size:13px;margin:10px 2px 0" id="liveinfo"></p>
-  </div>
-  <h2>Strategie</h2>
-  <div class="card">
-    <div class="seg" id="strat"><button data-v="auto">🧠 Auto</button><button data-v="snipe">Sniper</button><button data-v="early">Früh</button><button data-v="dex">Spät</button></div>
-    <p class="m" style="font-size:13px;margin:10px 2px 0" id="stratinfo"></p>
-  </div>
-  <div id="setlist"></div>
-  <button class="btn sec" id="resetbtn" style="margin-top:6px">Papier-Statistik zurücksetzen</button>
-  <button class="btn sec" id="logoutbtn" style="margin-top:10px">Abmelden</button>
-</section>
+  <section class="page" id="p-set">
+    <h2 style="margin-top:2px">Modus</h2>
+    <div class="card">
+      <div class="seg"><button id="mPaper">📝 Papier</button><button id="mLive">🟢 Live</button></div>
+      <p class="m" style="font-size:13px;margin:10px 2px 0" id="modeinfo"></p>
+    </div>
+    <div id="settings"></div>
+    <button class="btn sec" id="resetbtn" style="margin-top:8px">Statistik zurücksetzen</button>
+    <button class="btn sec" id="logoutbtn" style="margin-top:10px">Abmelden</button>
+  </section>
 </div>
 
 <nav class="tabs" id="tabs" style="display:none">
-  <button class="on" data-p="home"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>Cockpit</button>
+  <button class="on" data-p="home"><svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Übersicht</button>
   <button data-p="trades"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>Trades</button>
-  <button data-p="log"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg>Filter</button>
-  <button data-p="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Setup</button>
+  <button data-p="lab"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4 19a2 2 0 0 0 1.7 3h12.6A2 2 0 0 0 20 19l-6-10V3"/></svg>Labor</button>
+  <button data-p="set"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Setup</button>
 </nav>
 
 <script>
 {
-let PW = null, S = null, editing = false;
-try { PW = localStorage.getItem('pw'); } catch (e) {}
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LABELS = {
-  SMART_ENABLED:['Smart Wallets kopieren','Smart Money'], SMART_EVERY_MIN:['Neue Wallets suchen alle (Min.)','Smart Money'],
-  SMART_COINS_PER_RUN:['Coins je Suche (Gewinner + Verlierer)','Smart Money'], SMART_MAX_AGE_S:['Nur Coins bis Alter (Sek.)','Smart Money'],
-  SMART_MAX_MC_SOL:['Nur Coins bis MC (SOL)','Smart Money'], SMART_MIN_SCORE:['Wallet-Trefferquote min.','Smart Money'], SMART_MIN_WINS:['Wallet: min. Gewinner','Smart Money'], SMART_MAX_DROP:['Nicht kaufen, wenn schon −x vom Hoch (0.2=20%)','Smart Money'],
-  LAB_REC_S:['Aufzeichnen pro Coin (Sek.)','Lern-Modus'], LAB_MIN_RECS:['Erst testen ab Coins','Lern-Modus'], LAB_EVERY_MIN:['Neu testen alle (Min.)','Lern-Modus'],
-  SNIPE_DEV_MIN_SOL:['Dev-Kauf min. (SOL)','Sniper'], SNIPE_DEV_MAX_SOL:['Dev-Kauf max. (SOL)','Sniper'],
-  SNIPE_MAX_DEV_LAUNCHES:['Max. Launches des Devs in 24 h','Sniper'], SNIPE_REQUIRE_X:['X-Link Pflicht','Sniper'], SNIPE_REQUIRE_TELEGRAM_OR_WEB:['Telegram/Website Pflicht','Sniper'],
-  SNIPE_MAX_DELAY_S:['Max. Verzögerung bis Kauf (Sek.)','Sniper'], SNIPE_FAIL_AFTER_S:['Läuft nicht nach (Sek.) …','Sniper'],
-  SNIPE_FAIL_MIN_PNL_PCT:['… unter +% → raus','Sniper'], SNIPE_CONFIRM_S:['Bestätigung: beobachten (Sek.)','Sniper'],
-  SNIPE_CONFIRM_MAX_S:['Bestätigung: spätestens (Sek.)','Sniper'], SNIPE_MIN_OTHERS_SOL:['Nachkäufer min. (SOL)','Sniper'],
-  SNIPE_MAX_DROP:['Max. Rückgang in Bestätigung (0.15=15%)','Sniper'], POSITION_POLL_S:['Offene Trades prüfen alle (Sek.)','Sniper'],
-  BUY_SOL:['Einsatz pro Trade (SOL)','Risiko'], MAX_OPEN_POSITIONS:['Max. offene Trades','Risiko'],
-  MAX_LOSSES_PER_DAY:['Verluste/Tag bis Stopp','Risiko'], MAX_DAILY_LOSS_SOL:['Max. Tagesverlust (SOL)','Risiko'],
-  PAPER_USES_DAY_LIMIT:['Tageslimit auch im Papier-Modus','Risiko'], AUTO_LIVE:['Nach Test automatisch live','Risiko'],
-  SLIPPAGE_PCT:['Slippage %','Risiko'], PRIORITY_FEE_SOL:['Priority-Fee (SOL)','Risiko'],
-  DEV_BUY_MAX_SOL:['Dev-Kauf max. (SOL)','Vorfilter'], REQUIRE_TWITTER:['X-Link Pflicht','Vorfilter'], REQUIRE_SOCIALS:['Socials Pflicht','Vorfilter'],
-  CURVE_POLL_S:['Curve abfragen alle (Sek.)','Früheinstieg'],
-  EARLY_MIN_AGE_S:['Frühester Kauf (Sek.)','Früheinstieg'], EARLY_MAX_AGE_S:['Spätester Kauf (Sek.)','Früheinstieg'],
-  EARLY_MIN_MC_SOL:['MC min. (SOL, Start ≈ 28)','Früheinstieg'], EARLY_MAX_MC_SOL:['MC max. (SOL)','Früheinstieg'],
-  EARLY_MIN_INFLOW_SOL:['Zufluss min. (SOL, ohne Dev)','Früheinstieg'], EARLY_INFLOW_15S_SOL:['Frischer Zufluss in 12 s (SOL)','Früheinstieg'],
-  EARLY_MAX_DROP:['Max. Rückgang vom Hoch (0.12=12%)','Früheinstieg'], EARLY_MIN_HOLDERS:['Holder min.','Früheinstieg'],
-  EARLY_MAX_TOP_PCT:['Top-Holder max. %','Früheinstieg'],
-  MIN_AGE_S:['Frühester Kauf (Sek.)','DexScreener-Einstieg'], MAX_AGE_S:['Beobachten bis (Sek.)','DexScreener-Einstieg'], MAX_WATCHING:['Max. Coins auf Radar','Einstieg'],
-  MIN_MCAP_USD:['Market Cap min. ($)','DexScreener-Einstieg'], MAX_MCAP_USD:['Market Cap max. ($)','DexScreener-Einstieg'],
-  MIN_BUYS_5M:['Käufe in 5 Min. min.','DexScreener-Einstieg'], MIN_BUY_SELL_RATIO:['Käufe/Verkäufe min.','DexScreener-Einstieg'],
-  MIN_VOL_5M_USD:['Volumen 5 Min. min. ($)','DexScreener-Einstieg'], MIN_CHANGE_5M_PCT:['Kurs +% in 5 Min. min.','DexScreener-Einstieg'], MAX_CHANGE_5M_PCT:['Kurs +% in 5 Min. max. (überhitzt)','DexScreener-Einstieg'],
-  MAX_DRAWDOWN_FROM_PEAK:['Max. Rückgang vom Hoch (0.2=20%)','DexScreener-Einstieg'],
-  MIN_HOLDERS:['Holder min. (Helius)','DexScreener-Einstieg'], MAX_TOP_HOLDER_PCT:['Top-Holder max. % (Helius)','DexScreener-Einstieg'],
-  TP1_PCT:['Take-Profit 1 bei +%','Ausstieg'], TP2_PCT:['Take-Profit 2 bei +%','Ausstieg'], TP2_SELL_FRACTION:['TP2: vom Rest verkaufen (0.5=50%)','Ausstieg'],
-  BREAKEVEN_AFTER_TP1:['Nach TP1 nie ins Minus','Ausstieg'], RUG_DEV_SHARE:['Dev-Dump: Abfluss ≥ Anteil Dev-Kauf','Ausstieg'], RUG_PRICE_DROP_PCT:['Crash: Kurs −% in 1 Messung','Ausstieg'], TP1_SELL_FRACTION:['Davon verkaufen (0.5=50%)','Ausstieg'],
-  STOP_LOSS_PCT:['Stop-Loss −%','Ausstieg'], HOLDER_DROP_PCT:['Holder-Rückgang −% → raus','Ausstieg'],
-  HOLDER_DROP_MIN:['… mind. Holder weniger','Ausstieg'], HOLDER_CONFIRM_READS:['Holder-Einbruch bestätigen (Messungen)','Ausstieg'], TRAIL_AFTER_TP1_PCT:['Trailing nach TP1 −%','Ausstieg'],
-  MAX_HOLD_S:['Max. Haltezeit (Sek.)','Ausstieg'], MAX_HOLD_MIN_PNL_PCT:['… außer Gewinn über %','Ausstieg'],
-  DEAD_MIN_TRADES_5M:['Tot unter Trades/5 Min.','Ausstieg'],
-  PAPER_FEE_PCT_PER_SIDE:['Papier: Gebühr % je Seite','Papier-Test'], PAPER_SLIPPAGE_PCT_PER_SIDE:['Papier: Slippage % je Seite','Papier-Test'],
-  GATE_MIN_TRADES:['Test: min. Trades','Papier-Test'], GATE_MIN_PROFIT_FACTOR:['Test: min. Profit-Faktor','Papier-Test'],
-};
-const STRAT = {auto:'Lernt selbst und kopiert Smart Wallets: zeichnet jeden Launch auf, testet alle 30 Min. über 250 Varianten und tradet nur die, die auf alten UND neuen Daten Gewinn macht.',
-  snipe:'Prüft jeden Launch sofort, beobachtet 15 s und kauft nur, wenn der Dev hält und andere nachkaufen.',
-  early:'Kauft in den ersten 90 s, wenn schnell SOL in die Curve fließt.', dex:'Kauft später nach DexScreener-Daten (langsamer).'};
+let PW=null,S=null,editing=false,filter='all';
+try{PW=localStorage.getItem('pw')}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sol=(v,d=4)=>(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(d);
+const pc=v=>(v>0?'+':'')+v+'%';
+const T=s=>s<60?s+' s':s<3600?Math.floor(s/60)+' min':Math.floor(s/3600)+' h';
+const ago=t=>T(Math.max(0,Math.floor(Date.now()/1000-t)));
+const SRCNAME={lab:'🧠 Muster',smart:'👛 Smart'};
 
-function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),2600); }
-function showLogin(){ $('login').style.display='flex'; $('app').style.display='none'; $('tabs').style.display='none'; }
-async function api(path, body){
-  const r = await fetch(path, {method: body?'POST':'GET', headers:{'X-Pass':PW||'','Content-Type':'application/json'}, body: body?JSON.stringify(body):undefined});
-  if (r.status===401){ showLogin(); throw new Error('auth'); }
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
+function showLogin(){$('login').style.display='flex';$('app').style.display='none';$('tabs').style.display='none'}
+async function api(path,body){
+  const r=await fetch(path,{method:body?'POST':'GET',headers:{'X-Pass':PW||'','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){showLogin();throw new Error('auth')}
   return r.json();
 }
-async function load(){
-  if(!PW){ showLogin(); return; }
-  try { S = await api('/api/state'); render(); } catch(e) { if(e.message!=='auth' && S) { $('dot').className=''; } }
-}
-async function cmd(c, arg, value){
-  try { const r = await api('/api/cmd', {cmd:c, arg, value}); S=r.state; toast(r.msg); render(); } catch(e){}
-}
-function confirmTap(btn, fn){
-  if(btn.dataset.armed){ delete btn.dataset.armed; btn.textContent=btn.dataset.txt; fn(); return; }
-  btn.dataset.txt=btn.textContent; btn.dataset.armed=1; btn.textContent='Sicher? Nochmal tippen';
-  setTimeout(()=>{ if(btn.dataset.armed){ delete btn.dataset.armed; btn.textContent=btn.dataset.txt; } }, 3000);
-}
-const fmtT = s => s<60?s+' s':s<3600?Math.floor(s/60)+' min':Math.floor(s/3600)+' h';
-const sol = (v,d=4) => (v>=0?'+':'−')+Math.abs(v).toFixed(d)+' SOL';
-const usd = v => '$'+Math.round(v).toLocaleString('de');
-const ago = t => fmtT(Math.max(0, Math.floor(Date.now()/1000 - t)));
+async function load(){ if(!PW){showLogin();return} try{S=await api('/api/state');render()}catch(e){if(e.message!=='auth')$('dot').className='dot'} }
+async function cmd(c,arg,value){ try{const r=await api('/api/cmd',{cmd:c,arg,value});S=r.state;toast(r.msg);render()}catch(e){} }
+function confirmTap(b,fn){ if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.txt;fn();return}
+  b.dataset.txt=b.textContent;b.dataset.armed=1;b.textContent='Sicher? Nochmal tippen';
+  setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.txt}},3000) }
 
-function spark(trades){
-  const s=$('spark'); let c=0; const pts=[0].concat(trades.map(t=>c+=t.pnl_sol));
-  if(pts.length<2){ s.innerHTML='<text x="150" y="38" fill="#7f8a99" font-size="12" text-anchor="middle">Noch keine Trades heute</text>'; return; }
-  const mn=Math.min(0,...pts), mx=Math.max(0,...pts), rg=(mx-mn)||1;
-  const xy=pts.map((v,i)=>[i*300/(pts.length-1), 58-((v-mn)/rg)*52]);
-  const d=xy.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
-  const z=(58-((0-mn)/rg)*52).toFixed(1), col=c>=0?'#2bff88':'#ff4d6a';
-  s.innerHTML=`<line x1="0" x2="300" y1="${z}" y2="${z}" stroke="#1e242c" stroke-dasharray="3 4"/><path d="${d} L300,${z} L0,${z} Z" fill="${col}22"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"/>`+
-    xy.slice(1).map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.6" fill="${trades[i].pnl_sol>=0?'#2bff88':'#ff4d6a'}"/>`).join('');
+function srcCard(s){
+  const p=s.paper, l=s.live, tested=p.trades>=s.need;
+  let chip, line;
+  if(!s.on){chip='<span class="chip">Aus</span>';line='Diese Quelle ist in Setup ausgeschaltet.'}
+  else if(s.id==='lab'){
+    const L=s.lab;
+    if(L.recs<L.need){chip='<span class="chip wait">Sammelt</span>';line=`Zeichnet Coins auf: ${L.recs}/${L.need}. Danach testet das Labor ${L.tested} Strategien.`}
+    else if(L.best){chip=s.passed?'<span class="chip ok">Bestanden</span>':'<span class="chip wait">Papier-Test</span>';line=esc(L.best.label)}
+    else {chip='<span class="chip bad">Kein Muster</span>';line=`${L.tested} Strategien an ${L.recs} Coins getestet – keine war in allen Zeitabschnitten im Plus. Kauft daher nichts.`}
+  } else {
+    const M=s.smart;
+    if(M.wallets){chip=s.passed?'<span class="chip ok">Bestanden</span>':`<span class="chip ${M.ws?'wait':''}">${M.ws?'Live verfolgt':'Verbindet'}</span>`;
+      line=`Kopiert ${M.wallets} Wallets mit ≥${M.need} frühen Gewinnern. ${M.seen} Käufe gesehen, ${M.copies} kopiert.`}
+    else {chip='<span class="chip wait">Sucht</span>';const bb=M.best_book[0];
+      line=`${M.checked} Coins untersucht, ${M.book} Wallets im Buch. Beste bisher: ${bb?bb.win:0} Gewinner – kopiert wird ab ${M.need}.`}
+  }
+  const kp=x=>`<div class="kpis n"><div class="kpi"><span>Trades</span><b>${x.trades}</b></div><div class="kpi"><span>Treffer</span><b>${x.win}%</b></div>
+    <div class="kpi"><span>Profit-F.</span><b>${x.pf}</b></div><div class="kpi"><span>Netto SOL</span><b class="${x.net>0?'g':x.net<0?'r':''}">${sol(x.net,3)}</b></div></div>`;
+  return `<div class="card src"><div class="row"><h3>${s.name}</h3>${chip}</div><div class="line">${line}</div>
+    ${kp(p)}<div class="bar ${s.passed?'':'am'}"><i style="width:${Math.min(100,p.trades/s.need*100)}%"></i></div>
+    <div class="gate n"><span>Papier-Test ${Math.min(p.trades,s.need)}/${s.need} Trades</span><span>Ziel PF ≥ ${s.pf}</span></div>
+    ${l.trades?`<div class="sub n">Live: ${l.trades} Trades · netto ${sol(l.net,4)} SOL</div>`:''}</div>`;
 }
 
-function posCard(x){
-  // Skala −30 % (Stop) … 0 … +100 % (TP1)
-  const SL=S.config.STOP_LOSS_PCT||25, TP=S.config.TP1_PCT||70, span=SL+TP;
-  const pct = Math.max(-SL, Math.min(TP, x.pnl)), left = (pct+SL)/span*100, zero = SL/span*100;
-  const kind = {copy:'👛 Copy', auto:'🧠 Auto', snipe:'🎯 Snipe', early:'⚡ Früh', dex:'📈 Spät'}[x.kind] || '';
-  return `<div class="card pos">
-    <div class="row"><b style="font-size:17px">${esc(x.symbol)}<span class="tag">${kind}</span>${x.mode==='live'?'<span class="tag g">LIVE</span>':''}</b>
-      <span class="m num" style="font-size:13px">${fmtT(x.held)}</span></div>
-    ${x.pending ? '<div class="m" style="margin:12px 0">Kurs wird geholt …</div>' : `
-    <div class="row" style="margin-top:6px"><span class="big num ${x.pnl>=0?'g':'r'}">${x.pnl>=0?'+':''}${x.pnl}%</span>
-      <span class="m num" style="text-align:right;font-size:13px">MC ${usd(x.mcap)}<br>Einstieg ${usd(x.entry)}</span></div>
-    <div class="meter" style="background:linear-gradient(90deg,var(--rd) 0 ${zero}%,var(--panel2) ${zero}% 100%)"><s style="left:${zero}%"></s><b style="left:calc(${left}% - 2px)"></b></div>
-    <div class="scale num"><span>Stop −${SL}%</span><span>0</span><span>${x.tp1?'TP2 +'+(S.config.TP2_PCT||250):'TP1 +'+TP}%</span></div>`}
-    <div class="m" style="font-size:12.5px;margin-top:6px">Rest ${x.rest}%${x.tp1?' · TP1 ✓ (Rest abgesichert)':''}${x.tp2?' · TP2 ✓':''}</div>
-    <div class="btns"><a class="btn sec" href="https://axiom.trade/meme/${esc(x.mint)}" target="_blank" rel="noopener">Axiom ↗</a>
-      <button class="btn red" data-sell="${esc(x.mint)}">Verkaufen</button></div></div>`;
+function openCard(x){
+  const span=x.sl+x.tp, pos=Math.max(-x.sl,Math.min(x.tp,x.pnl)), left=(pos+x.sl)/span*100, zero=x.sl/span*100;
+  return `<div class="card tr ${x.pnl>=0?'up':'dn'}">
+    <div class="row"><b style="font-size:17px">${esc(x.s)}</b><span class="chip">${SRCNAME[x.src]}${x.mode==='live'?' · LIVE':''}</span></div>
+    ${x.pending?'<div class="m" style="margin:14px 0">Wartet auf ersten Kurs …</div>':`
+    <div class="row" style="margin-top:6px"><span class="pnl n ${x.pnl>=0?'g':'r'}">${pc(x.pnl)}</span>
+      <span class="m n" style="text-align:right;font-size:12.5px">MC ${x.mc} SOL<br>Einstieg ${x.entry} SOL</span></div>
+    <div class="meter" style="background:linear-gradient(90deg,var(--rdd) 0 ${zero}%,var(--p2) ${zero}% 100%)"><b style="left:calc(${left}% - 2px)"></b></div>
+    <div class="scale n"><span>Stop −${x.sl}%</span><span>${x.tp1?'TP1 ✓':'TP1 +'+x.tp+'%'}</span></div>`}
+    <div class="why">${esc(x.why)} · seit ${T(x.held)} · Rest ${x.rest}%</div>
+    <div class="btns"><a class="btn sec" href="https://axiom.trade/meme/${esc(x.m)}" target="_blank" rel="noopener">Axiom ↗</a>
+    <button class="btn red" data-sell="${esc(x.m)}">Verkaufen</button></div></div>`;
 }
 
 function render(){
-  $('login').style.display='none'; $('app').style.display='block'; $('tabs').style.display='flex';
-  const live=S.mode==='live', st=live?S.live:S.paper;
-  $('dot').className=S.ws?'on':'';
-  $('mode').className='pill '+(S.paused?'p-off':live?'p-live':'p-paper');
-  $('mode').textContent=S.paused?'PAUSIERT':live?'LIVE':'PAPIER';
-  const today=S.closed.filter(t=>new Date(t.t*1000).toDateString()===new Date().toDateString() && t.mode===S.mode).reverse();
-  const tp=S.today_pnl||0;
-  $('hero').className='hero'+(tp<0?' neg':'');
-  $('tpnl').textContent=today.length?sol(tp,4):'±0 SOL';
-  $('tpnl').className='pnl num '+(tp>0?'g':tp<0?'r':'');
-  const w=today.filter(t=>t.pnl_sol>0).length;
-  $('tsub').textContent=today.length?`${today.length} Trades · ${w} Gewinner · ${today.length-w} Verlierer`:'Noch kein Trade heute';
-  $('stratlbl').textContent={auto:'🧠 Lern-Modus',snipe:'🎯 Sniper',early:'⚡ Früheinstieg',dex:'📈 Spät'}[S.entry_mode]||'';
-  renderLab(); renderSmart();
-  spark(today);
-  $('s1').textContent=today.length; $('s2').textContent=st.winrate+'%'; $('s3').textContent=st.pf;
-  $('s4').textContent=S.balance==null?'–':S.balance.toFixed(2);
-  $('poscount').textContent=S.positions.length?S.positions.length+' offen':'';
-  $('poslist').innerHTML=S.positions.length?S.positions.map(posCard).join(''):
-    `<div class="card empty">${S.paused?'Bot ist pausiert.':'Lauert auf den nächsten Launch …'}<br><span style="font-size:12.5px">${S.day.seen} Launches heute gesehen</span></div>`;
-  const p=S.paper, need=S.gate.need;
-  $('gtitle').innerHTML=S.gate.passed?'<span class="g">✅ Papier-Test bestanden</span>':`Papier-Test ${Math.min(p.trades,need)}/${need}`;
-  $('gpf').textContent=`PF ${p.pf} · ${sol(p.net,3)}`;
-  $('gbar').style.width=Math.min(100,p.trades/need*100)+'%';
-  $('ghint').textContent=S.gate.passed?'Unter Setup kannst du auf Live schalten.':`Live erst ab ${need} Trades mit Profit-Faktor ≥ ${S.gate.pf} im Plus.`;
-  $('runbtn').textContent=S.paused?'▶  Bot starten':'⏸  Bot pausieren';
-  $('runbtn').className='btn'+(S.paused?'':' sec');
+  $('login').style.display='none';$('app').style.display='block';$('tabs').style.display='flex';
+  const live=S.mode==='live';
+  $('dot').className='dot'+(S.online?' on':'');
+  $('mode').className='mode '+(S.paused?'off':live?'live':'paper');$('mode').textContent=S.paused?'PAUSIERT':live?'LIVE':'PAPIER';
+  $('tp').innerHTML=sol(S.today.paper)+'<small style="font-size:14px;color:var(--mut)"> SOL</small>';$('tp').className='big n '+(S.today.paper>0?'g':S.today.paper<0?'r':'');
+  $('tl').innerHTML=sol(S.today.live)+'<small style="font-size:14px;color:var(--mut)"> SOL</small>';$('tl').className='big n '+(S.today.live>0?'g':S.today.live<0?'r':'');
+  $('heroSub').textContent=`${S.rec.seen} Launches heute · ${S.rec.tracking} werden gerade verfolgt · ${S.rec.recs} Coins im Gedächtnis`;
+  $('sources').innerHTML=S.sources.map(srcCard).join('');
+  $('opencount').textContent=S.trades.length?S.trades.length+' offen':'';
+  $('open').innerHTML=S.trades.length?S.trades.map(openCard).join(''):`<div class="card empty">${S.paused?'Pausiert.':'Keine offenen Trades. Der Bot kauft nur, wenn eine Quelle ein Signal hat.'}</div>`;
+  $('pausebtn').textContent=S.paused?'▶  Weiter':'⏸  Pausieren';
 
-  $('trsum').textContent=`${st.trades} gesamt · ${sol(st.net,3)}`;
-  $('closed').innerHTML=S.closed.length?S.closed.map(t=>`<div class="tr">
-    <span class="s">${esc(t.symbol)}<span class="tag">${{copy:'👛',auto:'🧠',snipe:'🎯',early:'⚡',dex:'📈'}[t.kind]||''} ${t.mode==='live'?'LIVE':'Papier'}</span></span>
-    <span class="v num ${t.pnl_sol>=0?'g':'r'}">${t.pnl_pct>=0?'+':''}${t.pnl_pct}%</span>
-    <span class="w">${esc(t.why)}</span><span class="t num">${ago(t.t)} · ${fmtT(t.held)}</span></div>`).join(''):'<div class="empty">Noch keine abgeschlossenen Trades.</div>';
-  $('sellall').style.display=S.positions.length?'block':'none';
+  const cl=S.closed.filter(t=>filter==='all'||(filter==='live'?t.mode==='live':t.src===filter));
+  const net=cl.reduce((a,t)=>a+t.pnl,0);
+  $('trsum').textContent=`${cl.length} · ${sol(net,3)} SOL`;
+  $('closed').innerHTML=cl.length?cl.map(t=>`<div class="it"><span class="s">${esc(t.s)} <span class="chip">${SRCNAME[t.src]}${t.mode==='live'?' · LIVE':''}</span></span>
+    <span class="v n ${t.pnl>0?'g':'r'}">${pc(t.pct)}</span><span class="w">${esc(t.why)}</span><span class="t n">${ago(t.t)} · ${T(t.held)}</span></div>`).join(''):'<div class="empty">Noch keine Trades.</div>';
+  $('sellall').style.display=S.trades.length?'block':'none';
 
-  $('seen').textContent=`${S.day.seen} Launches`;
-  $('skips').innerHTML=S.skips.length?S.skips.map(([k,v])=>`<div class="skip"><span>${esc(k)}</span><b class="num">${v}</b></div>`).join(''):'<div class="empty">Noch nichts aussortiert.</div>';
-  $('events').innerHTML=S.events.map(e=>`<div class="tr" style="grid-template-columns:auto minmax(0,1fr)"><span class="t num">${new Date(e.t*1000).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})}</span><span style="white-space:pre-line;font-size:13.5px">${esc(e.text)}</span></div>`).join('')||'<div class="empty">Noch nichts passiert.</div>';
+  const R=S.rec, hp=Math.min(100,R.helius/R.budget*100);
+  $('rec').innerHTML=`<div class="kpis n"><div class="kpi"><span>Verfolgt jetzt</span><b>${R.tracking}</b></div><div class="kpi"><span>Gedächtnis</span><b>${R.recs}</b></div>
+    <div class="kpi"><span>Heute gesehen</span><b>${R.seen}</b></div><div class="kpi"><span>Heute verfolgt</span><b>${R.tracked}</b></div></div>
+    <div class="bar ${hp>85?'am':''}"><i style="width:${hp}%"></i></div><div class="gate n"><span>Helius heute ${R.helius.toLocaleString('de')} / ${R.budget.toLocaleString('de')}</span><span>gratis</span></div>
+    ${R.skips.length?'<div class="sub">Aussortiert: '+R.skips.map(([k,v])=>`${esc(k)} ${v}`).join(' · ')+'</div>':''}`;
 
-  $('mpaper').className=live?'':'on'; $('mlive').className=live?'on':'';
-  $('liveinfo').textContent=!S.has.live_ready?'Für Live fehlt noch der PumpPortal-Key.':S.gate.passed?'Live ist freigeschaltet.':'Live wird nach bestandenem Papier-Test freigeschaltet.';
-  document.querySelectorAll('#strat button').forEach(b=>b.className=b.dataset.v===S.entry_mode?'on':'');
-  $('stratinfo').textContent=STRAT[S.entry_mode]||'';
+  const L=S.sources[0].lab;
+  $('labt').textContent=L.t?'zuletzt vor '+ago(L.t):'';
+  if(!L.t){$('labcard').innerHTML=`<div class="m">Startet ab ${L.need} Coins (jetzt ${L.recs}). Danach alle 30 Min.</div>`}
+  else{
+    const fams={fluss:'Früher Geldfluss',welle:'Zweite Welle',ausbruch:'Ausbruch'};
+    const famRows=Object.entries(L.families||{}).map(([f,v])=>{const w=Math.min(50,Math.abs(v)*2.5);
+      return `<div class="fam n"><span>${fams[f]||f}</span><span class="track"><s></s><i style="${v>=0?'left:50%':'right:50%'};width:${w}%;background:${v>=0?'var(--ac)':'var(--rd)'}"></i></span><b class="${v>=0?'g':'r'}" style="text-align:right">${pc(v)}</b></div>`}).join('');
+    $('labcard').innerHTML=`<div class="row"><b>${L.profitable?L.profitable+' profitable Strategien':'Keine profitable Strategie'}</b><span class="chip">${L.tested} getestet</span></div>
+      <div class="sub" style="margin-top:4px">Ø pro Trade im schwächsten von 3 Zeitabschnitten, nach ${L.cost}% Kosten je Seite. Beste je Familie:</div>${famRows}
+      <h2 style="margin:16px 0 4px">Top 5</h2>`+(L.top||[]).map(x=>`<div class="strat">${esc(x.label)}<div class="folds n">${x.folds.map(f=>`<span class="${f.avg>0?'g':'r'}">${pc(Math.round(f.avg*1000)/10)} · ${f.n}×</span>`).join('')}</div></div>`).join('');
+  }
+  const M=S.sources[1].smart;
+  $('smartcard').innerHTML=`<div class="kpis n"><div class="kpi"><span>Smart Wallets</span><b>${M.wallets}</b></div><div class="kpi"><span>Wallet-Buch</span><b>${M.book}</b></div>
+    <div class="kpi"><span>Coins geprüft</span><b>${M.checked}</b></div><div class="kpi"><span>Kopiert</span><b>${M.copies}</b></div></div>`+
+    (M.top.length?'<div class="list" style="margin-top:8px">'+M.top.map(x=>`<div class="it"><span class="s n">${esc(x.w)}</span><span class="v n g">${x.win}G / ${x.lose}V</span><span class="w">kauft typisch nach ${Math.round(x.dt)} s</span><span></span></div>`).join('')+'</div>'
+     :`<div class="sub">Eine Wallet wird kopiert, sobald sie bei ≥${M.need} Gewinner-Coins früh dabei war und selten bei Verlierern.</div>`);
+  $('events').innerHTML=S.events.length?S.events.slice(0,20).map(e=>`<div class="ev"><span class="m n">${new Date(e.t*1000).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})}</span><span>${esc(e.text)}</span></div>`).join(''):'<div class="empty">Noch nichts passiert.</div>';
+
+  $('mPaper').className=live?'':'on';$('mLive').className=live?'on':'';
+  const passed=S.sources.filter(s=>s.passed).map(s=>s.name);
+  $('modeinfo').textContent=!S.live_ready?'Live braucht den PumpPortal-Key in Render. Bis dahin läuft alles auf Papier.'
+    :live?(passed.length?passed.join(', ')+' handeln echt; der Rest bleibt auf Papier.':'Live ist an, aber noch keine Quelle hat ihren Papier-Test bestanden – alles bleibt Papier.')
+    :'Alles auf Papier. Auf Live schalten handelt nur mit Quellen, die ihren Test bestanden haben.';
   if(!editing) renderSettings();
 }
 
-function renderLab(){
-  const c=$('labcard'), L=S.lab;
-  if(S.entry_mode!=='auto' || !L){ c.style.display='none'; return; }
-  c.style.display='block';
-  const i=L.info||{}, b=L.best;
-  const pc=v=>(v>=0?'+':'')+Math.round(v*100)+'%';
-  let body;
-  if(b){
-    body=`<div class="row"><b>🧠 Aktive Strategie</b><span class="pill p-live">IM TEST PROFITABEL</span></div>
-      <div style="margin:10px 0 8px;font-size:14px">${esc(b.label)}</div>
-      <div class="strip" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">
-        <div class="tile"><span>Backtest alt</span><b class="num g">${pc(b.train.avg)}</b><span>${b.train.n} Trades · ${b.train.win}% Treffer</span></div>
-        <div class="tile"><span>Backtest neu</span><b class="num g">${pc(b.test.avg)}</b><span>${b.test.n} Trades · ${b.test.win}% Treffer</span></div>
-      </div>
-      <div class="m" style="font-size:12.5px;margin-top:8px">Ø pro Trade nach Gebühren · ${b.candidates} von ${L.tested} Varianten profitabel · ${L.recs} Coins aufgezeichnet</div>`;
-  } else if(i.state==='nichts'){
-    body=`<b>🧠 Kein profitables Muster gefunden</b>
-      <div class="m" style="font-size:13px;margin-top:6px">${L.tested} Varianten an ${i.recs} Coins getestet – keine war auf alten und neuen Daten im Plus. Der Bot kauft deshalb nichts und testet alle 30 Min. neu.</div>`;
-  } else {
-    const n=Math.min((L.info&&L.info.recs!=null)?L.info.recs:L.recs,L.need);
-    body=`<div class="row"><b>🧠 Lernt gerade</b><span class="m num">${n}/${L.need} Coins</span></div>
-      <div class="bar"><i style="width:${n/L.need*100}%"></i></div>
-      <div class="m" style="font-size:13px">Zeichnet jeden Launch 5 Min. auf (gerade ${L.recording}). Ab ${L.need} Coins testet er ${L.tested} Strategien und tradet nur eine, die nachweislich Gewinn macht.</div>`;
-  }
-  c.innerHTML=body;
-}
-
-function renderSmart(){
-  const c=$('smartcard'), M=S.smart;
-  if(S.entry_mode!=='auto' || !M){ c.style.display='none'; return; }
-  c.style.display='block';
-  const k=(S.kinds||{}).copy;
-  const res=k&&k.trades?`<div class="strip" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0 0">
-      <div class="tile"><span>Copy-Trades</span><b class="num">${k.trades}</b></div>
-      <div class="tile"><span>Treffer</span><b class="num">${k.winrate}%</b></div>
-      <div class="tile"><span>Netto SOL</span><b class="num ${k.net>=0?'g':'r'}">${(k.net>=0?'+':'')+k.net.toFixed(3)}</b></div></div>`:'';
-  const top=M.top.length?M.top.map(x=>`<div class="skip"><span class="num">${esc(x.w)}</span><span class="num m">${x.win} Gewinner · ${x.lose} Verlierer · kauft nach ~${Math.round(x.dt)} s</span></div>`).join(''):'';
-  c.innerHTML=`<div class="row"><b>👛 Smart Money</b><span class="pill ${M.ws?'p-live':'p-paper'}">${M.ws?'LIVE VERFOLGT':M.wallets?'VERBINDET':'SUCHT'}</span></div>
-    <div class="m" style="font-size:13px;margin:6px 0 4px">${M.wallets
-      ? `Folgt ${M.wallets} Wallets, die immer wieder früh in Gewinnern waren. ${M.seen_buys} Käufe gesehen, ${M.copies} kopiert.`
-      : `Untersucht die frühen Käufer von Gewinner- und Verlierer-Coins (${M.analysed} Coins geprüft, ${M.book} Wallets im Buch). Sobald Wallets sich mehrfach bewähren, werden sie live kopiert.`}</div>
-    ${top}${res}`;
-}
-
 function renderSettings(){
-  const order=['Smart Money','Lern-Modus','Sniper','Früheinstieg','Risiko','Ausstieg','Vorfilter','DexScreener-Einstieg','Papier-Test','Sonstiges'];
-  const groups={};
-  for(const [k,v] of Object.entries(S.config)){ if(k==='ENTRY_MODE') continue; const [lab,g]=LABELS[k]||[k,'Sonstiges']; (groups[g]=groups[g]||[]).push([k,v,lab]); }
-  $('setlist').innerHTML=order.filter(g=>groups[g]).map(g=>`<h2>${g}</h2><div class="card" style="padding:2px 14px">`+
-    groups[g].map(([k,v,lab])=>`<div class="set row"><label for="f-${k}">${lab}<small>${k}</small></label>`+
-      (typeof v==='boolean'?`<input id="f-${k}" type="checkbox" ${v?'checked':''} style="width:26px;height:26px" data-k="${k}">`
-       :`<input id="f-${k}" inputmode="decimal" value="${esc(v)}" data-k="${k}">`)+`</div>`).join('')+`</div>`).join('');
+  const g={};for(const [k,v] of Object.entries(S.config)){const m=S.meta[k];if(!m)continue;(g[m[0]]=g[m[0]]||[]).push([k,v,m[1],m[2]])}
+  const block=(name,items)=>`<div class="card" style="padding:2px 16px">`+items.map(([k,v,lab,hint])=>`<div class="set"><label for="f-${k}">${lab}${hint?`<small>${hint}</small>`:''}</label>`+
+    (typeof v==='boolean'?`<input id="f-${k}" type="checkbox" ${v?'checked':''} data-k="${k}">`:`<input id="f-${k}" inputmode="decimal" value="${esc(v)}" data-k="${k}">`)+`</div>`).join('')+`</div>`;
+  $('settings').innerHTML=['Handel','Quellen'].filter(n=>g[n]).map(n=>`<h2>${n}</h2>`+block(n,g[n])).join('')+
+    (g['Erweitert']?`<h2>Erweitert</h2><details><summary>Anzeigen</summary>${block('Erweitert',g['Erweitert'])}</details>`:'');
 }
 
-// Events
-$('loginbtn').onclick=()=>{ PW=$('pw').value; try{localStorage.setItem('pw',PW)}catch(e){} load(); };
-$('logoutbtn').onclick=()=>{ PW=null; try{localStorage.removeItem('pw')}catch(e){} showLogin(); };
-$('runbtn').onclick=()=>cmd(S.paused?'resume':'pause');
+$('loginbtn').onclick=()=>{PW=$('pw').value;try{localStorage.setItem('pw',PW)}catch(e){}load()};
+$('logoutbtn').onclick=()=>{PW=null;try{localStorage.removeItem('pw')}catch(e){}showLogin()};
+$('pausebtn').onclick=()=>cmd(S.paused?'resume':'pause');
+$('mode').onclick=()=>document.querySelector('.tabs button[data-p=set]').click();
+$('mPaper').onclick=()=>cmd('paper');$('mLive').onclick=()=>cmd('live');
 $('sellall').onclick=e=>confirmTap(e.currentTarget,()=>cmd('sell','all'));
-$('resetbtn').onclick=e=>confirmTap(e.currentTarget,()=>cmd('reset_paper'));
-$('mpaper').onclick=()=>cmd('paper');
-$('mlive').onclick=()=>{ if(S.mode==='live') return; if(!S.gate.passed){ toast('Erst Papier-Test bestehen'); return; } cmd('live'); };
-$('strat').onclick=e=>{ const b=e.target.closest('button'); if(b && b.dataset.v!==S.entry_mode) cmd('set','ENTRY_MODE',b.dataset.v); };
-$('poslist').onclick=e=>{ const b=e.target.closest('[data-sell]'); if(b) confirmTap(b,()=>cmd('sell',b.dataset.sell)); };
-$('setlist').addEventListener('focusin',()=>editing=true);
-$('setlist').addEventListener('focusout',()=>editing=false);
-$('setlist').addEventListener('change',e=>{ const i=e.target; if(!i.dataset.k) return; cmd('set',i.dataset.k,i.type==='checkbox'?i.checked:i.value); });
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
-  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));
-  window.scrollTo(0,0);
-});
-load(); setInterval(()=>{ if(PW && document.visibilityState==='visible') load(); }, 2500);
+$('resetbtn').onclick=e=>confirmTap(e.currentTarget,()=>cmd('reset_stats'));
+$('open').onclick=e=>{const b=e.target.closest('[data-sell]');if(b)confirmTap(b,()=>cmd('sell',b.dataset.sell))};
+$('filters').onclick=e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.f;document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('on',x===b));render()};
+$('settings').addEventListener('focusin',()=>editing=true);$('settings').addEventListener('focusout',()=>editing=false);
+$('settings').addEventListener('change',e=>{const i=e.target;if(i.dataset.k)cmd('set',i.dataset.k,i.type==='checkbox'?i.checked:i.value)});
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));window.scrollTo(0,0)});
+load();setInterval(()=>{if(PW&&document.visibilityState==='visible')load()},3000);
 }
 </script>
 </body>

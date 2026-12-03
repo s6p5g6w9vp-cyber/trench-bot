@@ -1,139 +1,177 @@
-"""Lern-Labor: zeichnet die ersten Minuten jedes Launches auf und sucht per Backtest
-die Strategie-Variante, die auf alten UND neuen Daten Gewinn macht.
+"""Labor: Strategien an aufgezeichneten Coins testen.
 
-Eine Aufzeichnung = Liste von Messpunkten (sekunden_seit_launch, mc_sol, sol_in_curve).
-Alles ohne Netzwerk -> testbar.
+Aufzeichnung = [(sekunden_seit_launch, mc_sol, sol_in_curve), ...]
+Die Ausstiegs-Logik (ExitState) wird IDENTISCH im Backtest und im Live-Betrieb benutzt.
 """
 import itertools
 import time
 from dataclasses import dataclass, asdict
 
-COST = 0.05   # 5 % je Seite (Gebühren + Slippage), wie im Papier-Modus
-
-
-@dataclass(frozen=True)
-class Variant:
-    amin: int          # frühestens so viele Sekunden nach Launch kaufen
-    amax: int          # spätestens
-    dd: float          # Kurs muss vorher so weit vom Hoch gefallen sein (Sniper-Dump vorbei)
-    rb: float          # ... und sich vom Tief schon so weit erholt haben
-    fl: float          # SOL-Zufluss in den letzten ~15 s
-    mcmax: float       # Market Cap (SOL) höchstens
-    ex: str            # Ausstiegs-Set (siehe EXITS)
-
-    def label(self):
-        parts = [f"{self.amin}-{self.amax}s nach Launch"]
-        if self.dd:
-            parts.append(f"nach −{self.dd * 100:.0f}% Dump")
-        if self.rb:
-            parts.append(f"+{self.rb * 100:.0f}% Erholung")
-        parts.append(f"≥{self.fl:g} SOL Zufluss/15s")
-        parts.append(f"MC ≤{self.mcmax:.0f} SOL")
-        parts.append(EXITS[self.ex]["name"])
-        return " · ".join(parts)
-
-
+# ------------------------------------------------------------------ Ausstieg
 EXITS = {
     "schnell": {"name": "schneller Ausstieg", "sl": 25, "tp1": 70, "tp1f": 0.5, "tp2": 250, "tp2f": 0.5,
                 "trail": 30, "fail_s": 45, "fail_pnl": 10, "crash": 20, "max_s": 480},
     "geduld": {"name": "geduldiger Ausstieg", "sl": 35, "tp1": 100, "tp1f": 0.5, "tp2": 300, "tp2f": 0.5,
                "trail": 35, "fail_s": 120, "fail_pnl": 5, "crash": 30, "max_s": 600},
+    "lauf": {"name": "Gewinne laufen lassen", "sl": 30, "tp1": 150, "tp1f": 0.3, "tp2": 500, "tp2f": 0.5,
+             "trail": 40, "fail_s": 300, "fail_pnl": 5, "crash": 35, "max_s": 900},
 }
 
-WINDOWS = [(8, 40), (30, 120), (60, 240)]
-GRID = [Variant(a, b, dd, rb, fl, mc, ex)
-        for (a, b), dd, rb, fl, mc, ex in itertools.product(
-            WINDOWS, (0.0, 0.3, 0.5), (0.0, 0.15, 0.3), (0.5, 1.5, 3.0), (60.0, 150.0), EXITS)
-        if not (dd == 0 and rb > 0)]   # Erholung ohne vorherigen Dump ergibt keinen Sinn
+
+class ExitState:
+    """Ein Trade ab der Füllung. step() mit jedem neuen Kurs aufrufen.
+    Rückgabe (anteil_der_RESTPOSITION, grund) oder (0, None)."""
+
+    def __init__(self, ex, entry_mc, t0):
+        self.e = EXITS[ex]
+        self.ex, self.entry, self.t0 = ex, entry_mc, t0
+        self.prev, self.peak = entry_mc, entry_mc
+        self.tp1 = self.tp2 = False
+
+    def to_dict(self):
+        return {"ex": self.ex, "entry": self.entry, "t0": self.t0, "prev": self.prev,
+                "peak": self.peak, "tp1": self.tp1, "tp2": self.tp2}
+
+    @classmethod
+    def from_dict(cls, d):
+        x = cls(d["ex"], d["entry"], d["t0"])
+        x.prev, x.peak, x.tp1, x.tp2 = d["prev"], d["peak"], d["tp1"], d["tp2"]
+        return x
+
+    def pnl(self, mc):
+        return (mc / self.entry - 1) * 100 if self.entry else 0.0
+
+    def step(self, t, mc):
+        e = self.e
+        prev, self.prev = self.prev, mc
+        self.peak = max(self.peak, mc)
+        pnl, held = self.pnl(mc), t - self.t0
+        if prev > 0 and (prev - mc) / prev * 100 >= e["crash"]:
+            return 1.0, f"Crash −{(prev - mc) / prev * 100:.0f}% ({pnl:+.0f}%)"
+        if pnl <= -e["sl"]:
+            return 1.0, f"Stop-Loss ({pnl:+.0f}%)"
+        if self.tp1 and pnl <= 0:
+            return 1.0, "Break-even nach TP1"
+        if not self.tp1 and pnl >= e["tp1"]:
+            self.tp1 = True
+            return e["tp1f"], f"TP1 ({pnl:+.0f}%)"
+        if self.tp1 and not self.tp2 and pnl >= e["tp2"]:
+            self.tp2 = True
+            return e["tp2f"], f"TP2 ({pnl:+.0f}%)"
+        if self.tp1 and mc < self.peak * (1 - e["trail"] / 100):
+            return 1.0, f"Trailing ({pnl:+.0f}%)"
+        if not self.tp1 and held >= e["fail_s"] and pnl < e["fail_pnl"]:
+            return 1.0, f"Läuft nicht ({pnl:+.0f}%)"
+        if held >= e["max_s"]:
+            return 1.0, f"Zeit um ({pnl:+.0f}%)"
+        return 0.0, None
+
+
+def cost_for(buy_sol, priority_fee=0.0005):
+    """Kosten je Seite: 1 % pump.fun + 1 % PumpPortal + Priority-Fee (fix) + 0,5 % Rest-Slippage."""
+    return 0.02 + priority_fee / max(buy_sol, 1e-6) + 0.005
+
+
+def simulate(ex, s, k, cost):
+    """Kauf zum Kurs von Messpunkt k. Ergebnis in Vielfachen des Einsatzes (−1 … +x)."""
+    entry = s[k][1]
+    if entry <= 0:
+        return 0.0
+    st = ExitState(ex, entry, s[k][0])
+    rem, got = 1.0, 0.0
+    for t, mc, _ in s[k + 1:]:
+        frac, _why = st.step(t, mc)
+        if frac:
+            part = rem * frac
+            got += part * (mc / entry) * (1 - cost) ** 2
+            rem -= part
+            if rem <= 1e-9:
+                break
+    if rem > 1e-9:
+        got += rem * (s[-1][1] / entry) * (1 - cost) ** 2
+    return got - 1.0
+
+
+# ------------------------------------------------------------------ Einstieg
+@dataclass(frozen=True)
+class Variant:
+    fam: str       # fluss | welle | ausbruch
+    amin: int
+    amax: int
+    p1: float
+    p2: float
+    mcmax: float
+    ex: str
+
+    def label(self):
+        w = f"{self.amin}–{self.amax} s nach Launch"
+        if self.fam == "fluss":
+            core = f"Früher Geldfluss ≥{self.p1:g} SOL/20 s"
+        elif self.fam == "welle":
+            core = f"Zweite Welle: nach −{self.p1 * 100:.0f}% Dump +{self.p2 * 100:.0f}% Erholung"
+        else:
+            core = f"Ausbruch auf neues Hoch ab {self.p1:.0f} SOL MC, Zufluss ≥{self.p2:g} SOL"
+        return f"{core} · {w} · MC ≤{self.mcmax:.0f} SOL · {EXITS[self.ex]['name']}"
+
+
+WINDOWS = [(5, 40), (30, 120), (90, 300), (240, 600)]
+
+
+def _grid():
+    out = []
+    for (a, b), ex in itertools.product(WINDOWS, EXITS):
+        for fl, mc in itertools.product((0.5, 1.5, 3.0), (60.0, 150.0)):
+            out.append(Variant("fluss", a, b, fl, 0.0, mc, ex))
+        for dd, rb, mc in itertools.product((0.3, 0.5), (0.15, 0.3), (60.0, 150.0)):
+            out.append(Variant("welle", a, b, dd, rb, mc, ex))
+        for mmin, fl in itertools.product((40.0, 70.0, 120.0), (0.5, 2.0)):
+            out.append(Variant("ausbruch", a, b, mmin, fl, 400.0, ex))
+    return out
+
+
+GRID = _grid()
 
 
 def prepare(rec):
-    """Einmal pro Aufzeichnung: Hoch, Tief seit Hoch und Index ~15 s zurück je Messpunkt."""
-    if rec.get("_p") and rec["_p"][0] == len(rec["s"]):
-        return rec["_p"][1]
+    """Pro Messpunkt: Hoch davor, Tief seit Hoch, Index ~20 s zurück (oder -1)."""
     s = rec["s"]
-    peak, low, back = [], [], []
-    pk, lo, j = -1.0, 0.0, 0
+    if rec.get("_p") and rec["_p"][0] == len(s):
+        return rec["_p"][1]
+    peak_before, low, back = [], [], []
+    pk, lo, j = 0.0, 0.0, 0
     for i, (t, mc, _) in enumerate(s):
+        peak_before.append(pk)
         if mc > pk:
             pk, lo = mc, mc
         else:
             lo = min(lo, mc)
-        peak.append(pk)
         low.append(lo)
-        while j < i and t - s[j][0] > 16:
+        while j + 1 < i and t - s[j + 1][0] >= 15:
             j += 1
-        back.append(j)
-    rec["_p"] = (len(s), (peak, low, back))
-    return peak, low, back
+        back.append(j if i > 0 and 15 <= t - s[j][0] <= 45 else -1)
+    rec["_p"] = (len(s), (peak_before, low, back))
+    return peak_before, low, back
 
 
 def entry_ok(v, s, i, pre):
-    """Darf bei Messpunkt i gekauft werden? s = [(t, mc, real), ...]"""
     t, mc, real = s[i]
-    if mc > v.mcmax or mc < 29:
+    if mc > v.mcmax:
         return False
-    peak, low, back = pre
+    peak_before, low, back = pre
     j = back[i]
-    if j == i or real - s[j][2] < v.fl:
-        return False
-    if v.dd > 0:
-        if peak[i] <= 0 or 1 - low[i] / peak[i] < v.dd:
-            return False
-        if v.rb > 0 and mc < low[i] * (1 + v.rb):
-            return False
-    return True
+    inflow = real - s[j][2] if j >= 0 else None
+    if v.fam == "fluss":
+        return inflow is not None and inflow >= v.p1
+    if v.fam == "welle":
+        pk = max(peak_before[i], mc)
+        lo = low[i]
+        return pk > 0 and 1 - lo / pk >= v.p1 and mc >= lo * (1 + v.p2)
+    # ausbruch
+    return (mc >= v.p1 and peak_before[i] > 0 and mc > peak_before[i]
+            and inflow is not None and inflow >= v.p2)
 
 
-def cost_for(buy_sol, priority_fee=0.0005):
-    """Kosten je Seite: 1 % pump.fun + 1 % PumpPortal + Priority-Fee (fix!) + 0,5 % Rest-Slippage."""
-    return 0.02 + priority_fee / max(buy_sol, 1e-6) + 0.005
-
-
-def simulate_exit(ex, s, k, cost=COST):
-    """Kauf zum Kurs von Messpunkt k. Rückgabe Ergebnis in Vielfachen des Einsatzes (−1 … +x)."""
-    e = EXITS[ex]
-    entry_mc, t0 = s[k][1], s[k][0]
-    if entry_mc <= 0:
-        return 0.0
-    rem, got, peak = 1.0, 0.0, entry_mc
-    tp1 = tp2 = False
-
-    def sell(frac, mc):
-        nonlocal rem, got
-        part = rem * frac
-        got += part * (mc / entry_mc) * (1 - cost) * (1 - cost)
-        rem -= part
-
-    for idx in range(k + 1, len(s)):
-        t, mc, _ = s[idx]
-        prev = s[idx - 1][1]
-        peak = max(peak, mc)
-        pnl = (mc / entry_mc - 1) * 100
-        held = t - t0
-        if prev > 0 and (prev - mc) / prev * 100 >= e["crash"]:
-            sell(1, mc); break
-        if pnl <= -e["sl"]:
-            sell(1, mc); break
-        if tp1 and pnl <= 0:
-            sell(1, mc); break
-        if not tp1 and pnl >= e["tp1"]:
-            sell(e["tp1f"], mc); tp1 = True; continue
-        if tp1 and not tp2 and pnl >= e["tp2"]:
-            sell(e["tp2f"], mc); tp2 = True; continue
-        if tp1 and mc < peak * (1 - e["trail"] / 100):
-            sell(1, mc); break
-        if not tp1 and held >= e["fail_s"] and pnl < e["fail_pnl"]:
-            sell(1, mc); break
-        if held >= e["max_s"]:
-            sell(1, mc); break
-    if rem > 1e-9:          # Aufzeichnung zu Ende -> zum letzten Kurs raus
-        sell(1, s[-1][1])
-    return got - 1.0
-
-
-def backtest(v, recs, cost=COST):
-    """Ergebnisse (je Trade, in Vielfachen des Einsatzes) über alle Aufzeichnungen."""
+def backtest(v, recs, cost):
     out = []
     for r in recs:
         s = r["s"]
@@ -145,87 +183,55 @@ def backtest(v, recs, cost=COST):
             if t > v.amax:
                 break
             if entry_ok(v, s, i, pre):
-                out.append(simulate_exit(v.ex, s, i + 1, cost))   # Füllung erst beim NÄCHSTEN Kurs
+                out.append(simulate(v.ex, s, i + 1, cost))     # Füllung erst beim NÄCHSTEN Kurs
                 break
     return out
 
 
-def _score(res):
+def score(res):
     if not res:
-        return {"n": 0, "sum": 0.0, "avg": 0.0, "win": 0.0, "pf": 0.0}
+        return {"n": 0, "avg": 0.0, "win": 0, "pf": 0.0}
     gw = sum(x for x in res if x > 0)
     gl = -sum(x for x in res if x <= 0)
-    return {"n": len(res), "sum": round(sum(res), 3), "avg": round(sum(res) / len(res), 4),
+    return {"n": len(res), "avg": round(sum(res) / len(res), 4),
             "win": round(100 * sum(1 for x in res if x > 0) / len(res)),
             "pf": round(gw / gl, 2) if gl > 0 else (99.0 if gw > 0 else 0.0)}
 
 
-def optimize(recs, min_train=15, min_test=8, cost=COST, report=False):
-    """Train = ältere 60 %, Test = neueste 40 %. Gewinner muss in BEIDEN im Plus sein."""
+def evaluate(recs, cost, folds=3, min_fold=6):
+    """Walk-forward: Coins zeitlich in 3 Abschnitte teilen, jede Variante muss in JEDEM Abschnitt
+    im Plus sein. Rückgabe: alle Varianten mit Ergebnissen, beste zuerst (nach schwächstem Abschnitt)."""
     recs = sorted(recs, key=lambda r: r["t0"])
-    cut = int(len(recs) * 0.6)
-    train, test = recs[:cut], recs[cut:]
-    ranked, best_any = [], None
+    size = max(1, len(recs) // folds)
+    parts = [recs[k * size:(k + 1) * size if k < folds - 1 else None] for k in range(folds)]
+    rows = []
     for v in GRID:
-        tr = _score(backtest(v, train, cost))
-        if tr["n"] < min_train:
+        fs = [score(backtest(v, p, cost)) for p in parts]
+        if min(f["n"] for f in fs) < min_fold:
             continue
-        if report:   # bester Kandidat unabhängig vom Vorzeichen (für die Analyse)
-            te0 = _score(backtest(v, test, cost))
-            if te0["n"] >= min_test:
-                worst = min(tr["avg"], te0["avg"])
-                if best_any is None or worst > best_any[0]:
-                    best_any = (worst, v.label(), tr, te0)
-        if tr["avg"] <= 0:
-            continue
-        te = _score(backtest(v, test, cost))
-        if te["n"] < min_test or te["avg"] <= 0:
-            continue
-        # konservativ: schlechterer der beiden Durchschnitte zählt
-        ranked.append((min(tr["avg"], te["avg"]), v, tr, te))
-    ranked.sort(key=lambda x: -x[0])
-    if report:
-        return best_any
-    if not ranked:
-        return None
-    _, v, tr, te = ranked[0]
-    return {"variant": asdict(v), "label": v.label(), "train": tr, "test": te,
-            "candidates": len(ranked), "tested": len(GRID), "recs": len(recs), "t": int(time.time())}
+        worst = min(f["avg"] for f in fs)
+        total = score(backtest(v, recs, cost)) if worst > 0 else None
+        rows.append({"v": v, "worst": worst, "folds": fs, "total": total})
+    rows.sort(key=lambda r: -r["worst"])
+    return rows
+
+
+def optimize(recs, cost):
+    rows = evaluate(recs, cost)
+    good = [r for r in rows if r["worst"] > 0]
+    top = [{"label": r["v"].label(), "fam": r["v"].fam, "worst": round(r["worst"] * 100, 1),
+            "folds": r["folds"]} for r in rows[:5]]
+    fams = {}
+    for r in rows:
+        fams.setdefault(r["v"].fam, round(r["worst"] * 100, 1))
+    res = {"t": int(time.time()), "recs": len(recs), "tested": len(GRID), "cost": round(cost * 100, 1),
+           "profitable": len(good), "top": top, "families": fams, "best": None}
+    if good:
+        b = good[0]
+        res["best"] = {"variant": asdict(b["v"]), "label": b["v"].label(), "worst": round(b["worst"] * 100, 1),
+                       "folds": b["folds"], "total": b["total"]}
+    return res
 
 
 def variant_from(d):
     return Variant(**d) if d else None
-
-
-def analyze(recs):
-    """Wie gut wäre die beste Variante bei verschiedenen Einsatzgrößen (Kosten)?"""
-    out = []
-    for label, cost in (("ohne Kosten", 0.0), ("0,5 SOL", cost_for(0.5)), ("0,1 SOL", cost_for(0.1)),
-                        ("0,02 SOL", cost_for(0.02))):
-        r = optimize(recs, cost=cost, report=True)
-        if r:
-            out.append({"size": label, "cost": round(cost * 100, 1), "worst_avg": round(r[0] * 100, 1),
-                        "train": r[2], "test": r[3], "label": r[1]})
-    return out
-
-
-def block0(recs, cost, entry_mc=30.0):
-    """Was hätte ein echter Block-0-Sniper verdient? Kauf zum Startpreis (~30 SOL MC, direkt nach dem
-    Dev), Verkauf nach den Ausstiegsregeln über die aufgezeichneten Kurse."""
-    res = {}
-    for ex in EXITS:
-        out = []
-        for r in recs:
-            s = [(0.0, entry_mc, 0.0)] + list(r["s"])
-            if max(x[1] for x in r["s"]) > 1500:      # unplausible Werte (Datenfehler) überspringen
-                continue
-            out.append(simulate_exit(ex, s, 0, cost))
-        srt = sorted(out)
-        n = len(srt)
-        trim = srt[:max(1, int(n * 0.98))]            # ohne die besten 2 % (Ausreißer)
-        res[ex] = {"n": n, "median": round(srt[n // 2] * 100, 1) if n else 0,
-                   "win": round(100 * sum(1 for x in srt if x > 0) / n) if n else 0,
-                   "avg_ohne_top2": round(sum(trim) / len(trim) * 100, 1) if trim else 0,
-                   "top5": [round(x * 100) for x in srt[-5:]],
-                   "erste_mc": sorted(round(r["s"][0][1]) for r in recs)[len(recs) // 2]}
-    return res

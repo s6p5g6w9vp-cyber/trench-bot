@@ -13,7 +13,7 @@ def pick_coins(recs, done, n_each=10):
         top = max(x[1] for x in r["s"])
         if first <= 0 or top > 1500:        # Datenfehler
             continue
-        if top >= 3 * first and len(win) < n_each:
+        if (top >= 3 * first or top >= 100) and len(win) < n_each:
             win.append(r)
         elif top < 1.5 * first and len(lose) < n_each:
             lose.append(r)
