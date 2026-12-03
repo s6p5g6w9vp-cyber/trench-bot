@@ -47,6 +47,14 @@ class Settings:
     # ---- Einstiegs-Art ----
     ENTRY_MODE: str = "auto"          # auto = Lern-Modus | snipe | early | dex
 
+    # ---- Smart Money (Copy-Trading, nur im Auto-Modus) ----
+    SMART_ENABLED: bool = True
+    SMART_EVERY_MIN: int = 60         # so oft neue Gewinner-Wallets suchen
+    SMART_COINS_PER_RUN: int = 8      # je so viele Gewinner + Verlierer untersuchen
+    SMART_MAX_AGE_S: int = 240        # nur Coins kopieren, die höchstens so alt sind
+    SMART_MAX_MC_SOL: float = 150.0   # ... und höchstens diese Market Cap haben
+    SMART_MIN_SCORE: float = 0.6      # Wallet-Trefferquote (geglättet)
+
     # ---- Lern-Modus ----
     LAB_REC_S: int = 300              # jeden Launch so lange aufzeichnen
     LAB_MIN_RECS: int = 300           # erst ab so vielen Aufzeichnungen Strategien testen

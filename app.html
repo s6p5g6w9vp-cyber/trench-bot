@@ -109,6 +109,7 @@ input{background:var(--panel2);border:1px solid var(--line);color:var(--ink);bor
     <div class="tile"><span>Wallet</span><b class="num" id="s4">–</b></div>
   </div>
   <div class="card" id="labcard"></div>
+  <div class="card" id="smartcard"></div>
   <h2>Offene Trades <small id="poscount"></small></h2>
   <div id="poslist"></div>
   <div class="card" id="gate">
@@ -166,6 +167,9 @@ try { PW = localStorage.getItem('pw'); } catch (e) {}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LABELS = {
+  SMART_ENABLED:['Smart Wallets kopieren','Smart Money'], SMART_EVERY_MIN:['Neue Wallets suchen alle (Min.)','Smart Money'],
+  SMART_COINS_PER_RUN:['Coins je Suche (Gewinner + Verlierer)','Smart Money'], SMART_MAX_AGE_S:['Nur Coins bis Alter (Sek.)','Smart Money'],
+  SMART_MAX_MC_SOL:['Nur Coins bis MC (SOL)','Smart Money'], SMART_MIN_SCORE:['Wallet-Trefferquote min.','Smart Money'],
   LAB_REC_S:['Aufzeichnen pro Coin (Sek.)','Lern-Modus'], LAB_MIN_RECS:['Erst testen ab Coins','Lern-Modus'], LAB_EVERY_MIN:['Neu testen alle (Min.)','Lern-Modus'],
   SNIPE_DEV_MIN_SOL:['Dev-Kauf min. (SOL)','Sniper'], SNIPE_DEV_MAX_SOL:['Dev-Kauf max. (SOL)','Sniper'],
   SNIPE_MAX_DEV_LAUNCHES:['Max. Launches des Devs in 24 h','Sniper'], SNIPE_REQUIRE_X:['X-Link Pflicht','Sniper'], SNIPE_REQUIRE_TELEGRAM_OR_WEB:['Telegram/Website Pflicht','Sniper'],
@@ -199,7 +203,7 @@ const LABELS = {
   PAPER_FEE_PCT_PER_SIDE:['Papier: Gebühr % je Seite','Papier-Test'], PAPER_SLIPPAGE_PCT_PER_SIDE:['Papier: Slippage % je Seite','Papier-Test'],
   GATE_MIN_TRADES:['Test: min. Trades','Papier-Test'], GATE_MIN_PROFIT_FACTOR:['Test: min. Profit-Faktor','Papier-Test'],
 };
-const STRAT = {auto:'Lernt selbst: zeichnet jeden Launch auf, testet alle 30 Min. über 250 Varianten und tradet nur die, die auf alten UND neuen Daten Gewinn macht.',
+const STRAT = {auto:'Lernt selbst und kopiert Smart Wallets: zeichnet jeden Launch auf, testet alle 30 Min. über 250 Varianten und tradet nur die, die auf alten UND neuen Daten Gewinn macht.',
   snipe:'Prüft jeden Launch sofort, beobachtet 15 s und kauft nur, wenn der Dev hält und andere nachkaufen.',
   early:'Kauft in den ersten 90 s, wenn schnell SOL in die Curve fließt.', dex:'Kauft später nach DexScreener-Daten (langsamer).'};
 
@@ -242,7 +246,7 @@ function posCard(x){
   // Skala −30 % (Stop) … 0 … +100 % (TP1)
   const SL=S.config.STOP_LOSS_PCT||25, TP=S.config.TP1_PCT||70, span=SL+TP;
   const pct = Math.max(-SL, Math.min(TP, x.pnl)), left = (pct+SL)/span*100, zero = SL/span*100;
-  const kind = {auto:'🧠 Auto', snipe:'🎯 Snipe', early:'⚡ Früh', dex:'📈 Spät'}[x.kind] || '';
+  const kind = {copy:'👛 Copy', auto:'🧠 Auto', snipe:'🎯 Snipe', early:'⚡ Früh', dex:'📈 Spät'}[x.kind] || '';
   return `<div class="card pos">
     <div class="row"><b style="font-size:17px">${esc(x.symbol)}<span class="tag">${kind}</span>${x.mode==='live'?'<span class="tag g">LIVE</span>':''}</b>
       <span class="m num" style="font-size:13px">${fmtT(x.held)}</span></div>
@@ -270,7 +274,7 @@ function render(){
   const w=today.filter(t=>t.pnl_sol>0).length;
   $('tsub').textContent=today.length?`${today.length} Trades · ${w} Gewinner · ${today.length-w} Verlierer`:'Noch kein Trade heute';
   $('stratlbl').textContent={auto:'🧠 Lern-Modus',snipe:'🎯 Sniper',early:'⚡ Früheinstieg',dex:'📈 Spät'}[S.entry_mode]||'';
-  renderLab();
+  renderLab(); renderSmart();
   spark(today);
   $('s1').textContent=today.length; $('s2').textContent=st.winrate+'%'; $('s3').textContent=st.pf;
   $('s4').textContent=S.balance==null?'–':S.balance.toFixed(2);
@@ -287,7 +291,7 @@ function render(){
 
   $('trsum').textContent=`${st.trades} gesamt · ${sol(st.net,3)}`;
   $('closed').innerHTML=S.closed.length?S.closed.map(t=>`<div class="tr">
-    <span class="s">${esc(t.symbol)}<span class="tag">${{auto:'🧠',snipe:'🎯',early:'⚡',dex:'📈'}[t.kind]||''} ${t.mode==='live'?'LIVE':'Papier'}</span></span>
+    <span class="s">${esc(t.symbol)}<span class="tag">${{copy:'👛',auto:'🧠',snipe:'🎯',early:'⚡',dex:'📈'}[t.kind]||''} ${t.mode==='live'?'LIVE':'Papier'}</span></span>
     <span class="v num ${t.pnl_sol>=0?'g':'r'}">${t.pnl_pct>=0?'+':''}${t.pnl_pct}%</span>
     <span class="w">${esc(t.why)}</span><span class="t num">${ago(t.t)} · ${fmtT(t.held)}</span></div>`).join(''):'<div class="empty">Noch keine abgeschlossenen Trades.</div>';
   $('sellall').style.display=S.positions.length?'block':'none';
@@ -330,8 +334,25 @@ function renderLab(){
   c.innerHTML=body;
 }
 
+function renderSmart(){
+  const c=$('smartcard'), M=S.smart;
+  if(S.entry_mode!=='auto' || !M){ c.style.display='none'; return; }
+  c.style.display='block';
+  const k=(S.kinds||{}).copy;
+  const res=k&&k.trades?`<div class="strip" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0 0">
+      <div class="tile"><span>Copy-Trades</span><b class="num">${k.trades}</b></div>
+      <div class="tile"><span>Treffer</span><b class="num">${k.winrate}%</b></div>
+      <div class="tile"><span>Netto SOL</span><b class="num ${k.net>=0?'g':'r'}">${(k.net>=0?'+':'')+k.net.toFixed(3)}</b></div></div>`:'';
+  const top=M.top.length?M.top.map(x=>`<div class="skip"><span class="num">${esc(x.w)}</span><span class="num m">${x.win} Gewinner · ${x.lose} Verlierer · kauft nach ~${Math.round(x.dt)} s</span></div>`).join(''):'';
+  c.innerHTML=`<div class="row"><b>👛 Smart Money</b><span class="pill ${M.ws?'p-live':'p-paper'}">${M.ws?'LIVE VERFOLGT':M.wallets?'VERBINDET':'SUCHT'}</span></div>
+    <div class="m" style="font-size:13px;margin:6px 0 4px">${M.wallets
+      ? `Folgt ${M.wallets} Wallets, die immer wieder früh in Gewinnern waren. ${M.seen_buys} Käufe gesehen, ${M.copies} kopiert.`
+      : `Untersucht die frühen Käufer von Gewinner- und Verlierer-Coins (${M.analysed} Coins geprüft, ${M.book} Wallets im Buch). Sobald Wallets sich mehrfach bewähren, werden sie live kopiert.`}</div>
+    ${top}${res}`;
+}
+
 function renderSettings(){
-  const order=['Lern-Modus','Sniper','Früheinstieg','Risiko','Ausstieg','Vorfilter','DexScreener-Einstieg','Papier-Test','Sonstiges'];
+  const order=['Smart Money','Lern-Modus','Sniper','Früheinstieg','Risiko','Ausstieg','Vorfilter','DexScreener-Einstieg','Papier-Test','Sonstiges'];
   const groups={};
   for(const [k,v] of Object.entries(S.config)){ if(k==='ENTRY_MODE') continue; const [lab,g]=LABELS[k]||[k,'Sonstiges']; (groups[g]=groups[g]||[]).push([k,v,lab]); }
   $('setlist').innerHTML=order.filter(g=>groups[g]).map(g=>`<h2>${g}</h2><div class="card" style="padding:2px 14px">`+

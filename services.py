@@ -276,6 +276,66 @@ async def sol_usd(session):
         return None
 
 
+# ---------------------------------------------------------------- Helius RPC (Smart Money)
+HELIUS_CALLS = {"n": 0}
+
+
+async def helius_rpc(session, cfg, method, params, timeout=10):
+    if not cfg.HELIUS_API_KEY:
+        return None
+    HELIUS_CALLS["n"] += 1
+    try:
+        async with session.post(f"https://mainnet.helius-rpc.com/?api-key={cfg.HELIUS_API_KEY}",
+                                json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+                                timeout=aiohttp.ClientTimeout(total=timeout)) as r:
+            data = await r.json(content_type=None)
+        return data.get("result")
+    except Exception as e:  # noqa: BLE001
+        log.warning("Helius %s: %s", method, type(e).__name__)
+        return None
+
+
+async def oldest_txs(session, cfg, address, n=16, max_pages=3):
+    """Die ältesten n Transaktionen einer Adresse (z. B. Bonding Curve) als [(signer, blockTime, ok)]."""
+    sigs, before = [], None
+    for _ in range(max_pages):
+        opts = {"limit": 1000, "commitment": "confirmed"}
+        if before:
+            opts["before"] = before
+        page = await helius_rpc(session, cfg, "getSignaturesForAddress", [address, opts])
+        if not page:
+            break
+        sigs += page
+        if len(page) < 1000:
+            break
+        before = page[-1]["signature"]
+    oldest = list(reversed(sigs))[:n]
+    out = []
+    for sg in oldest:
+        tx = await helius_rpc(session, cfg, "getTransaction",
+                              [sg["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0,
+                                                 "commitment": "confirmed"}])
+        if not tx:
+            continue
+        try:
+            k0 = tx["transaction"]["message"]["accountKeys"][0]
+            signer = k0["pubkey"] if isinstance(k0, dict) else k0
+        except (KeyError, IndexError, TypeError):
+            continue
+        out.append((signer, tx.get("blockTime") or sg.get("blockTime"), not (tx.get("meta") or {}).get("err")))
+    return out
+
+
+async def latest_tx(session, cfg, wallet):
+    sigs = await helius_rpc(session, cfg, "getSignaturesForAddress", [wallet, {"limit": 1, "commitment": "confirmed"}])
+    if not sigs:
+        return None, None
+    sig = sigs[0]["signature"]
+    tx = await helius_rpc(session, cfg, "getTransaction",
+                          [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0, "commitment": "confirmed"}])
+    return sig, tx
+
+
 # ---------------------------------------------------------------- Telegram
 class Telegram:
     STATE_TAG = "#BOTSTATE"

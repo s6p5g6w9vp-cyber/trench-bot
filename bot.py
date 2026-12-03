@@ -19,8 +19,9 @@ from collections import deque
 from aiohttp import web
 
 import lab
+import smart
 from config import load_settings
-from services import (CURVE_STATS, Telegram, curve_states, dex_pairs, fetch_socials, holders, jup_mcaps,
+from services import (CURVE_STATS, HELIUS_CALLS, Telegram, curve_states, latest_tx, oldest_txs, dex_pairs, fetch_socials, holders, jup_mcaps,
                       pp_trade, sol_balance, sol_usd)
 from strategy import (Position, Stats, TokenWatch, entry_check, entry_check_early, exit_check, snipe_check,
                       snipe_confirm_check,
@@ -77,9 +78,17 @@ class Bot:
         self.lab = None                  # beste gefundene Variante (oder None)
         self.lab_info = {"state": "sammelt", "t": 0}
         self.lab_analysis = []
+        self.smart_book = {}             # wallet -> {"w","l","dt"}
+        self.smart = []                  # beste Wallets (sortiert)
+        self.smart_done = set()          # bereits untersuchte Coins
+        self.smart_info = {"t": 0, "ws": False, "copies": 0, "seen_buys": 0}
+        self.smart_last_sig = {}
+        self.smart_busy = set()
+        self.kstats = {}                 # Statistik je Einstiegs-Art (auto, copy, ...)
         self.recs_file = None            # Telegram-file_id der gespeicherten Aufzeichnungen
         self.recs_msg = None
         self._recs_saved = 0
+        self._book_dirty = False
         self.day_skips = {}
         self.stopping = False      # Render beendet diese Instanz (Neustart/Deploy)
 
@@ -110,7 +119,7 @@ class Bot:
         # Beim Deploy läuft die alte Instanz kurz parallel -> erst nach 25 s handeln (sonst doppelte Trades)
         await asyncio.sleep(25)
         await asyncio.gather(self.ws_loop(), self.market_loop(), self.curve_loop(), self.position_loop(),
-                             self.lab_loop(),
+                             self.lab_loop(), self.smart_loop(), self.wallet_ws_loop(),
                              self.housekeeping_loop(), self.telegram_loop())
 
     def on_sigterm(self):
@@ -156,6 +165,12 @@ class Bot:
                     "max_losses": c.MAX_LOSSES_PER_DAY, "blocked": self.day_blocked(),
                     "helius": self.day_helius},
             "entry_mode": c.ENTRY_MODE,
+            "smart": {"wallets": len(self.smart), "book": len(self.smart_book), "analysed": len(self.smart_done),
+                      "ws": self.smart_info.get("ws"), "seen_buys": self.smart_info.get("seen_buys", 0),
+                      "copies": self.smart_info.get("copies", 0), "t": self.smart_info.get("t", 0),
+                      "top": [{"w": x["wallet"][:4] + "…" + x["wallet"][-4:], "win": x["w"], "lose": x["l"],
+                               "score": x["score"], "dt": x["dt"]} for x in self.smart[:5]]},
+            "kinds": {k: s.view() for k, s in self.kstats.items()},
             "lab": {"info": self.lab_info, "best": self.lab, "recs": len(self.recs),
                     "recording": sum(1 for w in self.watches.values() if getattr(w, "rec", False)),
                     "need": c.LAB_MIN_RECS, "tested": len(lab.GRID), "analysis": self.lab_analysis},
@@ -257,7 +272,8 @@ class Bot:
                 "paper": self.stats["paper"].to_dict(), "live": self.stats["live"].to_dict(),
                 "pos": [p.to_dict() for p in self.positions.values()], "cfg": self.cfg.overrides(),
                 "closed": self.closed[-12:], "lab": self.lab,
-                "rf": self.recs_file, "rm": self.recs_msg}
+                "rf": self.recs_file, "rm": self.recs_msg,
+                "ks": {k: {kk: vv for kk, vv in s.to_dict().items() if kk != "history"} for k, s in self.kstats.items()}}
 
     async def save(self):
         if not self.tg.enabled:
@@ -291,6 +307,7 @@ class Bot:
             self.closed = st.get("closed") or []
             self.lab = st.get("lab")
             self.recs_file, self.recs_msg = st.get("rf"), st.get("rm")
+            self.kstats = {k: Stats(v) for k, v in (st.get("ks") or {}).items()}
             if self.lab:
                 self.lab_info = {"state": "aktiv", "t": 0, "recs": self.lab.get("recs", 0)}
             if st.get("day") == today():
@@ -432,7 +449,7 @@ class Bot:
 
     def finish_record(self, w):
         if len(w.samples) >= 6:
-            self.recs.append({"t0": w.created, "serial": getattr(w, "serial", False),
+            self.recs.append({"t0": w.created, "serial": getattr(w, "serial", False), "m": w.mint, "c": w.curve,
                               "s": [(round(t - w.created, 1), round(mc, 3), round(r, 4)) for t, mc, r in w.samples]})
 
     async def lab_loop(self):
@@ -488,7 +505,14 @@ class Bot:
             raw = await self.tg.load_blob(self.recs_file)
             if raw:
                 have = {r["t0"] for r in self.recs}
-                for r in json.loads(gzip.decompress(raw)):
+                blob = json.loads(gzip.decompress(raw))
+                if isinstance(blob, dict):
+                    for wallet, e in (blob.get("book") or {}).items():
+                        self.smart_book.setdefault(wallet, e)
+                    self.smart_done |= set(blob.get("done") or [])
+                    self.smart = smart.rank(self.smart_book, min_ratio=self.cfg.SMART_MIN_SCORE)
+                    blob = blob.get("recs") or []
+                for r in blob:
                     if r.get("t0") not in have:
                         self.recs.append(r)
                 self.recs = deque(sorted(self.recs, key=lambda r: r["t0"]), maxlen=4000)
@@ -506,18 +530,124 @@ class Bot:
             await self.load_recs()
 
     async def save_recs(self):
-        if not self.tg.enabled or len(self.recs) == self._recs_saved:
+        if not self.tg.enabled or (len(self.recs) == self._recs_saved and not self._book_dirty):
             return
-        data = gzip.compress(json.dumps([{k: v for k, v in r.items() if k != "_p"} for r in self.recs],
-                                        separators=(",", ":")).encode())
+        self._book_dirty = False
+        book = dict(sorted(self.smart_book.items(), key=lambda kv: -(kv[1]["w"] * 3 + kv[1]["l"]))[:4000])
+        blob = {"recs": [{k: v for k, v in r.items() if k != "_p"} for r in self.recs],
+                "book": book, "done": list(self.smart_done)[-3000:]}
+        data = gzip.compress(json.dumps(blob, separators=(",", ":")).encode())
         fid, mid = await self.tg.save_blob(data, "trench_lernen.json.gz", self.recs_msg)
         if fid:
             self.recs_file, self.recs_msg, self._recs_saved = fid, mid, len(self.recs)
             await self.save()
 
+    # ------------------------------------------------------------ Smart Money
+    async def smart_loop(self):
+        """Alle SMART_EVERY_MIN: frühe Käufer von Gewinnern/Verlierern untersuchen, Wallets bewerten."""
+        await asyncio.sleep(240)
+        last = 0.0
+        while True:
+            try:
+                if (self.cfg.SMART_ENABLED and self.cfg.ENTRY_MODE == "auto" and self.cfg.HELIUS_API_KEY
+                        and time.time() - last >= self.cfg.SMART_EVERY_MIN * 60):
+                    last = time.time()
+                    win, lose = smart.pick_coins(self.recs, self.smart_done, self.cfg.SMART_COINS_PER_RUN)
+                    calls0 = HELIUS_CALLS["n"]
+                    for r, is_win in [(x, True) for x in win] + [(x, False) for x in lose]:
+                        txs = await oldest_txs(self.session, self.cfg, r["c"])
+                        self.smart_done.add(r["m"])
+                        if len(txs) < 3:
+                            continue
+                        smart.update_scores(self.smart_book, smart.early_buyers(txs, txs[0][1]), is_win)
+                        await asyncio.sleep(0.3)
+                    old = {x["wallet"] for x in self.smart}
+                    self.smart = smart.rank(self.smart_book, min_ratio=self.cfg.SMART_MIN_SCORE)
+                    self._book_dirty = True
+                    self.smart_info["t"] = int(time.time())
+                    log.info("SMART %d Gewinner + %d Verlierer untersucht (%d Helius-Calls) | %d Wallets im Buch | "
+                             "%d Smart Wallets | Top: %s", len(win), len(lose), HELIUS_CALLS["n"] - calls0,
+                             len(self.smart_book), len(self.smart), self.smart[:3])
+                    new = {x["wallet"] for x in self.smart} - old
+                    if new and self.smart:
+                        await self.event("info", f"👛 {len(self.smart)} Smart Wallets werden verfolgt "
+                                                 f"({len(new)} neu). Beste: {self.smart[0]['w']} Gewinner / "
+                                                 f"{self.smart[0]['l']} Verlierer.", push=False)
+                        self._ws_reconnect = True
+            except Exception as e:  # noqa: BLE001
+                log.exception("Smart: %s", e)
+            await asyncio.sleep(60)
+
+    async def wallet_ws_loop(self):
+        """Echtzeit: Helius-WebSocket meldet jede Aktivität der Smart Wallets."""
+        self._ws_reconnect = False
+        while True:
+            await asyncio.sleep(5)
+            wallets = [x["wallet"] for x in self.smart]
+            if not (self.cfg.SMART_ENABLED and self.cfg.HELIUS_API_KEY and wallets
+                    and self.cfg.ENTRY_MODE == "auto"):
+                continue
+            url = f"wss://mainnet.helius-rpc.com/?api-key={self.cfg.HELIUS_API_KEY}"
+            try:
+                async with self.session.ws_connect(url, heartbeat=30, max_msg_size=0) as ws:
+                    subs, pending = {}, {}
+                    for i, wallet in enumerate(wallets, start=1):
+                        pending[i] = wallet
+                        await ws.send_str(json.dumps({"jsonrpc": "2.0", "id": i, "method": "accountSubscribe",
+                                                      "params": [wallet, {"encoding": "base64",
+                                                                          "commitment": "confirmed"}]}))
+                    self.smart_info["ws"] = True
+                    self._ws_reconnect = False
+                    async for msg in ws:
+                        if self._ws_reconnect:
+                            break
+                        if msg.type != aiohttp.WSMsgType.TEXT:
+                            break
+                        data = json.loads(msg.data)
+                        if "id" in data and data["id"] in pending and "result" in data:
+                            subs[data["result"]] = pending.pop(data["id"])
+                        elif data.get("method") == "accountNotification":
+                            wallet = subs.get(data["params"]["subscription"])
+                            if wallet and wallet not in self.smart_busy:
+                                asyncio.create_task(self.on_wallet_activity(wallet))
+            except Exception as e:  # noqa: BLE001
+                log.warning("Wallet-WebSocket: %s", type(e).__name__)
+            self.smart_info["ws"] = False
+
+    async def on_wallet_activity(self, wallet):
+        self.smart_busy.add(wallet)
+        try:
+            await asyncio.sleep(1.0)        # Transaktion bestätigen lassen
+            sig, tx = await latest_tx(self.session, self.cfg, wallet)
+            if not sig or self.smart_last_sig.get(wallet) == sig:
+                return
+            self.smart_last_sig[wallet] = sig
+            mint = smart.parse_buy(tx, wallet) if tx else None
+            if not mint:
+                return
+            self.smart_info["seen_buys"] += 1
+            w = self.watches.get(mint)
+            info = next((x for x in self.smart if x["wallet"] == wallet), {})
+            if not w or not w.curve or not w.samples:
+                self.skip("Copy: Coin nicht frisch")
+                return
+            if w.age() > self.cfg.SMART_MAX_AGE_S or w.mc_sol > self.cfg.SMART_MAX_MC_SOL:
+                self.skip("Copy: zu alt/teuer")
+                return
+            if mint in self.positions or getattr(w, "bought", False) or not self.can_open() or self.stopping:
+                return
+            w.bought = True
+            w.copied_from = f"{wallet[:4]}…{wallet[-4:]} ({info.get('w', '?')}G/{info.get('l', '?')}V)"
+            self.smart_info["copies"] += 1
+            await self.buy(w, kind="copy", ex="schnell")
+        except Exception as e:  # noqa: BLE001
+            log.warning("Copy: %s", e)
+        finally:
+            self.smart_busy.discard(wallet)
+
     def exit_cfg(self, p):
         """Ausstiegsregeln: im Auto-Modus die vom Labor getesteten, sonst die normalen."""
-        if p.kind != "auto" or p.ex not in lab.EXITS:
+        if p.kind not in ("auto", "copy") or p.ex not in lab.EXITS:
             return self.cfg
         e = lab.EXITS[p.ex]
         c = _types.SimpleNamespace(**self.cfg.__dict__)
@@ -770,11 +900,14 @@ class Bot:
             p = Position(mint=w.mint, symbol=w.symbol, mode=mode, opened=time.time(),
                          entry_mcap=w.mcap, sol_in=self.cfg.BUY_SOL, peak_mcap=w.mcap,
                          last_mcap=w.mcap, peak_holders=w.holders or 0, curve=w.curve or "",
-                         kind=kind, pending=(kind == "auto" or (kind == "snipe" and not w.samples)), ex=ex)
+                         kind=kind, pending=(kind in ("auto", "copy") or (kind == "snipe" and not w.samples)), ex=ex)
             self.positions[w.mint] = p
             tag = "📝 PAPIER-KAUF" if mode == "paper" else "🟢 KAUF"
             hold = f" | Holder {w.holders}" if w.holders is not None else ""
-            if kind == "auto":
+            if kind == "copy":
+                info = (f"👛 Kopiert Smart Wallet {getattr(w, 'copied_from', '')} | {w.age():.0f}s nach Launch | "
+                        f"MC ${w.mcap:,.0f} ({w.mc_sol:.0f} SOL)")
+            elif kind == "auto":
                 info = (f"🧠 Lern-Strategie | {w.age():.0f}s nach Launch | MC ${w.mcap:,.0f} ({w.mc_sol:.0f} SOL)\n"
                         f"{self.lab['label'] if self.lab else ''}")
             elif kind == "snipe":
@@ -825,6 +958,7 @@ class Bot:
         pnl = p.realized() - p.sol_in
         st = self.stats[p.mode]
         st.add(pnl)
+        self.kstats.setdefault(p.kind or "?", Stats()).add(pnl)
         if pnl < 0 and (p.mode == "live" or self.cfg.PAPER_USES_DAY_LIMIT):
             self.day_losses += 1
             self.day_loss_sol += -pnl
