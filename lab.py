@@ -217,6 +217,15 @@ def block0(recs, cost, entry_mc=30.0):
         out = []
         for r in recs:
             s = [(0.0, entry_mc, 0.0)] + list(r["s"])
+            if max(x[1] for x in r["s"]) > 1500:      # unplausible Werte (Datenfehler) überspringen
+                continue
             out.append(simulate_exit(ex, s, 0, cost))
-        res[ex] = _score(out)
+        srt = sorted(out)
+        n = len(srt)
+        trim = srt[:max(1, int(n * 0.98))]            # ohne die besten 2 % (Ausreißer)
+        res[ex] = {"n": n, "median": round(srt[n // 2] * 100, 1) if n else 0,
+                   "win": round(100 * sum(1 for x in srt if x > 0) / n) if n else 0,
+                   "avg_ohne_top2": round(sum(trim) / len(trim) * 100, 1) if trim else 0,
+                   "top5": [round(x * 100) for x in srt[-5:]],
+                   "erste_mc": sorted(round(r["s"][0][1]) for r in recs)[len(recs) // 2]}
     return res
