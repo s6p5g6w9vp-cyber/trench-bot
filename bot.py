@@ -510,7 +510,7 @@ class Bot:
                     for wallet, e in (blob.get("book") or {}).items():
                         self.smart_book.setdefault(wallet, e)
                     self.smart_done |= set(blob.get("done") or [])
-                    self.smart = smart.rank(self.smart_book, min_ratio=self.cfg.SMART_MIN_SCORE)
+                    self.smart = smart.rank(self.smart_book, min_wins=self.cfg.SMART_MIN_WINS, min_ratio=self.cfg.SMART_MIN_SCORE)
                     blob = blob.get("recs") or []
                 for r in blob:
                     if r.get("t0") not in have:
@@ -564,7 +564,7 @@ class Bot:
                         smart.update_scores(self.smart_book, smart.early_buyers(txs, txs[0][1]), is_win)
                         await asyncio.sleep(0.3)
                     old = {x["wallet"] for x in self.smart}
-                    self.smart = smart.rank(self.smart_book, min_ratio=self.cfg.SMART_MIN_SCORE)
+                    self.smart = smart.rank(self.smart_book, min_wins=self.cfg.SMART_MIN_WINS, min_ratio=self.cfg.SMART_MIN_SCORE)
                     self._book_dirty = True
                     self.smart_info["t"] = int(time.time())
                     log.info("SMART %d Gewinner + %d Verlierer untersucht (%d Helius-Calls) | %d Wallets im Buch | "
@@ -635,6 +635,9 @@ class Bot:
                 return
             if w.age() > self.cfg.SMART_MAX_AGE_S or w.mc_sol > self.cfg.SMART_MAX_MC_SOL:
                 self.skip("Copy: zu alt/teuer")
+                return
+            if w.peak_mc_sol and w.mc_sol < w.peak_mc_sol * (1 - self.cfg.SMART_MAX_DROP):
+                self.skip("Copy: Coin fällt schon")
                 return
             if mint in self.positions or getattr(w, "bought", False) or not self.can_open() or self.stopping:
                 return
@@ -801,6 +804,7 @@ class Bot:
                     if p and p.pending and w and w.mcap > 0:
                         # Sniper-Einstieg: erster echter Kurs nach der Kaufentscheidung
                         p.pending = False
+                        p.fill_t = now
                         p.entry_mcap = p.last_mcap = p.peak_mcap = w.mcap
                         w.peak_mcap = w.mcap
                 for mint in keys:

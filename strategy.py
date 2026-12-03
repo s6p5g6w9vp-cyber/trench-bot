@@ -222,6 +222,7 @@ class Position:
     sell_fails: int = 0
     curve: str = ""                 # Bonding-Curve-Adresse (Preis direkt von der Blockchain)
     pending: bool = False           # Sniper: Einstiegskurs = erster echter Kurs NACH dem Kauf
+    fill_t: float = 0.0             # Zeitpunkt der Füllung (Regeln werten nur Kurse danach)
     kind: str = ""                  # snipe | early | dex | auto
     ex: str = ""                    # Ausstiegs-Set (Lern-Modus)
     sells: list = field(default_factory=list)
@@ -256,7 +257,7 @@ def exit_check(p, w, cfg, now=None):
     held = now - p.opened
 
     # 1) Rug-/Dev-Dump-Erkennung (Werte von 2 aufeinanderfolgenden Curve-Messungen)
-    if w and len(w.samples) >= 2:
+    if w and len(w.samples) >= 2 and w.samples[-2][0] >= (p.fill_t or p.opened):
         (_, mc0, r0), (_, mc1, r1) = w.samples[-2], w.samples[-1]
         out = r0 - r1
         # Abfluss in Höhe des Dev-Kaufs = Dev verkauft (nur, wenn es für die Curve auch groß ist)
@@ -264,8 +265,9 @@ def exit_check(p, w, cfg, now=None):
                     and r0 > 0 and out / r0 >= 0.15)
         crash = mc0 > 0 and (mc0 - mc1) / mc0 * 100 >= cfg.RUG_PRICE_DROP_PCT
         if dev_dump or crash:
-            why = "Großverkauf" if dev_dump else "Crash"
-            return 1.0, f"{why} (−{out:.1f} SOL) {pnl:+.0f}%"
+            drop = (mc0 - mc1) / mc0 * 100 if mc0 else 0
+            why = f"Großverkauf −{out:.1f} SOL" if dev_dump else f"Crash −{drop:.0f}% in 1 Messung"
+            return 1.0, f"{why} ({pnl:+.0f}%)"
     # 2) Harter Stop
     if pnl <= -cfg.STOP_LOSS_PCT:
         return 1.0, f"Stop-Loss {pnl:.0f}%"

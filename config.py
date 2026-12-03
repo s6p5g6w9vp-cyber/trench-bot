@@ -54,6 +54,8 @@ class Settings:
     SMART_MAX_AGE_S: int = 240        # nur Coins kopieren, die höchstens so alt sind
     SMART_MAX_MC_SOL: float = 150.0   # ... und höchstens diese Market Cap haben
     SMART_MIN_SCORE: float = 0.6      # Wallet-Trefferquote (geglättet)
+    SMART_MIN_WINS: int = 3           # Wallet muss mind. so oft früh in Gewinnern gewesen sein
+    SMART_MAX_DROP: float = 0.20      # kein Kauf, wenn der Coin beim Signal schon so weit unter seinem Hoch ist
 
     # ---- Lern-Modus ----
     LAB_REC_S: int = 300              # jeden Launch so lange aufzeichnen
