@@ -76,6 +76,7 @@ class Bot:
         self.recs = deque(maxlen=4000)   # Aufzeichnungen fertiger Coins (Lern-Labor)
         self.lab = None                  # beste gefundene Variante (oder None)
         self.lab_info = {"state": "sammelt", "t": 0}
+        self.lab_analysis = []
         self.recs_file = None            # Telegram-file_id der gespeicherten Aufzeichnungen
         self.recs_msg = None
         self._recs_saved = 0
@@ -157,7 +158,7 @@ class Bot:
             "entry_mode": c.ENTRY_MODE,
             "lab": {"info": self.lab_info, "best": self.lab, "recs": len(self.recs),
                     "recording": sum(1 for w in self.watches.values() if getattr(w, "rec", False)),
-                    "need": c.LAB_MIN_RECS, "tested": len(lab.GRID)},
+                    "need": c.LAB_MIN_RECS, "tested": len(lab.GRID), "analysis": self.lab_analysis},
             "closed": list(reversed(self.closed[-30:])),
             "snipes": self.day_snipes,
             "skips": sorted(self.day_skips.items(), key=lambda x: -x[1])[:6],
@@ -441,7 +442,8 @@ class Bot:
             try:
                 if self.cfg.ENTRY_MODE != "auto":
                     continue
-                if time.time() - self.lab_info.get("t", 0) < self.cfg.LAB_EVERY_MIN * 60:
+                if time.time() - self.lab_info.get("t", 0) < self.cfg.LAB_EVERY_MIN * 60 \
+                        and not (self.lab_info.get("t", 0) == 0 and time.time() - self.started > 120):
                     continue
                 recs = list(self.recs)
                 if len(recs) < self.cfg.LAB_MIN_RECS:
@@ -449,7 +451,13 @@ class Bot:
                                      "t": self.lab_info.get("t", 0)}
                     continue
                 log.info("LAB startet Test: %d Coins, %d Varianten", len(recs), len(lab.GRID))
-                res = await asyncio.to_thread(lab.optimize, recs)
+                cost = lab.cost_for(self.cfg.BUY_SOL, self.cfg.PRIORITY_FEE_SOL)
+                res = await asyncio.to_thread(lab.optimize, recs, 15, 8, cost)
+                ana = await asyncio.to_thread(lab.analyze, recs)
+                self.lab_analysis = ana
+                for a in ana:
+                    log.info("LAB-ANALYSE %s (Kosten %.1f%%/Seite): beste Variante Ø %+.1f%% (schlechtere Hälfte) | "
+                             "alt %s | neu %s | %s", a["size"], a["cost"], a["worst_avg"], a["train"], a["test"], a["label"])
                 old = self.lab["label"] if self.lab else None
                 if res:
                     self.lab = res

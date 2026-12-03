@@ -85,7 +85,12 @@ def entry_ok(v, s, i, pre):
     return True
 
 
-def simulate_exit(ex, s, k):
+def cost_for(buy_sol, priority_fee=0.0005):
+    """Kosten je Seite: 1 % pump.fun + 1 % PumpPortal + Priority-Fee (fix!) + 0,5 % Rest-Slippage."""
+    return 0.02 + priority_fee / max(buy_sol, 1e-6) + 0.005
+
+
+def simulate_exit(ex, s, k, cost=COST):
     """Kauf zum Kurs von Messpunkt k. Rückgabe Ergebnis in Vielfachen des Einsatzes (−1 … +x)."""
     e = EXITS[ex]
     entry_mc, t0 = s[k][1], s[k][0]
@@ -97,7 +102,7 @@ def simulate_exit(ex, s, k):
     def sell(frac, mc):
         nonlocal rem, got
         part = rem * frac
-        got += part * (mc / entry_mc) * (1 - COST) * (1 - COST)
+        got += part * (mc / entry_mc) * (1 - cost) * (1 - cost)
         rem -= part
 
     for idx in range(k + 1, len(s)):
@@ -127,7 +132,7 @@ def simulate_exit(ex, s, k):
     return got - 1.0
 
 
-def backtest(v, recs):
+def backtest(v, recs, cost=COST):
     """Ergebnisse (je Trade, in Vielfachen des Einsatzes) über alle Aufzeichnungen."""
     out = []
     for r in recs:
@@ -140,7 +145,7 @@ def backtest(v, recs):
             if t > v.amax:
                 break
             if entry_ok(v, s, i, pre):
-                out.append(simulate_exit(v.ex, s, i + 1))   # Füllung erst beim NÄCHSTEN Kurs
+                out.append(simulate_exit(v.ex, s, i + 1, cost))   # Füllung erst beim NÄCHSTEN Kurs
                 break
     return out
 
@@ -155,22 +160,32 @@ def _score(res):
             "pf": round(gw / gl, 2) if gl > 0 else (99.0 if gw > 0 else 0.0)}
 
 
-def optimize(recs, min_train=15, min_test=8):
+def optimize(recs, min_train=15, min_test=8, cost=COST, report=False):
     """Train = ältere 60 %, Test = neueste 40 %. Gewinner muss in BEIDEN im Plus sein."""
     recs = sorted(recs, key=lambda r: r["t0"])
     cut = int(len(recs) * 0.6)
     train, test = recs[:cut], recs[cut:]
-    ranked = []
+    ranked, best_any = [], None
     for v in GRID:
-        tr = _score(backtest(v, train))
-        if tr["n"] < min_train or tr["avg"] <= 0:
+        tr = _score(backtest(v, train, cost))
+        if tr["n"] < min_train:
             continue
-        te = _score(backtest(v, test))
+        if report:   # bester Kandidat unabhängig vom Vorzeichen (für die Analyse)
+            te0 = _score(backtest(v, test, cost))
+            if te0["n"] >= min_test:
+                worst = min(tr["avg"], te0["avg"])
+                if best_any is None or worst > best_any[0]:
+                    best_any = (worst, v.label(), tr, te0)
+        if tr["avg"] <= 0:
+            continue
+        te = _score(backtest(v, test, cost))
         if te["n"] < min_test or te["avg"] <= 0:
             continue
         # konservativ: schlechterer der beiden Durchschnitte zählt
         ranked.append((min(tr["avg"], te["avg"]), v, tr, te))
     ranked.sort(key=lambda x: -x[0])
+    if report:
+        return best_any
     if not ranked:
         return None
     _, v, tr, te = ranked[0]
@@ -180,3 +195,15 @@ def optimize(recs, min_train=15, min_test=8):
 
 def variant_from(d):
     return Variant(**d) if d else None
+
+
+def analyze(recs):
+    """Wie gut wäre die beste Variante bei verschiedenen Einsatzgrößen (Kosten)?"""
+    out = []
+    for label, cost in (("ohne Kosten", 0.0), ("0,5 SOL", cost_for(0.5)), ("0,1 SOL", cost_for(0.1)),
+                        ("0,02 SOL", cost_for(0.02))):
+        r = optimize(recs, cost=cost, report=True)
+        if r:
+            out.append({"size": label, "cost": round(cost * 100, 1), "worst_avg": round(r[0] * 100, 1),
+                        "train": r[2], "test": r[3], "label": r[1]})
+    return out
