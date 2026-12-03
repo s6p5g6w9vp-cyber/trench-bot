@@ -58,7 +58,7 @@ def rug_flag(f):
 
 
 def passes(r, f):
-    return (f["buyers"] >= r.buyers and f["bp"] >= r.bp and f["mc"] <= r.mc_max
+    return (f["mc"] >= 24 and f["buyers"] >= r.buyers and f["bp"] >= r.bp and f["mc"] <= r.mc_max
             and f.get("dev_sol", 0) <= r.dev_max and not (r.rug and rug_flag(f)))
 
 

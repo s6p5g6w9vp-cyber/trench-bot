@@ -254,7 +254,7 @@ class Bot:
             asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, self.on_sigterm)
         except (NotImplementedError, RuntimeError):
             pass
-        await self.event("info", f"🚀 Trench Brain gestartet – {len(self.recs)} Coins und "
+        await self.event("info", f"🚀 Trench Sniper gestartet – {len(self.recs)} Coins und "
                                  f"{len(self.book)} Wallets aus dem Speicher geladen")
         await asyncio.sleep(20)            # alte Instanz beim Deploy ausklingen lassen
         asyncio.get_running_loop().create_task(self.reload_blob_later())
@@ -446,6 +446,9 @@ class Bot:
         if not sn["on"] or a != rule.age or c.bought or c.mint in self.trades or self.paused or self.stopping:
             return
         if not c.flow.buys and not c.samples:
+            return
+        if f["mc"] < 24:                  # kein normaler pump.fun-Kurs (andere Curve) → nicht anfassen
+            self.skip("Sniper: unbekannte Curve")
             return
         if not sniper.passes(rule, f):
             return
