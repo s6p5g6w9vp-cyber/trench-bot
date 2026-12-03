@@ -132,6 +132,39 @@ class Helius:
             return None
 
 
+    async def find_curve(self, mint):
+        """Bonding-Curve-Adresse zu einem beliebigen pump.fun-Coin finden (für 'CA einfügen' / Copy).
+        Die Curve ist der Besitzer des größten Token-Kontos."""
+        res = await self.rpc("getTokenLargestAccounts", [mint, {"commitment": "confirmed"}])
+        accs = [a["address"] for a in ((res or {}).get("value") or [])[:3]]
+        if not accs:
+            return None
+        info = await self.rpc("getMultipleAccounts", [accs, {"encoding": "jsonParsed", "commitment": "confirmed"}])
+        owners = []
+        for a in ((info or {}).get("value") or []):
+            try:
+                owners.append(a["data"]["parsed"]["info"]["owner"])
+            except (KeyError, TypeError):
+                pass
+        if not owners:
+            return None
+        st = await self.curves({o: o for o in owners})
+        for o in owners:
+            if st and o in st:
+                return o
+        return None
+
+    async def asset(self, mint):
+        """Name, Symbol, Metadaten-Link eines Tokens (Helius DAS, 10 Credits – nur auf Wunsch)."""
+        res = await self.rpc("getAsset", {"id": mint})
+        try:
+            md = res["content"]["metadata"]
+            return {"name": md.get("name", ""), "symbol": md.get("symbol", ""),
+                    "uri": res["content"].get("json_uri", "")}
+        except (KeyError, TypeError):
+            return {}
+
+
 def decode_curve(acc):
     """pump.fun-Bonding-Curve -> (mc_sol, sol_in_curve) oder None (fehlt, migriert, Datenfehler)."""
     if not acc:
@@ -176,3 +209,26 @@ async def pp_trade(session, cfg, action, mint, amount, in_sol):
         return None, str(data.get("errors") or data)[:300]
     except Exception as e:  # noqa: BLE001
         return None, f"{type(e).__name__}: {e}"
+
+
+def _ipfs(uri):
+    import re
+    m = re.search(r"/ipfs/([A-Za-z0-9]+)", uri or "")
+    return [uri, f"https://ipfs.io/ipfs/{m.group(1)}"] if m else ([uri] if uri else [])
+
+
+async def fetch_meta(session, uri):
+    """Coin-Metadaten (Bild, Beschreibung, Links) aus der Metadaten-Datei."""
+    for url in _ipfs(uri):
+        try:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=5)) as r:
+                if r.status != 200:
+                    continue
+                m = await r.json(content_type=None)
+            out = {k: (m.get(k) or "").strip() for k in ("name", "symbol", "description", "image",
+                                                          "twitter", "telegram", "website")}
+            out["description"] = out["description"][:280]
+            return out
+        except Exception:  # noqa: BLE001
+            continue
+    return {}

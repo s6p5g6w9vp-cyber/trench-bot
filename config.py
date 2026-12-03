@@ -7,7 +7,10 @@ SECRETS = {"APP_PASSWORD", "PUMPPORTAL_API_KEY", "WALLET_PUBLIC_KEY", "HELIUS_AP
 
 # Gruppe, Beschriftung, Erklärung – für die App
 META = {
-    "BUY_SOL": ("Handel", "Einsatz pro Trade (SOL)", "Größer = Gebühren fallen weniger ins Gewicht"),
+    "BUY_SOL": ("Handel", "Einsatz Auto-Quellen (SOL)", "Muster und Smart Money"),
+    "QUICK_BUYS": ("Handel", "Schnellkauf-Beträge (SOL)", "mit Komma getrennt, z. B. 0.02,0.05,0.1"),
+    "DEFAULT_EXIT": ("Handel", "Standard-Ausstieg", "schnell, geduld, lauf oder manuell"),
+    "PAPER_START_SOL": ("Handel", "Papier-Konto Startguthaben (SOL)", "gilt beim Zurücksetzen"),
     "MAX_OPEN": ("Handel", "Max. offene Trades", ""),
     "MAX_DAILY_LOSS_SOL": ("Handel", "Max. Tagesverlust live (SOL)", "Danach keine echten Käufe mehr bis morgen"),
     "SRC_LAB": ("Quellen", "🧠 Muster aus dem Labor handeln", ""),
@@ -51,7 +54,10 @@ class Settings:
     TELEGRAM_CHAT_ID: str = ""
     MODE: str = "paper"
 
-    BUY_SOL: float = 0.02
+    BUY_SOL: float = 0.02             # Einsatz der Auto-Quellen (Muster, Smart Money)
+    QUICK_BUYS: str = "0.02,0.05,0.1" # Schnellkauf-Knöpfe in der App
+    DEFAULT_EXIT: str = "schnell"     # Standard-Ausstieg für manuelle Käufe
+    PAPER_START_SOL: float = 1.0      # Spielgeld im Papier-Konto
     MAX_OPEN: int = 3
     MAX_DAILY_LOSS_SOL: float = 0.1
     SLIPPAGE_PCT: int = 25

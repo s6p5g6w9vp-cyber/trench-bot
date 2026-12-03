@@ -23,7 +23,7 @@ from aiohttp import web
 
 import lab
 import smart
-from chain import Helius, pp_trade, sol_usd
+from chain import Helius, fetch_meta, pp_trade, sol_usd
 from config import META, load_settings
 from store import Telegram
 
@@ -37,8 +37,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("trench")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FEED_URL = "wss://pumpportal.fun/api/data"
-VERSION = 3
-SOURCES = {"lab": "🧠 Muster", "smart": "👛 Smart Money"}
+SOURCES = {"lab": "🧠 Muster", "smart": "👛 Smart Money", "manual": "✋ Manuell", "copy": "📋 Copy", "snipe": "🎯 Sniper"}
+AUTO = ("lab", "smart")              # müssen sich per Papier-Test beweisen
+VERSION = 4
 ICON_B64 = open(os.path.join(HERE, "icon.b64")).read().strip() if os.path.exists(os.path.join(HERE, "icon.b64")) else ""
 
 
@@ -49,7 +50,7 @@ def today():
 # ====================================================================== Daten
 class Coin:
     __slots__ = ("mint", "symbol", "name", "dev", "curve", "dev_sol", "created", "samples", "peak",
-                 "last_poll", "bought", "missing_since")
+                 "last_poll", "bought", "missing_since", "uri", "meta", "external")
 
     def __init__(self, m, now):
         self.mint = m.get("mint")
@@ -64,6 +65,9 @@ class Coin:
         self.last_poll = 0.0
         self.bought = False
         self.missing_since = 0.0
+        self.uri = m.get("uri") or ""
+        self.meta = None
+        self.external = False          # per CA hinzugefügt (Alter unbekannt)
 
     def age(self, now=None):
         return (now or time.time()) - self.created
@@ -77,6 +81,28 @@ class Coin:
         self.peak = max(self.peak, mc)
         if len(self.samples) > 400:
             self.samples = self.samples[-400:]
+
+    def chg(self, seconds):
+        """Kursänderung in % über die letzten `seconds` (oder seit Beginn)."""
+        if len(self.samples) < 2:
+            return 0.0
+        t1, m1, _ = self.samples[-1]
+        old = next((s for s in reversed(self.samples) if t1 - s[0] >= seconds), self.samples[0])
+        return (m1 / old[1] - 1) * 100 if old[1] else 0.0
+
+    def inflow(self, seconds=20):
+        if len(self.samples) < 2:
+            return 0.0
+        t1, _, r1 = self.samples[-1]
+        old = next((s for s in reversed(self.samples) if t1 - s[0] >= seconds), self.samples[0])
+        return r1 - old[2]
+
+    def spark(self, n=24):
+        mcs = [s[1] for s in self.samples]
+        if len(mcs) > n:
+            step = len(mcs) / n
+            mcs = [mcs[int(i * step)] for i in range(n - 1)] + [mcs[-1]]
+        return [round(x, 2) for x in mcs]
 
     def rel(self):
         return [(round(t - self.created, 1), round(mc, 3), round(r, 4)) for t, mc, r in self.samples]
@@ -137,6 +163,8 @@ class Trade:
     last_mc: float = 0.0
     log: list = field(default_factory=list)
     retry: list = field(default_factory=list)   # live: fehlgeschlagener Verkauf [anteil, grund]
+    params: dict = None            # eigene TP/SL-Werte
+    copy_from: str = ""            # Copy-Trade: Wallet, deren Verkauf wir mitmachen
 
     def pnl_pct(self):
         e = self.exit.get("entry") if self.exit else 0
@@ -169,6 +197,10 @@ class Bot:
         self._last_state = ""
         self._ws_reconnect = False
         self.started = time.time()
+        self.paper_bal = self.cfg.PAPER_START_SOL
+        self.my_wallets = []           # [{"w","label","sol","ex","on"}]
+        self.snipe = {"on": False, "dev_min": 0.0, "dev_max": 2.0, "sol": 0.02, "ex": "schnell", "max_hour": 6}
+        self.snipe_times = []
 
     # ------------------------------------------------------------------ Hilfen
     def st(self, source, mode):
@@ -224,7 +256,8 @@ class Bot:
                 "closed": self.closed[-8:], "cfg": self.cfg.overrides(),
                 "lab": self.lab_best, "rf": self.blob_file, "rm": self.blob_msg,
                 "day": self.day, "dl": round(self.day_loss_live, 5),
-                "trades": [asdict(t) for t in self.trades.values()]}
+                "trades": [asdict(t) for t in self.trades.values()],
+                "pb": round(self.paper_bal, 6), "mw": self.my_wallets, "sn": self.snipe}
 
     async def save(self):
         if not self.tg.enabled:
@@ -256,6 +289,9 @@ class Bot:
         self.lab_best = st.get("lab")
         if st.get("day") == today():
             self.day_loss_live = st.get("dl", 0.0)
+        self.paper_bal = st.get("pb", self.cfg.PAPER_START_SOL)
+        self.my_wallets = st.get("mw") or []
+        self.snipe.update(st.get("sn") or {})
         for d in st.get("trades") or []:        # offene Trades nach Neustart weiterführen
             try:
                 t = Trade(**d)
@@ -342,8 +378,17 @@ class Bot:
         if sum(1 for c in self.coins.values() if c.mint not in self.trades) >= self.cfg.REC_MAX_COINS:
             self.skip("Zu viele Coins gleichzeitig")
             return
-        self.coins[m["mint"]] = Coin(m, time.time())
+        c = Coin(m, time.time())
+        self.coins[m["mint"]] = c
         self.day_tracked += 1
+        sn = self.snipe
+        if sn["on"] and not self.paused and sn["dev_min"] <= c.dev_sol <= sn["dev_max"]:
+            now = time.time()
+            self.snipe_times = [t for t in self.snipe_times if now - t < 3600]
+            if len(self.snipe_times) < sn["max_hour"]:
+                self.snipe_times.append(now)
+                asyncio.get_running_loop().create_task(
+                    self.open_trade(c, "snipe", sn["ex"], f"Sniper-Regel (Dev {c.dev_sol:.2f} SOL)", sol=sn["sol"]))
 
     # ------------------------------------------------------------------ Kurse (Herzstück)
     async def curve_loop(self):
@@ -414,29 +459,40 @@ class Bot:
 
     # ------------------------------------------------------------------ Handel
     def live_allowed(self, source):
-        return (self.cfg.MODE == "live" and self.cfg.PUMPPORTAL_API_KEY
-                and self.st(source, "paper").passed(self.cfg)
+        base = (self.cfg.MODE == "live" and self.cfg.PUMPPORTAL_API_KEY
                 and self.day_loss_live < self.cfg.MAX_DAILY_LOSS_SOL)
+        if source in AUTO:                    # Auto-Quellen erst nach bestandenem Papier-Test
+            return base and self.st(source, "paper").passed(self.cfg)
+        return base                           # deine eigenen Käufe/Regeln: du entscheidest
 
-    async def open_trade(self, c, source, ex, why):
-        if c.mint in self.trades or len(self.trades) >= self.cfg.MAX_OPEN or self.paused or self.stopping:
-            if len(self.trades) >= self.cfg.MAX_OPEN:
-                self.skip("Max. offene Trades")
-            return
-        c.bought = True
+    async def open_trade(self, c, source, ex, why, sol=None, params=None, copy_from=""):
+        sol = float(sol or self.cfg.BUY_SOL)
+        if c.mint in self.trades or self.paused or self.stopping:
+            return "Schon offen oder pausiert"
+        if source in AUTO and sum(1 for t in self.trades.values() if t.source in AUTO) >= self.cfg.MAX_OPEN:
+            self.skip("Max. offene Trades")
+            return "Max. offene Trades erreicht"
         mode = "live" if self.live_allowed(source) else "paper"
+        if mode == "paper" and self.paper_bal < sol:
+            self.skip("Papier-Konto leer")
+            return "Papier-Konto hat zu wenig SOL"
+        c.bought = True
         if mode == "live":
-            sig, err = await pp_trade(self.session, self.cfg, "buy", c.mint, self.cfg.BUY_SOL, True)
+            sig, err = await pp_trade(self.session, self.cfg, "buy", c.mint, sol, True)
             if not sig:
                 await self.event("err", f"❌ Kauf {c.symbol} fehlgeschlagen: {err}")
-                return
+                return f"Kauf fehlgeschlagen: {err}"
+        else:
+            self.paper_bal -= sol
         self.trades[c.mint] = Trade(mint=c.mint, symbol=c.symbol, source=source, mode=mode,
-                                    opened=time.time(), sol_in=self.cfg.BUY_SOL, ex=ex, why=why, curve=c.curve)
+                                    opened=time.time(), sol_in=sol, ex=ex, why=why, curve=c.curve,
+                                    params=params, copy_from=copy_from)
         tag = "🟢 KAUF" if mode == "live" else "📝 Papier-Kauf"
-        usd = f" (${c.mc * self.sol_usd:,.0f})" if self.sol_usd else ""
-        await self.event("buy", f"{tag} {c.symbol} · {SOURCES[source]}\n{why}\n"
-                                f"{c.age():.0f} s nach Launch · MC {c.mc:.0f} SOL{usd}\n"
-                                f"https://axiom.trade/meme/{c.mint}")
+        usd = f" (${c.mc * self.sol_usd:,.0f})" if self.sol_usd and c.mc else ""
+        await self.event("buy", f"{tag} {c.symbol} · {sol:g} SOL · {SOURCES[source]}\n{why}\n"
+                                f"MC {c.mc:.0f} SOL{usd}\nhttps://axiom.trade/meme/{c.mint}",
+                         push=source != "manual")
+        return f"{'🟢 Gekauft' if mode == 'live' else '📝 Papier-Kauf'}: {c.symbol} für {sol:g} SOL"
 
     async def trade_tick(self, t, c, now):
         mc = c.mc
@@ -447,7 +503,7 @@ class Bot:
                 await self.event("info", f"⚪ {t.symbol}: keine Füllung – verworfen", push=False)
                 return
             t.pending, t.fill_t = False, now
-            t.exit = lab.ExitState(t.ex, mc, now).to_dict()
+            t.exit = lab.ExitState(t.ex, mc, now, t.params).to_dict()
             return
         if t.retry:
             frac, why = t.retry
@@ -472,7 +528,10 @@ class Bot:
                 await self.event("err", f"⚠️ Verkauf {t.symbol} fehlgeschlagen, neuer Versuch: {err}")
                 return
         entry = t.exit.get("entry") or mc
-        t.got += t.sol_in * part * (mc / entry if entry else 0) * (1 - self.cost()) ** 2
+        proceeds = t.sol_in * part * (mc / entry if entry else 0) * (1 - lab.cost_for(t.sol_in, self.cfg.PRIORITY_FEE_SOL)) ** 2
+        t.got += proceeds
+        if t.mode == "paper":
+            self.paper_bal += proceeds
         t.remaining -= part
         t.log.append(why)
         if t.remaining <= 1e-6 or frac >= 0.999:
@@ -568,8 +627,8 @@ class Bot:
     async def wallet_loop(self):
         while True:
             await asyncio.sleep(5)
-            wallets = [x["wallet"] for x in self.smart]
-            if not (self.cfg.SRC_SMART and self.cfg.HELIUS_API_KEY and wallets):
+            wallets = self.watched_wallets()
+            if not (self.cfg.HELIUS_API_KEY and wallets):
                 continue
             try:
                 url = f"wss://mainnet.helius-rpc.com/?api-key={self.cfg.HELIUS_API_KEY}"
@@ -594,6 +653,30 @@ class Bot:
                 log.warning("Wallet-WebSocket: %s", type(e).__name__)
             self.smart_info["ws"] = False
 
+    def watched_wallets(self):
+        ws = [x["w"] for x in self.my_wallets if x.get("on", True)]
+        if self.cfg.SRC_SMART:
+            ws += [x["wallet"] for x in self.smart if x["wallet"] not in ws]
+        return ws
+
+    async def coin_for(self, mint):
+        """Coin aus der Verfolgung – oder per Blockchain-Suche neu aufnehmen (CA einfügen / Copy)."""
+        c = self.coins.get(mint)
+        if c:
+            return c
+        curve = await self.hel.find_curve(mint)
+        if not curve:
+            return None
+        info = await self.hel.asset(mint)
+        c = Coin({"mint": mint, "symbol": info.get("symbol") or mint[:5], "name": info.get("name", ""),
+                  "bondingCurveKey": curve, "uri": info.get("uri", "")}, time.time())
+        c.external = True
+        st = await self.hel.curves({mint: curve})
+        if st and mint in st:
+            c.add(time.time(), *st[mint])
+        self.coins[mint] = c
+        return c
+
     async def on_wallet(self, wallet):
         self.busy.add(wallet)
         try:
@@ -602,10 +685,28 @@ class Bot:
             if not sig or self.last_sig.get(wallet) == sig:
                 return
             self.last_sig[wallet] = sig
-            mint = smart.parse_buy(tx, wallet) if tx else None
+            if not tx:
+                return
+            mine = next((x for x in self.my_wallets if x["w"] == wallet and x.get("on", True)), None)
+            sold = smart.parse_sell(tx, wallet)
+            if sold:      # Copy: verkauft die kopierte Wallet, verkaufen wir mit
+                t = self.trades.get(sold)
+                if t and t.copy_from == wallet:
+                    await self.sell(t, 1.0, "Kopierte Wallet verkauft", t.last_mc, time.time())
+                return
+            mint = smart.parse_buy(tx, wallet)
             if not mint:
                 return
             self.smart_info["seen"] += 1
+            if mine:
+                c = await self.coin_for(mint)
+                if not c or not c.samples:
+                    self.skip("Copy: Coin nicht auf pump.fun-Curve")
+                    return
+                await self.open_trade(c, "copy", mine.get("ex", "schnell"),
+                                      f"Copy {mine.get('label') or wallet[:4] + '…' + wallet[-4:]}",
+                                      sol=mine.get("sol", 0.02), copy_from=wallet)
+                return
             c = self.coins.get(mint)
             if not c or not c.samples:
                 self.skip("Copy: Coin wird nicht verfolgt")
@@ -693,7 +794,8 @@ class Bot:
             if datetime.fromtimestamp(x["t"], TZ).strftime("%Y-%m-%d") == td:
                 tday[x["mode"]] += x["pnl"]
         sources = []
-        for sid, name in SOURCES.items():
+        for sid in AUTO:
+            name = SOURCES[sid]
             ps, ls = self.st(sid, "paper"), self.st(sid, "live")
             src = {"id": sid, "name": name, "on": getattr(c, "SRC_LAB" if sid == "lab" else "SRC_SMART"),
                    "paper": ps.view(), "live": ls.view(), "passed": ps.passed(c),
@@ -713,6 +815,16 @@ class Bot:
                                 "best_book": sorted(({"win": e["w"], "lose": e["l"]} for e in self.book.values()),
                                                     key=lambda e: (-e["win"], e["lose"]))[:1]}
             sources.append(src)
+        def item(x):
+            return {"m": x.mint, "s": x.symbol, "n": x.name, "age": int(x.age(now)), "mc": round(x.mc, 1),
+                    "chg": round(x.chg(10 ** 9), 1), "d1": round(x.chg(60), 1), "fl": round(x.inflow(20), 2),
+                    "dev": round(x.dev_sol, 2), "sp": x.spark(), "own": x.mint in self.trades, "ext": x.external}
+        live_coins = [x for x in self.coins.values() if x.samples]
+        feed = {"new": [item(x) for x in sorted(live_coins, key=lambda x: -x.created)[:40]],
+                "hot": [item(x) for x in sorted((x for x in live_coins if x.mc >= 32),
+                                                key=lambda x: -(x.chg(60) + x.inflow(20) * 5))[:25]]}
+        user = {sid: {"paper": self.st(sid, "paper").view(), "live": self.st(sid, "live").view()}
+                for sid in ("manual", "copy", "snipe")}
         trades = []
         for t in self.trades.values():
             trades.append({"m": t.mint, "s": t.symbol, "src": t.source, "mode": t.mode, "pending": t.pending,
@@ -720,8 +832,20 @@ class Bot:
                            "entry": round(t.exit.get("entry", 0), 1) if t.exit else 0,
                            "rest": round(t.remaining * 100), "held": int(now - t.opened),
                            "tp1": t.exit.get("tp1") if t.exit else False, "why": t.why,
-                           "sl": lab.EXITS[t.ex]["sl"], "tp": lab.EXITS[t.ex]["tp1"]})
-        return {"mode": c.MODE, "paused": self.paused, "online": self.feed_ok, "sol_usd": self.sol_usd,
+                           "sl": (t.params or lab.EXITS[t.ex])["sl"], "tp": (t.params or lab.EXITS[t.ex])["tp1"],
+                           "ex": (t.params or lab.EXITS[t.ex])["name"], "sol": t.sol_in,
+                           "value": round(t.sol_in * t.remaining * (t.last_mc / t.exit["entry"]) if t.exit and t.exit.get("entry") else t.sol_in * t.remaining, 5)})
+        quick = []
+        for q in str(c.QUICK_BUYS).split(","):
+            try:
+                quick.append(float(q))
+            except ValueError:
+                pass
+        return {"feed": feed, "user": user, "paper_bal": round(self.paper_bal, 5), "quick": quick or [0.02],
+                "my_wallets": [dict(x, short=x["w"][:4] + "…" + x["w"][-4:]) for x in self.my_wallets],
+                "snipe": self.snipe, "exits": {k: v["name"] for k, v in lab.EXITS.items()},
+                "default_exit": c.DEFAULT_EXIT,
+                "mode": c.MODE, "paused": self.paused, "online": self.feed_ok, "sol_usd": self.sol_usd,
                 "balance": self.balance, "today": {k: round(v, 5) for k, v in tday.items()},
                 "sources": sources, "trades": trades, "closed": list(reversed(self.closed)),
                 "rec": {"tracking": len(self.coins), "recs": len(self.recs), "seen": self.day_seen,
@@ -748,13 +872,68 @@ class Bot:
         elif cmd == "paper":
             c.MODE, msg = "paper", "📝 Nur Papier"
         elif cmd == "sell":
+            frac = max(0.01, min(1.0, float(value or 100) / 100))
             hit = [t for t in self.trades.values() if arg in (None, "all") or t.mint == arg]
             for t in hit:
                 if t.pending:
                     self.trades.pop(t.mint, None)
+                    if t.mode == "paper":
+                        self.paper_bal += t.sol_in
                 else:
-                    await self.sell(t, 1.0, "manuell", t.last_mc, time.time())
-            msg = f"Verkauf ausgelöst ({len(hit)})" if hit else "Keine offene Position"
+                    await self.sell(t, frac, f"manuell {round(frac * 100)}%", t.last_mc, time.time())
+            msg = (f"Verkauft {round(frac * 100)}% ({len(hit)})" if hit else "Keine offene Position")
+        elif cmd == "buy":
+            d = value if isinstance(value, dict) else {}
+            co = await self.coin_for(str(arg)) if arg else None
+            if not co:
+                msg = "❌ Coin nicht gefunden (nur pump.fun-Coins auf der Bonding Curve)"
+            else:
+                ex = d.get("ex") or c.DEFAULT_EXIT
+                params = None
+                if ex == "eigen":
+                    params = lab.custom_exit(float(d.get("tp", 100)), float(d.get("sl", 30)), float(d.get("tpf", 0.5)))
+                elif ex not in lab.EXITS:
+                    ex = "schnell"
+                msg = await self.open_trade(co, "manual", ex if ex in lab.EXITS else "manuell",
+                                            "Manueller Kauf · " + (params["name"] if params else lab.EXITS[ex]["name"]),
+                                            sol=float(d.get("sol") or c.BUY_SOL), params=params)
+        elif cmd == "track":
+            co = await self.coin_for(str(arg).strip())
+            msg = f"✔️ {co.symbol} wird verfolgt" if co else "❌ Kein pump.fun-Coin auf der Curve gefunden"
+        elif cmd == "wallet_add":
+            d = value if isinstance(value, dict) else {}
+            w = str(arg).strip()
+            if not (32 <= len(w) <= 44):
+                msg = "❌ Ungültige Wallet-Adresse"
+            else:
+                self.my_wallets = [x for x in self.my_wallets if x["w"] != w] + [
+                    {"w": w, "label": (d.get("label") or "")[:20], "sol": float(d.get("sol") or 0.02),
+                     "ex": d.get("ex") if d.get("ex") in lab.EXITS else "schnell", "on": True}]
+                self._ws_reconnect = True
+                msg = f"✔️ Wallet {w[:4]}…{w[-4:]} wird kopiert"
+        elif cmd == "wallet_del":
+            self.my_wallets = [x for x in self.my_wallets if x["w"] != arg]
+            self._ws_reconnect, msg = True, "Wallet entfernt"
+        elif cmd == "wallet_toggle":
+            for x in self.my_wallets:
+                if x["w"] == arg:
+                    x["on"] = not x.get("on", True)
+            self._ws_reconnect, msg = True, "Gespeichert"
+        elif cmd == "snipe_set":
+            d = value if isinstance(value, dict) else {}
+            for k in ("dev_min", "dev_max", "sol"):
+                if k in d:
+                    self.snipe[k] = float(d[k])
+            if "max_hour" in d:
+                self.snipe["max_hour"] = int(float(d["max_hour"]))
+            if d.get("ex") in lab.EXITS:
+                self.snipe["ex"] = d["ex"]
+            if "on" in d:
+                self.snipe["on"] = bool(d["on"])
+            msg = "🎯 Sniper " + ("AN" if self.snipe["on"] else "aus")
+        elif cmd == "reset_paper":
+            self.paper_bal = c.PAPER_START_SOL
+            msg = f"Papier-Konto auf {c.PAPER_START_SOL:g} SOL zurückgesetzt"
         elif cmd == "set":
             try:
                 val = c.set_value(str(arg), str(value))
@@ -792,6 +971,26 @@ class Bot:
             msg = await self.command(b.get("cmd", ""), b.get("arg"), b.get("value"))
             return web.json_response({"msg": msg, "state": self.view()})
 
+        async def coin(r):
+            if not ok(r):
+                return web.json_response({"error": "auth"}, status=401)
+            co = self.coins.get(r.query.get("m", ""))
+            if not co:
+                return web.json_response({"error": "nicht verfolgt"}, status=404)
+            if co.meta is None and co.uri:
+                co.meta = {}
+                async def load_meta(x=co):
+                    x.meta = await fetch_meta(self.session, x.uri) or {}
+                asyncio.get_running_loop().create_task(load_meta())
+            t = self.trades.get(co.mint)
+            return web.json_response({"m": co.mint, "s": co.symbol, "n": co.name, "age": int(co.age()),
+                                      "ext": co.external, "mc": round(co.mc, 2), "peak": round(co.peak, 2),
+                                      "dev": co.dev_sol, "fl": round(co.inflow(20), 2), "d1": round(co.chg(60), 1),
+                                      "chg": round(co.chg(10 ** 9), 1), "pts": co.rel()[-240:],
+                                      "meta": co.meta or {}, "sol_usd": self.sol_usd,
+                                      "pos": {"pnl": round(t.pnl_pct(), 1), "sol": t.sol_in, "rest": round(t.remaining * 100),
+                                              "pending": t.pending, "mode": t.mode} if t else None})
+
         async def manifest(_r):
             return web.json_response({"name": "Trench", "short_name": "Trench", "start_url": "/",
                                       "display": "standalone", "background_color": "#0a0b0d",
@@ -806,6 +1005,7 @@ class Bot:
         app.router.add_get("/health", health)
         app.router.add_get("/api/state", state)
         app.router.add_post("/api/cmd", cmd)
+        app.router.add_get("/api/coin", coin)
         app.router.add_get("/manifest.json", manifest)
         app.router.add_get("/icon.png", icon)
         runner = web.AppRunner(app)

@@ -86,3 +86,23 @@ def parse_buy(tx, wallet):
     except (KeyError, ValueError, TypeError, IndexError):
         return None
     return None
+
+
+def parse_sell(tx, wallet):
+    """Welchen Token hat `wallet` (teilweise) verkauft? Token-Bestand sinkt UND SOL steigt."""
+    try:
+        meta = tx["meta"]
+        if meta.get("err"):
+            return None
+        keys = [k["pubkey"] if isinstance(k, dict) else k for k in tx["transaction"]["message"]["accountKeys"]]
+        i = keys.index(wallet)
+        if meta["postBalances"][i] <= meta["preBalances"][i]:
+            return None
+        post = {b["mint"]: float(b["uiTokenAmount"]["uiAmount"] or 0)
+                for b in meta.get("postTokenBalances", []) if b.get("owner") == wallet}
+        for b in meta.get("preTokenBalances", []):
+            if b.get("owner") == wallet and float(b["uiTokenAmount"]["uiAmount"] or 0) > post.get(b["mint"], 0):
+                return b["mint"]
+    except (KeyError, ValueError, TypeError, IndexError):
+        return None
+    return None

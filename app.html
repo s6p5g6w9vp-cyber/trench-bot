@@ -7,293 +7,338 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trench">
-<meta name="theme-color" content="#0a0b0d">
+<meta name="theme-color" content="#08090b">
 <link rel="apple-touch-icon" href="/icon.png">
 <link rel="manifest" href="/manifest.json">
-<title>Trench</title>
+<title>Trench Terminal</title>
 <style>
-/* VOICE: ruhiges Cockpit, Zahlen zuerst
-   IDEA: Instrumententafel – jede Signalquelle ist ein eigenes Instrument mit Prüfstand
-   PICTURE: Quellen-Karten mit Test-Fortschritt, offene Trades mit Stop→Ziel-Skala
-   COLOUR/TYPE: Graphit, Limette als einziger Akzent, Bernstein = Papier, Rot = Verlust; System-Font, tabellarische Ziffern
-   LAYOUT: eine Spalte, 4 Tabs unten */
-:root{--bg:#0a0b0d;--p1:#121418;--p2:#1a1d23;--ln:#252932;--ink:#eef1f5;--mut:#8b94a3;
---ac:#b6ff3b;--acd:#b6ff3b1f;--rd:#ff5c7a;--rdd:#ff5c7a1f;--am:#ffc145;--amd:#ffc1451f;--bl:#7cc4ff;--r:20px}
+/* VOICE: Trading-Terminal – dicht, schnell, Zahlen zuerst
+   IDEA: Handelsplatz-Monitor: Live-Liste links→rechts lesbar, ein Tipp kauft
+   PICTURE: Coin-Zeilen mit Mini-Chart; Coin-Blatt mit großem Kurs-Chart und Kaufpanel
+   COLOUR/TYPE: Fast-Schwarz, Limette = kaufen/plus, Rot = minus, Bernstein = Papier; System-Font, tabellarische Ziffern
+   LAYOUT: Kopfzeile mit Guthaben, 4 Tabs unten, Coin-Blatt von unten */
+:root{--bg:#08090b;--p1:#101216;--p2:#171a20;--p3:#1f232b;--ln:#22262e;--ink:#edf0f4;--mut:#858e9c;
+--ac:#b6ff3b;--acd:#b6ff3b1c;--rd:#ff5c7a;--rdd:#ff5c7a1c;--am:#ffc145;--amd:#ffc1451c;--bl:#7cc4ff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif}
-body{padding:calc(env(safe-area-inset-top) + 6px) 14px calc(env(safe-area-inset-bottom) + 96px)}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 4px) 12px calc(env(safe-area-inset-bottom) + 92px)}
 .n{font-variant-numeric:tabular-nums}.g{color:var(--ac)}.r{color:var(--rd)}.a{color:var(--am)}.m{color:var(--mut)}
-.top{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 16px}
-.brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:23px;letter-spacing:-.5px}
-.brand svg{width:26px;height:26px}
-.dot{width:8px;height:8px;border-radius:8px;background:var(--rd)}.dot.on{background:var(--ac);box-shadow:0 0 10px var(--ac)}
-.mode{font-size:12px;font-weight:800;letter-spacing:.6px;padding:7px 12px;border-radius:99px;border:0}
+button{font-family:inherit}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 12px}
+.logo{display:flex;align-items:center;gap:7px;font-weight:800;font-size:20px;letter-spacing:-.4px}
+.logo svg{width:22px;height:22px}.dot{width:7px;height:7px;border-radius:7px;background:var(--rd)}.dot.on{background:var(--ac);box-shadow:0 0 8px var(--ac)}
+.bal{display:flex;align-items:center;gap:6px;background:var(--p1);border:1px solid var(--ln);border-radius:99px;padding:6px 6px 6px 12px;font-weight:700}
+.mode{font-size:11px;font-weight:800;letter-spacing:.5px;padding:5px 9px;border-radius:99px}
 .mode.paper{background:var(--amd);color:var(--am)}.mode.live{background:var(--acd);color:var(--ac)}.mode.off{background:var(--rdd);color:var(--rd)}
-.card{background:var(--p1);border:1px solid var(--ln);border-radius:var(--r);padding:16px;margin-bottom:12px}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
-.lbl{font-size:12.5px;color:var(--mut)}
-.big{font-size:26px;font-weight:800;letter-spacing:-1px;line-height:1.1;margin-top:2px}
-.sub{font-size:12.5px;color:var(--mut);margin-top:10px}
-h2{font-size:14px;font-weight:700;margin:20px 4px 9px;display:flex;justify-content:space-between;align-items:baseline}
-h2 small{font-weight:500;color:var(--mut);font-size:12.5px}
+.search{display:flex;gap:8px;margin-bottom:10px}
+.search input{flex:1;text-align:left;width:auto}
+.seg{display:flex;background:var(--p1);border:1px solid var(--ln);border-radius:12px;padding:3px;gap:3px;margin-bottom:10px}
+.seg button{flex:1;border:0;background:none;color:var(--mut);min-height:38px;border-radius:9px;font-weight:800;font-size:13.5px}
+.seg button.on{background:var(--p3);color:var(--ink)}
+.coin{display:grid;grid-template-columns:34px minmax(0,1fr) 74px auto;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--ln);cursor:pointer}
+.av{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:800;font-size:14px;color:#08090b}
+.coin .nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coin .sub{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coin svg{width:74px;height:28px;display:block}
+.coin .rt{text-align:right}
+.coin .mc{font-weight:700;font-size:13.5px}
+.chip{display:inline-block;font-size:11px;font-weight:700;padding:2px 6px;border-radius:6px;background:var(--p2);color:var(--mut);white-space:nowrap}
+.chip.g{background:var(--acd);color:var(--ac)}.chip.r{background:var(--rdd);color:var(--rd)}.chip.a{background:var(--amd);color:var(--am)}
+.qb{border:0;background:var(--acd);color:var(--ac);font-weight:800;font-size:12.5px;border-radius:9px;padding:0 9px;min-height:34px;margin-left:6px}
+.card{background:var(--p1);border:1px solid var(--ln);border-radius:18px;padding:14px;margin-bottom:10px}
+h2{font-size:13.5px;font-weight:700;margin:18px 2px 8px;display:flex;justify-content:space-between;align-items:baseline}
+h2 small{font-weight:500;color:var(--mut);font-size:12px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.chip{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:99px;background:var(--p2);color:var(--mut);white-space:nowrap}
-.chip.ok{background:var(--acd);color:var(--ac)}.chip.wait{background:var(--amd);color:var(--am)}.chip.bad{background:var(--rdd);color:var(--rd)}
-.src h3{margin:0;font-size:17px}
-.src .line{font-size:13.5px;margin:8px 0 12px;color:#cfd5de}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.kpi{background:var(--p2);border-radius:12px;padding:8px 9px}
-.kpi span{display:block;font-size:11px;color:var(--mut)}.kpi b{font-size:15.5px}
-.bar{height:6px;border-radius:6px;background:var(--p2);overflow:hidden;margin-top:12px}
-.bar i{display:block;height:100%;background:var(--ac);border-radius:6px}
-.bar.am i{background:var(--am)}
-.gate{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
-.tr{border-left:3px solid var(--ln)}.tr.up{border-left-color:var(--ac)}.tr.dn{border-left-color:var(--rd)}
-.tr .pnl{font-size:28px;font-weight:800;letter-spacing:-1px}
-.meter{position:relative;height:8px;border-radius:8px;margin:14px 0 4px}
-.meter b{position:absolute;top:-4px;width:4px;height:16px;border-radius:3px;background:var(--ink)}
-.scale{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
-.why{font-size:12.5px;color:var(--mut);margin-top:6px}
-.btn{appearance:none;border:0;border-radius:14px;min-height:46px;padding:0 14px;font:700 15px inherit;font-family:inherit;width:100%;cursor:pointer;background:var(--ac);color:#0a0b0d}
-.btn.sec{background:var(--p2);color:var(--ink);border:1px solid var(--ln)}.btn.red{background:var(--rd);color:#fff}
-.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--bl);outline-offset:2px}
-.btns{display:flex;gap:8px;margin-top:12px}.btns>*{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none}
-.list .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:11px 0;border-bottom:1px solid var(--ln)}
-.list .it:last-child{border-bottom:0}
-.it .s{font-weight:700}.it .v{text-align:right;font-weight:800}.it .w{font-size:12.5px;color:var(--mut)}.it .t{font-size:12px;color:var(--mut);text-align:right}
-.empty{color:var(--mut);text-align:center;padding:22px 8px;font-size:14px}
-.filters{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px}
-.filters button{border:1px solid var(--ln);background:var(--p1);color:var(--mut);border-radius:99px;padding:8px 13px;font-weight:700;font-size:13px;white-space:nowrap;min-height:38px}
-.filters button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.fam{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em;align-items:center;gap:8px;font-size:13px;margin:7px 0}
-.fam .track{height:8px;background:var(--p2);border-radius:8px;position:relative;overflow:hidden}
-.fam .track i{position:absolute;top:0;bottom:0;border-radius:8px}
-.fam .track s{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--mut)}
-.strat{padding:10px 0;border-bottom:1px solid var(--ln);font-size:13px}.strat:last-child{border:0}
-.folds{display:flex;gap:5px;margin-top:5px}.folds span{font-size:11.5px;padding:2px 7px;border-radius:7px;background:var(--p2)}
-.set{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--ln)}
-.set:last-child{border:0}.set label{font-size:14px}.set small{display:block;color:var(--mut);font-size:11.5px}
-input{background:var(--p2);border:1px solid var(--ln);color:var(--ink);border-radius:10px;padding:9px;font-size:16px;width:96px;text-align:right}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.kpi{background:var(--p2);border-radius:11px;padding:8px 9px}.kpi span{display:block;font-size:11px;color:var(--mut)}.kpi b{font-size:15px}
+.btn{appearance:none;border:0;border-radius:13px;min-height:46px;padding:0 14px;font-weight:800;font-size:15px;width:100%;cursor:pointer;background:var(--ac);color:#08090b}
+.btn.sec{background:var(--p2);color:var(--ink);border:1px solid var(--ln)}.btn.red{background:var(--rd);color:#fff}.btn.sm{min-height:38px;font-size:13.5px;border-radius:10px}
+.btn:focus-visible,input:focus-visible,select:focus-visible,.coin:focus-visible{outline:3px solid var(--bl);outline-offset:2px}
+.btns{display:flex;gap:6px;margin-top:10px}.btns>*{flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none}
+input,select{background:var(--p2);border:1px solid var(--ln);color:var(--ink);border-radius:10px;padding:9px 10px;font-size:16px;width:96px;text-align:right;font-family:inherit}
 input[type=checkbox]{width:26px;height:26px;accent-color:var(--ac)}
-.seg{display:flex;background:var(--p2);border-radius:14px;padding:4px;gap:4px}
-.seg button{flex:1;border:0;background:none;color:var(--mut);min-height:44px;border-radius:11px;font-weight:800;font-size:14px}
-.seg button.on{background:var(--p1);color:var(--ink);box-shadow:0 0 0 1px var(--ln)}
-details summary{cursor:pointer;color:var(--mut);font-weight:700;padding:6px 2px;list-style:none}
-details summary::before{content:"▸ ";}details[open] summary::before{content:"▾ "}
-.ev{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--ln);font-size:13px}
-.ev:last-child{border:0}.ev span:last-child{white-space:pre-line}
-.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0d0e11ee;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--ln);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);z-index:5}
+.pos{border-left:3px solid var(--ln)}.pos.up{border-left-color:var(--ac)}.pos.dn{border-left-color:var(--rd)}
+.pos .pnl{font-size:24px;font-weight:800;letter-spacing:-.5px}
+.list .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--ln)}
+.list .it:last-child{border:0}.it .s{font-weight:700}.it .v{text-align:right;font-weight:800}.it .w{font-size:12px;color:var(--mut)}.it .t{font-size:12px;color:var(--mut);text-align:right}
+.empty{color:var(--mut);text-align:center;padding:22px 8px;font-size:13.5px}
+.filters{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px}
+.filters button{flex:none;border:1px solid var(--ln);background:var(--p1);color:var(--mut);border-radius:99px;padding:7px 12px;font-weight:700;font-size:12.5px;white-space:nowrap;min-height:36px}
+.filters button.on{background:var(--ink);color:var(--bg)}
+.set{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln)}
+.set:last-child{border:0}.set label{font-size:14px}.set small{display:block;color:var(--mut);font-size:11.5px}
+.note{font-size:12.5px;color:var(--mut);margin-top:8px}
+details summary{cursor:pointer;color:var(--mut);font-weight:700;padding:6px 2px;list-style:none}details summary::before{content:"▸ "}details[open] summary::before{content:"▾ "}
+.bar{height:6px;border-radius:6px;background:var(--p2);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--am);border-radius:6px}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0b0c0fee;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--ln);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);z-index:5}
 .tabs button{flex:1;border:0;background:none;color:var(--mut);font-size:11px;font-weight:700;min-height:50px}
-.tabs svg{display:block;margin:0 auto 3px;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs svg{display:block;margin:0 auto 3px;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tabs button.on{color:var(--ac)}
 .page{display:none}.page.on{display:block}
-.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translateX(-50%);background:var(--p2);border:1px solid var(--ln);border-radius:12px;padding:10px 16px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:92vw}
+/* Coin-Blatt */
+.sheet{position:fixed;inset:0;background:#000a;z-index:20;display:none;align-items:flex-end}
+.sheet.on{display:flex}
+.panel{background:var(--bg);border-top:1px solid var(--ln);border-radius:22px 22px 0 0;width:100%;max-height:94vh;overflow-y:auto;padding:14px 14px calc(env(safe-area-inset-bottom) + 18px)}
+.grab{width:42px;height:5px;border-radius:5px;background:var(--p3);margin:0 auto 12px}
+.chart{position:relative;height:190px;margin:8px 0 4px}.chart svg{position:absolute;inset:0;width:100%;height:100%}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}
+.links{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.links a{color:var(--ink);background:var(--p2);border:1px solid var(--ln);border-radius:9px;padding:6px 10px;font-size:12.5px;font-weight:700;text-decoration:none}
+.amts{display:flex;gap:6px;flex-wrap:wrap}.amts button{flex:1;min-width:60px;border:1px solid var(--ln);background:var(--p1);color:var(--ink);border-radius:10px;min-height:42px;font-weight:800}
+.amts button.on{border-color:var(--ac);color:var(--ac);background:var(--acd)}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translateX(-50%);background:var(--p3);border:1px solid var(--ln);border-radius:12px;padding:10px 16px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:40;max-width:92vw}
 .toast.on{opacity:1}
 #login{display:none;min-height:82vh;flex-direction:column;justify-content:center}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:360px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.big{font-size:26px}}
+@media(max-width:360px){.coin{grid-template-columns:30px minmax(0,1fr) auto}.coin svg{display:none}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
 <div class="toast" id="toast"></div>
 <div id="login">
-  <div class="brand" style="font-size:38px"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="#b6ff3b"/></svg>Trench</div>
+  <div class="logo" style="font-size:36px"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="#b6ff3b"/></svg>Trench</div>
   <p class="m">Passwort (APP_PASSWORD):</p>
   <input id="pw" type="password" autocomplete="current-password" style="width:100%;text-align:left;margin:8px 0 14px" placeholder="Passwort">
   <button class="btn" id="loginbtn">Öffnen</button>
 </div>
 
 <div id="app" style="display:none">
-  <div class="top">
-    <div class="brand"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="#b6ff3b"/></svg>Trench<span class="dot" id="dot"></span></div>
-    <button class="mode" id="mode"></button>
+  <div class="hdr">
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="#b6ff3b"/></svg>Trench<span class="dot" id="dot"></span></div>
+    <div class="bal n"><span id="bal">–</span><span class="mode" id="mode"></span></div>
   </div>
 
-  <section class="page on" id="p-home">
-    <div class="card hero">
-      <div><div class="lbl">Heute · Papier</div><div class="big n" id="tp">–</div></div>
-      <div><div class="lbl">Heute · Live</div><div class="big n" id="tl">–</div></div>
-      <div class="sub n" id="heroSub" style="grid-column:1/-1"></div>
-    </div>
-    <h2>Signalquellen <small>jede muss sich erst beweisen</small></h2>
-    <div id="sources"></div>
-    <h2>Offene Trades <small id="opencount"></small></h2>
-    <div id="open"></div>
-    <button class="btn sec" id="pausebtn" style="margin-top:4px"></button>
+  <!-- LIVE -->
+  <section class="page on" id="p-live">
+    <form class="search" id="caform"><input id="ca" placeholder="CA einfügen (pump.fun)" autocomplete="off" spellcheck="false"><button class="btn sm" style="width:auto">Los</button></form>
+    <div class="seg" id="feedseg"><button data-v="new" class="on">🆕 Neu</button><button data-v="hot">🔥 Heiß</button></div>
+    <div id="feed"></div>
+    <p class="note" id="feednote"></p>
   </section>
 
-  <section class="page" id="p-trades">
-    <h2 style="margin-top:2px">Abgeschlossene Trades <small id="trsum"></small></h2>
-    <div class="filters" id="filters">
-      <button data-f="all" class="on">Alle</button><button data-f="lab">🧠 Muster</button>
-      <button data-f="smart">👛 Smart</button><button data-f="live">Live</button>
-    </div>
-    <div class="card list" id="closed" style="padding:2px 16px"></div>
-    <button class="btn red" id="sellall" style="display:none">Alle offenen Trades verkaufen</button>
+  <!-- PORTFOLIO -->
+  <section class="page" id="p-port">
+    <div class="card"><div class="kpis n">
+      <div class="kpi"><span>Offene Trades</span><b id="k1">0</b></div>
+      <div class="kpi"><span>Wert offen</span><b id="k2">0</b></div>
+      <div class="kpi"><span>Heute</span><b id="k3">0</b></div></div></div>
+    <h2>Offen</h2><div id="open"></div>
+    <h2>Verlauf <small id="hsum"></small></h2>
+    <div class="filters" id="hfilt"><button data-f="all" class="on">Alle</button><button data-f="manual">✋ Manuell</button><button data-f="copy">📋 Copy</button><button data-f="snipe">🎯 Sniper</button><button data-f="auto">🧠 Auto</button><button data-f="live">Live</button></div>
+    <div class="card list" id="hist" style="padding:2px 14px"></div>
   </section>
 
-  <section class="page" id="p-lab">
-    <h2 style="margin-top:2px">Datensammlung</h2>
-    <div class="card" id="rec"></div>
-    <h2>🧠 Labor <small id="labt"></small></h2>
-    <div class="card" id="labcard"></div>
-    <h2>👛 Smart Money</h2>
-    <div class="card" id="smartcard"></div>
-    <h2>Verlauf</h2>
-    <details><summary>Letzte 20 Ereignisse anzeigen</summary><div class="card" id="events" style="padding:2px 16px"></div></details>
-  </section>
-
-  <section class="page" id="p-set">
-    <h2 style="margin-top:2px">Modus</h2>
+  <!-- AUTO -->
+  <section class="page" id="p-auto">
+    <h2 style="margin-top:2px">📋 Copy-Trading <small>Wallets, die du kopieren willst</small></h2>
     <div class="card">
-      <div class="seg"><button id="mPaper">📝 Papier</button><button id="mLive">🟢 Live</button></div>
-      <p class="m" style="font-size:13px;margin:10px 2px 0" id="modeinfo"></p>
+      <form id="wform"><input id="wa" placeholder="Wallet-Adresse" style="width:100%;text-align:left" autocomplete="off" spellcheck="false">
+        <div class="btns"><input id="wl" placeholder="Name" style="width:auto;text-align:left"><input id="ws" inputmode="decimal" placeholder="SOL" value="0.02"><select id="wx"></select></div>
+        <button class="btn sm" style="margin-top:8px">Wallet hinzufügen</button></form>
+      <div class="list" id="wallets" style="margin-top:6px"></div>
+      <p class="note">Kauft die Wallet einen pump.fun-Coin, kauft Trench mit deinem Betrag. Verkauft sie, verkauft Trench mit.</p>
     </div>
+    <h2>🎯 Sniper-Regel</h2>
+    <div class="card" id="snipe"></div>
+    <h2>🧠 KI-Quellen <small>handeln erst nach bestandenem Test</small></h2>
+    <div id="ai"></div>
+  </section>
+
+  <!-- KONTO -->
+  <section class="page" id="p-acc">
+    <h2 style="margin-top:2px">Modus</h2>
+    <div class="card"><div class="seg" style="margin:0"><button id="mP">📝 Papier</button><button id="mL">🟢 Live</button></div>
+      <p class="note" id="modeinfo"></p></div>
+    <h2>Papier-Konto</h2>
+    <div class="card"><div class="row"><span>Guthaben</span><b class="n" id="pb">–</b></div>
+      <button class="btn sec sm" id="rpb" style="margin-top:10px">Auf Startguthaben zurücksetzen</button></div>
+    <h2>Ergebnisse je Quelle</h2><div class="card list" id="srcstats" style="padding:2px 14px"></div>
     <div id="settings"></div>
-    <button class="btn sec" id="resetbtn" style="margin-top:8px">Statistik zurücksetzen</button>
-    <button class="btn sec" id="logoutbtn" style="margin-top:10px">Abmelden</button>
+    <h2>Labor & Daten</h2><div class="card" id="labinfo"></div>
+    <details><summary>Verlauf (letzte 20)</summary><div class="card list" id="events" style="padding:2px 14px"></div></details>
+    <button class="btn sec" id="rst" style="margin-top:10px">Statistik zurücksetzen</button>
+    <button class="btn sec" id="logout" style="margin-top:10px">Abmelden</button>
   </section>
 </div>
 
+<div class="sheet" id="sheet"><div class="panel" id="panel"><div class="grab"></div><div id="cs"></div></div></div>
+
 <nav class="tabs" id="tabs" style="display:none">
-  <button class="on" data-p="home"><svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Übersicht</button>
-  <button data-p="trades"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>Trades</button>
-  <button data-p="lab"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4 19a2 2 0 0 0 1.7 3h12.6A2 2 0 0 0 20 19l-6-10V3"/></svg>Labor</button>
-  <button data-p="set"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Setup</button>
+  <button class="on" data-p="live"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Live</button>
+  <button data-p="port"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M8 6V4h8v2M3 12h18"/></svg>Portfolio</button>
+  <button data-p="auto"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>Auto</button>
+  <button data-p="acc"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Konto</button>
 </nav>
 
 <script>
 {
-let PW=null,S=null,editing=false,filter='all';
+let PW=null,S=null,feedTab='new',hf='all',editing=false,cur=null,curData=null,buyAmt=null,buyEx=null,timer=null;
 try{PW=localStorage.getItem('pw')}catch(e){}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sol=(v,d=4)=>(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(d);
-const pc=v=>(v>0?'+':'')+v+'%';
-const T=s=>s<60?s+' s':s<3600?Math.floor(s/60)+' min':Math.floor(s/3600)+' h';
+const pc=v=>(v>0?'+':'')+(Math.round(v*10)/10)+'%';
+const T=s=>s<60?s+'s':s<3600?Math.floor(s/60)+'m':Math.floor(s/3600)+'h';
 const ago=t=>T(Math.max(0,Math.floor(Date.now()/1000-t)));
-const SRCNAME={lab:'🧠 Muster',smart:'👛 Smart'};
+const SRC={manual:'✋ Manuell',copy:'📋 Copy',snipe:'🎯 Sniper',lab:'🧠 Muster',smart:'👛 Smart'};
+const usd=mc=>S&&S.sol_usd?'$'+(mc*S.sol_usd>=1000?(mc*S.sol_usd/1000).toFixed(1)+'k':Math.round(mc*S.sol_usd)):'';
+const hue=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))%360;return h};
 
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
 function showLogin(){$('login').style.display='flex';$('app').style.display='none';$('tabs').style.display='none'}
-async function api(path,body){
-  const r=await fetch(path,{method:body?'POST':'GET',headers:{'X-Pass':PW||'','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
-  if(r.status===401){showLogin();throw new Error('auth')}
-  return r.json();
-}
-async function load(){ if(!PW){showLogin();return} try{S=await api('/api/state');render()}catch(e){if(e.message!=='auth')$('dot').className='dot'} }
-async function cmd(c,arg,value){ try{const r=await api('/api/cmd',{cmd:c,arg,value});S=r.state;toast(r.msg);render()}catch(e){} }
-function confirmTap(b,fn){ if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.txt;fn();return}
-  b.dataset.txt=b.textContent;b.dataset.armed=1;b.textContent='Sicher? Nochmal tippen';
-  setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.txt}},3000) }
+async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'X-Pass':PW||'','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){showLogin();throw new Error('auth')} return r.json()}
+async function load(){if(!PW){showLogin();return}try{S=await api('/api/state');render()}catch(e){if(e.message!=='auth')$('dot').className='dot'}}
+async function cmd(c,arg,value){try{const r=await api('/api/cmd',{cmd:c,arg,value});S=r.state;toast(r.msg);render();if(cur)loadCoin();return r.msg}catch(e){}}
+function confirmTap(b,fn){if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.txt;fn();return}
+  b.dataset.txt=b.textContent;b.dataset.armed=1;b.textContent='Sicher?';setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.txt}},3000)}
 
-function srcCard(s){
-  const p=s.paper, l=s.live, tested=p.trades>=s.need;
-  let chip, line;
-  if(!s.on){chip='<span class="chip">Aus</span>';line='Diese Quelle ist in Setup ausgeschaltet.'}
-  else if(s.id==='lab'){
-    const L=s.lab;
-    if(L.recs<L.need){chip='<span class="chip wait">Sammelt</span>';line=`Zeichnet Coins auf: ${L.recs}/${L.need}. Danach testet das Labor ${L.tested} Strategien.`}
-    else if(L.best){chip=s.passed?'<span class="chip ok">Bestanden</span>':'<span class="chip wait">Papier-Test</span>';line=esc(L.best.label)}
-    else {chip='<span class="chip bad">Kein Muster</span>';line=`${L.tested} Strategien an ${L.recs} Coins getestet – keine war in allen Zeitabschnitten im Plus. Kauft daher nichts.`}
-  } else {
-    const M=s.smart;
-    if(M.wallets){chip=s.passed?'<span class="chip ok">Bestanden</span>':`<span class="chip ${M.ws?'wait':''}">${M.ws?'Live verfolgt':'Verbindet'}</span>`;
-      line=`Kopiert ${M.wallets} Wallets mit ≥${M.need} frühen Gewinnern. ${M.seen} Käufe gesehen, ${M.copies} kopiert.`}
-    else {chip='<span class="chip wait">Sucht</span>';const bb=M.best_book[0];
-      line=`${M.checked} Coins untersucht, ${M.book} Wallets im Buch. Beste bisher: ${bb?bb.win:0} Gewinner – kopiert wird ab ${M.need}.`}
-  }
-  const kp=x=>`<div class="kpis n"><div class="kpi"><span>Trades</span><b>${x.trades}</b></div><div class="kpi"><span>Treffer</span><b>${x.win}%</b></div>
-    <div class="kpi"><span>Profit-F.</span><b>${x.pf}</b></div><div class="kpi"><span>Netto SOL</span><b class="${x.net>0?'g':x.net<0?'r':''}">${sol(x.net,3)}</b></div></div>`;
-  return `<div class="card src"><div class="row"><h3>${s.name}</h3>${chip}</div><div class="line">${line}</div>
-    ${kp(p)}<div class="bar ${s.passed?'':'am'}"><i style="width:${Math.min(100,p.trades/s.need*100)}%"></i></div>
-    <div class="gate n"><span>Papier-Test ${Math.min(p.trades,s.need)}/${s.need} Trades</span><span>Ziel PF ≥ ${s.pf}</span></div>
-    ${l.trades?`<div class="sub n">Live: ${l.trades} Trades · netto ${sol(l.net,4)} SOL</div>`:''}</div>`;
-}
+function spark(pts,w=74,h=28){if(!pts||pts.length<2)return `<svg viewBox="0 0 ${w} ${h}"></svg>`;
+  const mn=Math.min(...pts),mx=Math.max(...pts),rg=(mx-mn)||1;
+  const d=pts.map((v,i)=>(i?'L':'M')+(i*w/(pts.length-1)).toFixed(1)+','+(h-2-(v-mn)/rg*(h-4)).toFixed(1)).join(' ');
+  const up=pts[pts.length-1]>=pts[0];return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${up?'#b6ff3b':'#ff5c7a'}" stroke-width="1.8"/></svg>`}
 
-function openCard(x){
-  const span=x.sl+x.tp, pos=Math.max(-x.sl,Math.min(x.tp,x.pnl)), left=(pos+x.sl)/span*100, zero=x.sl/span*100;
-  return `<div class="card tr ${x.pnl>=0?'up':'dn'}">
-    <div class="row"><b style="font-size:17px">${esc(x.s)}</b><span class="chip">${SRCNAME[x.src]}${x.mode==='live'?' · LIVE':''}</span></div>
-    ${x.pending?'<div class="m" style="margin:14px 0">Wartet auf ersten Kurs …</div>':`
-    <div class="row" style="margin-top:6px"><span class="pnl n ${x.pnl>=0?'g':'r'}">${pc(x.pnl)}</span>
-      <span class="m n" style="text-align:right;font-size:12.5px">MC ${x.mc} SOL<br>Einstieg ${x.entry} SOL</span></div>
-    <div class="meter" style="background:linear-gradient(90deg,var(--rdd) 0 ${zero}%,var(--p2) ${zero}% 100%)"><b style="left:calc(${left}% - 2px)"></b></div>
-    <div class="scale n"><span>Stop −${x.sl}%</span><span>${x.tp1?'TP1 ✓':'TP1 +'+x.tp+'%'}</span></div>`}
-    <div class="why">${esc(x.why)} · seit ${T(x.held)} · Rest ${x.rest}%</div>
-    <div class="btns"><a class="btn sec" href="https://axiom.trade/meme/${esc(x.m)}" target="_blank" rel="noopener">Axiom ↗</a>
-    <button class="btn red" data-sell="${esc(x.m)}">Verkaufen</button></div></div>`;
+function coinRow(x){
+  return `<div class="coin" tabindex="0" data-m="${esc(x.m)}">
+    <div class="av" style="background:hsl(${hue(x.m)} 70% 62%)">${esc((x.s||'?')[0].toUpperCase())}</div>
+    <div><div class="nm">${esc(x.s)} ${x.own?'<span class="chip g">im Depot</span>':''}</div><div class="sub n">${x.ext?'extern':T(x.age)} · Dev ${x.dev}${x.n&&x.n!==x.s?' · '+esc(x.n):''}</div></div>
+    ${spark(x.sp)}
+    <div class="rt"><div class="mc n">${x.mc} SOL</div><div class="n"><span class="chip ${x.d1>0?'g':x.d1<0?'r':''}">${pc(x.d1)}</span>${x.fl>0.3?` <span class="chip a">💧${x.fl}</span>`:''}</div></div>
+  </div>`;
 }
 
 function render(){
   $('login').style.display='none';$('app').style.display='block';$('tabs').style.display='flex';
   const live=S.mode==='live';
   $('dot').className='dot'+(S.online?' on':'');
-  $('mode').className='mode '+(S.paused?'off':live?'live':'paper');$('mode').textContent=S.paused?'PAUSIERT':live?'LIVE':'PAPIER';
-  $('tp').innerHTML=sol(S.today.paper)+'<small style="font-size:14px;color:var(--mut)"> SOL</small>';$('tp').className='big n '+(S.today.paper>0?'g':S.today.paper<0?'r':'');
-  $('tl').innerHTML=sol(S.today.live)+'<small style="font-size:14px;color:var(--mut)"> SOL</small>';$('tl').className='big n '+(S.today.live>0?'g':S.today.live<0?'r':'');
-  $('heroSub').textContent=`${S.rec.seen} Launches heute · ${S.rec.tracking} werden gerade verfolgt · ${S.rec.recs} Coins im Gedächtnis`;
-  $('sources').innerHTML=S.sources.map(srcCard).join('');
-  $('opencount').textContent=S.trades.length?S.trades.length+' offen':'';
-  $('open').innerHTML=S.trades.length?S.trades.map(openCard).join(''):`<div class="card empty">${S.paused?'Pausiert.':'Keine offenen Trades. Der Bot kauft nur, wenn eine Quelle ein Signal hat.'}</div>`;
-  $('pausebtn').textContent=S.paused?'▶  Weiter':'⏸  Pausieren';
-
-  const cl=S.closed.filter(t=>filter==='all'||(filter==='live'?t.mode==='live':t.src===filter));
-  const net=cl.reduce((a,t)=>a+t.pnl,0);
-  $('trsum').textContent=`${cl.length} · ${sol(net,3)} SOL`;
-  $('closed').innerHTML=cl.length?cl.map(t=>`<div class="it"><span class="s">${esc(t.s)} <span class="chip">${SRCNAME[t.src]}${t.mode==='live'?' · LIVE':''}</span></span>
-    <span class="v n ${t.pnl>0?'g':'r'}">${pc(t.pct)}</span><span class="w">${esc(t.why)}</span><span class="t n">${ago(t.t)} · ${T(t.held)}</span></div>`).join(''):'<div class="empty">Noch keine Trades.</div>';
-  $('sellall').style.display=S.trades.length?'block':'none';
-
-  const R=S.rec, hp=Math.min(100,R.helius/R.budget*100);
-  $('rec').innerHTML=`<div class="kpis n"><div class="kpi"><span>Verfolgt jetzt</span><b>${R.tracking}</b></div><div class="kpi"><span>Gedächtnis</span><b>${R.recs}</b></div>
-    <div class="kpi"><span>Heute gesehen</span><b>${R.seen}</b></div><div class="kpi"><span>Heute verfolgt</span><b>${R.tracked}</b></div></div>
-    <div class="bar ${hp>85?'am':''}"><i style="width:${hp}%"></i></div><div class="gate n"><span>Helius heute ${R.helius.toLocaleString('de')} / ${R.budget.toLocaleString('de')}</span><span>gratis</span></div>
-    ${R.skips.length?'<div class="sub">Aussortiert: '+R.skips.map(([k,v])=>`${esc(k)} ${v}`).join(' · ')+'</div>':''}`;
-
-  const L=S.sources[0].lab;
-  $('labt').textContent=L.t?'zuletzt vor '+ago(L.t):'';
-  if(!L.t){$('labcard').innerHTML=`<div class="m">Startet ab ${L.need} Coins (jetzt ${L.recs}). Danach alle 30 Min.</div>`}
-  else{
-    const fams={fluss:'Früher Geldfluss',welle:'Zweite Welle',ausbruch:'Ausbruch'};
-    const famRows=Object.entries(L.families||{}).map(([f,v])=>{const w=Math.min(50,Math.abs(v)*2.5);
-      return `<div class="fam n"><span>${fams[f]||f}</span><span class="track"><s></s><i style="${v>=0?'left:50%':'right:50%'};width:${w}%;background:${v>=0?'var(--ac)':'var(--rd)'}"></i></span><b class="${v>=0?'g':'r'}" style="text-align:right">${pc(v)}</b></div>`}).join('');
-    $('labcard').innerHTML=`<div class="row"><b>${L.profitable?L.profitable+' profitable Strategien':'Keine profitable Strategie'}</b><span class="chip">${L.tested} getestet</span></div>
-      <div class="sub" style="margin-top:4px">Ø pro Trade im schwächsten von 3 Zeitabschnitten, nach ${L.cost}% Kosten je Seite. Beste je Familie:</div>${famRows}
-      <h2 style="margin:16px 0 4px">Top 5</h2>`+(L.top||[]).map(x=>`<div class="strat">${esc(x.label)}<div class="folds n">${x.folds.map(f=>`<span class="${f.avg>0?'g':'r'}">${pc(Math.round(f.avg*1000)/10)} · ${f.n}×</span>`).join('')}</div></div>`).join('');
-  }
-  const M=S.sources[1].smart;
-  $('smartcard').innerHTML=`<div class="kpis n"><div class="kpi"><span>Smart Wallets</span><b>${M.wallets}</b></div><div class="kpi"><span>Wallet-Buch</span><b>${M.book}</b></div>
-    <div class="kpi"><span>Coins geprüft</span><b>${M.checked}</b></div><div class="kpi"><span>Kopiert</span><b>${M.copies}</b></div></div>`+
-    (M.top.length?'<div class="list" style="margin-top:8px">'+M.top.map(x=>`<div class="it"><span class="s n">${esc(x.w)}</span><span class="v n g">${x.win}G / ${x.lose}V</span><span class="w">kauft typisch nach ${Math.round(x.dt)} s</span><span></span></div>`).join('')+'</div>'
-     :`<div class="sub">Eine Wallet wird kopiert, sobald sie bei ≥${M.need} Gewinner-Coins früh dabei war und selten bei Verlierern.</div>`);
-  $('events').innerHTML=S.events.length?S.events.slice(0,20).map(e=>`<div class="ev"><span class="m n">${new Date(e.t*1000).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})}</span><span>${esc(e.text)}</span></div>`).join(''):'<div class="empty">Noch nichts passiert.</div>';
-
-  $('mPaper').className=live?'':'on';$('mLive').className=live?'on':'';
-  const passed=S.sources.filter(s=>s.passed).map(s=>s.name);
-  $('modeinfo').textContent=!S.live_ready?'Live braucht den PumpPortal-Key in Render. Bis dahin läuft alles auf Papier.'
-    :live?(passed.length?passed.join(', ')+' handeln echt; der Rest bleibt auf Papier.':'Live ist an, aber noch keine Quelle hat ihren Papier-Test bestanden – alles bleibt Papier.')
-    :'Alles auf Papier. Auf Live schalten handelt nur mit Quellen, die ihren Test bestanden haben.';
-  if(!editing) renderSettings();
+  $('mode').className='mode '+(S.paused?'off':live?'live':'paper');$('mode').textContent=S.paused?'PAUSE':live?'LIVE':'PAPIER';
+  $('bal').textContent=live?(S.balance!=null?S.balance.toFixed(3)+' SOL':'–'):S.paper_bal.toFixed(3)+' SOL';
+  // Live-Feed
+  const list=S.feed[feedTab];
+  $('feed').innerHTML=list.length?list.map(coinRow).join(''):'<div class="empty">Warte auf neue Coins …</div>';
+  $('feednote').textContent=feedTab==='new'?`${S.rec.seen} Launches heute · ${S.rec.tracking} live verfolgt. Tippe einen Coin für Chart und Kauf.`
+    :'Coins mit dem stärksten Anstieg + Geldfluss der letzten Minute.';
+  // Portfolio
+  const val=S.trades.reduce((a,t)=>a+t.value,0);
+  $('k1').textContent=S.trades.length;$('k2').textContent=val.toFixed(3);
+  const td=live?S.today.live:S.today.paper;$('k3').textContent=sol(td,3);$('k3').className=td>0?'g':td<0?'r':'';
+  $('open').innerHTML=S.trades.length?S.trades.map(t=>`<div class="card pos ${t.pnl>=0?'up':'dn'}">
+    <div class="row"><b style="font-size:16px">${esc(t.s)}</b><span class="chip">${SRC[t.src]}${t.mode==='live'?' · LIVE':''}</span></div>
+    ${t.pending?'<div class="m" style="margin:10px 0">Wird gefüllt …</div>':`<div class="row" style="margin-top:4px"><span class="pnl n ${t.pnl>=0?'g':'r'}">${pc(t.pnl)}</span>
+      <span class="n m" style="text-align:right;font-size:12.5px">${t.value.toFixed(4)} SOL Wert<br>Einsatz ${t.sol} · Rest ${t.rest}%</span></div>`}
+    <div class="note" style="margin-top:4px">${esc(t.ex)} · ${T(t.held)}</div>
+    <div class="btns"><button class="btn sec sm" data-open="${esc(t.m)}">Chart</button><button class="btn red sm" data-sell="${esc(t.m)}" data-p="25">25%</button>
+      <button class="btn red sm" data-sell="${esc(t.m)}" data-p="50">50%</button><button class="btn red sm" data-sell="${esc(t.m)}" data-p="100">100%</button></div></div>`).join('')
+    :'<div class="card empty">Keine offenen Trades. Kaufe im Live-Tab oder lass Copy/Sniper arbeiten.</div>';
+  const hl=S.closed.filter(t=>hf==='all'||(hf==='live'?t.mode==='live':hf==='auto'?['lab','smart'].includes(t.src):t.src===hf));
+  $('hsum').textContent=`${hl.length} · ${sol(hl.reduce((a,t)=>a+t.pnl,0),3)} SOL`;
+  $('hist').innerHTML=hl.length?hl.map(t=>`<div class="it"><span class="s">${esc(t.s)} <span class="chip">${SRC[t.src]}${t.mode==='live'?' · LIVE':''}</span></span><span class="v n ${t.pnl>0?'g':'r'}">${pc(t.pct)}</span>
+    <span class="w">${esc(t.why)}</span><span class="t n">vor ${ago(t.t)} · ${T(t.held)}</span></div>`).join(''):'<div class="empty">Noch keine Trades.</div>';
+  // Auto
+  const exOpts=sel=>Object.entries(S.exits).map(([k,v])=>`<option value="${k}" ${k===sel?'selected':''}>${esc(v)}</option>`).join('');
+  if(!$('wx').options.length)$('wx').innerHTML=exOpts('schnell');
+  $('wallets').innerHTML=S.my_wallets.length?S.my_wallets.map(w=>`<div class="it"><span class="s n">${esc(w.label||w.short)} <span class="m" style="font-weight:400">${esc(w.short)}</span></span>
+    <span class="v"><input type="checkbox" ${w.on!==false?'checked':''} data-wt="${esc(w.w)}" aria-label="aktiv"></span>
+    <span class="w n">${w.sol} SOL · ${esc(S.exits[w.ex]||w.ex)}</span><span class="t"><button class="qb" style="background:var(--rdd);color:var(--rd)" data-wd="${esc(w.w)}">Entfernen</button></span></div>`).join('')
+    :'<div class="empty" style="padding:12px">Noch keine Wallet. Tipp: Adressen erfolgreicher Trader findest du z. B. auf GMGN oder Axiom.</div>';
+  const sn=S.snipe;
+  if(!editing)$('snipe').innerHTML=`<div class="set"><label>Sniper aktiv<small>kauft Launches automatisch nach diesen Regeln</small></label><input type="checkbox" id="sn_on" ${sn.on?'checked':''}></div>
+    <div class="set"><label>Dev-Kauf von (SOL)</label><input id="sn_dev_min" inputmode="decimal" value="${sn.dev_min}"></div>
+    <div class="set"><label>Dev-Kauf bis (SOL)</label><input id="sn_dev_max" inputmode="decimal" value="${sn.dev_max}"></div>
+    <div class="set"><label>Einsatz (SOL)</label><input id="sn_sol" inputmode="decimal" value="${sn.sol}"></div>
+    <div class="set"><label>Max. Snipes pro Stunde</label><input id="sn_max_hour" inputmode="numeric" value="${sn.max_hour}"></div>
+    <div class="set"><label>Ausstieg</label><select id="sn_ex" style="width:auto">${exOpts(sn.ex)}</select></div>
+    <p class="note">Ehrlich: In 2.900 aufgezeichneten Launches war blindes Sniping im Schnitt im Minus. Teste es zuerst auf Papier.</p>`;
+  $('ai').innerHTML=S.sources.map(s=>{const p=s.paper;let line;
+    if(s.id==='lab'){const L=s.lab;line=L.best?esc(L.best.label):L.recs<L.need?`Sammelt Daten (${L.recs}/${L.need})`:`${L.tested} Strategien getestet, keine stabil profitabel – kauft nicht.`}
+    else{const M=s.smart;line=M.wallets?`Kopiert ${M.wallets} automatisch gefundene Wallets.`:`Sucht Wallets (${M.checked} Coins geprüft, ${M.book} im Buch).`}
+    return `<div class="card"><div class="row"><b>${s.name}</b><span class="chip ${s.passed?'g':s.on?'a':''}">${!s.on?'Aus':s.passed?'Bestanden':'Papier-Test'}</span></div>
+      <div class="note" style="color:#cfd5de">${line}</div><div class="bar"><i style="width:${Math.min(100,p.trades/s.need*100)}%"></i></div>
+      <div class="note n">${p.trades}/${s.need} Papier-Trades · PF ${p.pf} · ${sol(p.net,3)} SOL</div></div>`}).join('');
+  // Konto
+  $('mP').className=live?'':'on';$('mL').className=live?'on':'';
+  $('modeinfo').textContent=!S.live_ready?'Live braucht den PumpPortal-Key + Wallet in Render. Bis dahin wird alles mit dem Papier-Konto gehandelt.'
+    :live?'LIVE: Deine Käufe, Copy und Sniper handeln echt. KI-Quellen erst nach bestandenem Test.':'Papier: alles mit Spielgeld.';
+  $('pb').textContent=S.paper_bal.toFixed(4)+' SOL';
+  const rows=[['manual','✋ Manuell'],['copy','📋 Copy'],['snipe','🎯 Sniper']].map(([k,n])=>[n,S.user[k].paper,S.user[k].live]).concat(S.sources.map(s=>[s.name,s.paper,s.live]));
+  $('srcstats').innerHTML=rows.map(([n,p,l])=>`<div class="it"><span class="s">${n}</span><span class="v n ${p.net>0?'g':p.net<0?'r':''}">${sol(p.net,3)}</span>
+    <span class="w n">${p.trades} Papier-Trades · ${p.win}% Treffer · PF ${p.pf}</span><span class="t n">${l.trades?'Live '+sol(l.net,3):''}</span></div>`).join('');
+  const L=S.sources[0].lab,R=S.rec;
+  $('labinfo').innerHTML=`<div class="kpis n"><div class="kpi"><span>Gedächtnis</span><b>${R.recs}</b></div><div class="kpi"><span>Live verfolgt</span><b>${R.tracking}</b></div><div class="kpi"><span>Helius heute</span><b>${Math.round(R.helius/R.budget*100)}%</b></div></div>
+    <div class="note">${L.t?`Labor: ${L.tested} Strategien getestet, ${L.profitable||0} profitabel. Beste Familien: `+Object.entries(L.families||{}).map(([f,v])=>`${f} ${pc(v)}`).join(' · '):'Labor startet bald.'}</div>`;
+  $('events').innerHTML=S.events.slice(0,20).map(e=>`<div class="it" style="grid-template-columns:3em minmax(0,1fr)"><span class="t n" style="text-align:left">${new Date(e.t*1000).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})}</span><span style="white-space:pre-line;font-size:12.5px">${esc(e.text)}</span></div>`).join('')||'<div class="empty">–</div>';
+  if(!editing)renderSettings();
 }
 
 function renderSettings(){
   const g={};for(const [k,v] of Object.entries(S.config)){const m=S.meta[k];if(!m)continue;(g[m[0]]=g[m[0]]||[]).push([k,v,m[1],m[2]])}
-  const block=(name,items)=>`<div class="card" style="padding:2px 16px">`+items.map(([k,v,lab,hint])=>`<div class="set"><label for="f-${k}">${lab}${hint?`<small>${hint}</small>`:''}</label>`+
-    (typeof v==='boolean'?`<input id="f-${k}" type="checkbox" ${v?'checked':''} data-k="${k}">`:`<input id="f-${k}" inputmode="decimal" value="${esc(v)}" data-k="${k}">`)+`</div>`).join('')+`</div>`;
-  $('settings').innerHTML=['Handel','Quellen'].filter(n=>g[n]).map(n=>`<h2>${n}</h2>`+block(n,g[n])).join('')+
-    (g['Erweitert']?`<h2>Erweitert</h2><details><summary>Anzeigen</summary>${block('Erweitert',g['Erweitert'])}</details>`:'');
+  const blk=items=>`<div class="card" style="padding:2px 14px">`+items.map(([k,v,l,h])=>`<div class="set"><label for="f-${k}">${l}${h?`<small>${h}</small>`:''}</label>`+
+    (typeof v==='boolean'?`<input id="f-${k}" type="checkbox" ${v?'checked':''} data-k="${k}">`:`<input id="f-${k}" value="${esc(v)}" data-k="${k}" ${typeof v==='number'?'inputmode="decimal"':''}>`)+`</div>`).join('')+'</div>';
+  $('settings').innerHTML=(g['Handel']?'<h2>Handel</h2>'+blk(g['Handel']):'')+(g['Quellen']?'<h2>KI-Quellen</h2>'+blk(g['Quellen']):'')+
+    (g['Erweitert']?'<h2>Erweitert</h2><details><summary>Anzeigen</summary>'+blk(g['Erweitert'])+'</details>':'');
 }
 
+// ---------------- Coin-Blatt
+async function openCoin(m){cur=m;curData=null;buyAmt=buyAmt||S.quick[0];buyEx=buyEx||S.default_exit;$('sheet').classList.add('on');$('cs').innerHTML='<div class="empty">Lädt …</div>';await loadCoin();clearInterval(timer);timer=setInterval(loadCoin,2500)}
+function closeCoin(){cur=null;$('sheet').classList.remove('on');clearInterval(timer)}
+async function loadCoin(){if(!cur)return;try{const d=await api('/api/coin?m='+encodeURIComponent(cur));if(d.error){$('cs').innerHTML=`<div class="empty">${esc(d.error)}</div>`;return}curData=d;renderCoin()}catch(e){}}
+function chart(pts){const W=600,H=190;if(!pts||pts.length<2)return '<div class="empty">Noch zu wenig Kursdaten</div>';
+  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x0=xs[0],x1=xs[xs.length-1]||1,mn=Math.min(...ys),mx=Math.max(...ys),rg=(mx-mn)||1;
+  const X=x=>((x-x0)/((x1-x0)||1)*(W-50)).toFixed(1),Y=y=>(H-16-(y-mn)/rg*(H-30)).toFixed(1);
+  const d=pts.map((p,i)=>(i?'L':'M')+X(p[0])+','+Y(p[1])).join(' '),up=ys[ys.length-1]>=ys[0],col=up?'#b6ff3b':'#ff5c7a';
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="gf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".25"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${d} L${X(x1)},${H} L0,${H} Z" fill="url(#gf)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+    <text x="${W-4}" y="${+Y(mx)+4}" text-anchor="end" fill="#858e9c" font-size="13">${mx.toFixed(0)}</text><text x="${W-4}" y="${+Y(mn)+4}" text-anchor="end" fill="#858e9c" font-size="13">${mn.toFixed(0)}</text></svg>`}
+function renderCoin(){const d=curData,me=d.meta||{},p=d.pos,live=S.mode==='live';
+  const amts=S.quick.map(a=>`<button data-amt="${a}" class="${+buyAmt===a?'on':''}">${a}</button>`).join('')+`<input id="amt" inputmode="decimal" placeholder="eigen" value="${S.quick.includes(+buyAmt)?'':buyAmt}" style="flex:1;min-width:70px;width:auto">`;
+  const exs=Object.entries(S.exits).map(([k,v])=>`<option value="${k}" ${k===buyEx?'selected':''}>${esc(v)}</option>`).join('')+`<option value="eigen" ${buyEx==='eigen'?'selected':''}>Eigene TP/SL</option>`;
+  $('cs').innerHTML=`<div class="row"><div class="row" style="justify-content:flex-start">
+      ${me.image?`<img src="${esc(me.image)}" alt="" style="width:42px;height:42px;border-radius:12px;object-fit:cover">`:`<div class="av" style="width:42px;height:42px;background:hsl(${hue(d.m)} 70% 62%)">${esc((d.s||'?')[0])}</div>`}
+      <div><b style="font-size:18px">${esc(d.s)}</b><div class="m" style="font-size:12.5px">${esc(d.n||me.name||'')}</div></div></div>
+      <button class="btn sec sm" style="width:auto" id="close">Schließen</button></div>
+    <div class="row" style="margin-top:12px"><span style="font-size:28px;font-weight:800" class="n">${d.mc.toFixed(1)} SOL</span><span class="n ${d.chg>=0?'g':'r'}" style="font-weight:800">${pc(d.chg)} seit Start</span></div>
+    <div class="m n" style="font-size:12.5px">${usd(d.mc)} Market Cap · 1 Min ${pc(d.d1)}</div>
+    <div class="chart">${chart(d.pts)}</div>
+    <div class="stats n"><div class="kpi"><span>Alter</span><b>${d.ext?'–':T(d.age)}</b></div><div class="kpi"><span>Hoch</span><b>${d.peak.toFixed(0)}</b></div>
+      <div class="kpi"><span>Zufluss 20s</span><b class="${d.fl>0?'g':d.fl<0?'r':''}">${d.fl}</b></div><div class="kpi"><span>Dev-Kauf</span><b>${d.dev}</b></div></div>
+    ${me.description?`<p class="note" style="margin-top:0">${esc(me.description)}</p>`:''}
+    <div class="links">${me.twitter?`<a href="${esc(me.twitter)}" target="_blank" rel="noopener">𝕏</a>`:''}${me.telegram?`<a href="${esc(me.telegram)}" target="_blank" rel="noopener">Telegram</a>`:''}${me.website?`<a href="${esc(me.website)}" target="_blank" rel="noopener">Web</a>`:''}
+      <a href="https://axiom.trade/meme/${esc(d.m)}" target="_blank" rel="noopener">Axiom ↗</a><a href="https://pump.fun/coin/${esc(d.m)}" target="_blank" rel="noopener">pump.fun ↗</a></div>
+    ${p?`<div class="card pos ${p.pnl>=0?'up':'dn'}"><div class="row"><b>Deine Position</b><span class="pnl n ${p.pnl>=0?'g':'r'}" style="font-size:20px">${p.pending?'…':pc(p.pnl)}</span></div>
+      <div class="note n">${p.sol} SOL · Rest ${p.rest}% · ${p.mode==='live'?'LIVE':'Papier'}</div>
+      <div class="btns"><button class="btn red sm" data-sell="${esc(d.m)}" data-p="25">25%</button><button class="btn red sm" data-sell="${esc(d.m)}" data-p="50">50%</button><button class="btn red sm" data-sell="${esc(d.m)}" data-p="100">Alles</button></div></div>`:''}
+    <div class="card"><b>Kaufen</b><div class="amts" style="margin-top:8px">${amts}</div>
+      <div class="set"><label>Ausstieg</label><select id="ex" style="width:auto">${exs}</select></div>
+      <div id="custom" style="display:${buyEx==='eigen'?'block':'none'}"><div class="set"><label>Take-Profit bei +%</label><input id="tp" inputmode="decimal" value="100"></div>
+        <div class="set"><label>Stop-Loss bei −%</label><input id="sl" inputmode="decimal" value="30"></div>
+        <div class="set"><label>Bei TP verkaufen (0.5 = Hälfte)</label><input id="tpf" inputmode="decimal" value="0.5"></div></div>
+      <button class="btn" id="buy" style="margin-top:10px">Kaufen ${buyAmt} SOL · ${live?'LIVE':'Papier'}</button></div>`;
+}
+$('sheet').addEventListener('click',e=>{if(e.target.id==='sheet'||e.target.id==='close')return closeCoin();
+  const a=e.target.closest('[data-amt]');if(a){buyAmt=+a.dataset.amt;renderCoin();return}
+  const s=e.target.closest('[data-sell]');if(s){confirmTap(s,()=>cmd('sell',s.dataset.sell,+s.dataset.p));return}
+  if(e.target.id==='buy'){const v={sol:+buyAmt,ex:buyEx};if(buyEx==='eigen'){v.tp=+$('tp').value;v.sl=+$('sl').value;v.tpf=+$('tpf').value}cmd('buy',cur,v)}});
+$('sheet').addEventListener('change',e=>{if(e.target.id==='ex'){buyEx=e.target.value;$('custom').style.display=buyEx==='eigen'?'block':'none'}
+  if(e.target.id==='amt'&&+e.target.value>0){buyAmt=+e.target.value;$('buy').textContent=`Kaufen ${buyAmt} SOL · ${S.mode==='live'?'LIVE':'Papier'}`}});
+$('sheet').addEventListener('focusin',()=>clearInterval(timer));
+$('sheet').addEventListener('focusout',()=>{clearInterval(timer);if(cur)timer=setInterval(loadCoin,2500)});
+
+// ---------------- Ereignisse
 $('loginbtn').onclick=()=>{PW=$('pw').value;try{localStorage.setItem('pw',PW)}catch(e){}load()};
-$('logoutbtn').onclick=()=>{PW=null;try{localStorage.removeItem('pw')}catch(e){}showLogin()};
-$('pausebtn').onclick=()=>cmd(S.paused?'resume':'pause');
-$('mode').onclick=()=>document.querySelector('.tabs button[data-p=set]').click();
-$('mPaper').onclick=()=>cmd('paper');$('mLive').onclick=()=>cmd('live');
-$('sellall').onclick=e=>confirmTap(e.currentTarget,()=>cmd('sell','all'));
-$('resetbtn').onclick=e=>confirmTap(e.currentTarget,()=>cmd('reset_stats'));
-$('open').onclick=e=>{const b=e.target.closest('[data-sell]');if(b)confirmTap(b,()=>cmd('sell',b.dataset.sell))};
-$('filters').onclick=e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.f;document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('on',x===b));render()};
+$('logout').onclick=()=>{PW=null;try{localStorage.removeItem('pw')}catch(e){}showLogin()};
+$('feed').onclick=e=>{const r=e.target.closest('.coin');if(r)openCoin(r.dataset.m)};
+$('feed').onkeydown=e=>{if(e.key==='Enter'){const r=e.target.closest('.coin');if(r)openCoin(r.dataset.m)}};
+$('feedseg').onclick=e=>{const b=e.target.closest('button');if(!b)return;feedTab=b.dataset.v;document.querySelectorAll('#feedseg button').forEach(x=>x.classList.toggle('on',x===b));render()};
+$('caform').onsubmit=async e=>{e.preventDefault();const m=$('ca').value.trim();if(!m)return;toast('Suche Coin …');const r=await cmd('track',m);if(r&&r.startsWith('✔')){$('ca').value='';openCoin(m)}};
+$('open').onclick=e=>{const s=e.target.closest('[data-sell]');if(s)return confirmTap(s,()=>cmd('sell',s.dataset.sell,+s.dataset.p));const o=e.target.closest('[data-open]');if(o)openCoin(o.dataset.open)};
+$('hfilt').onclick=e=>{const b=e.target.closest('button');if(!b)return;hf=b.dataset.f;document.querySelectorAll('#hfilt button').forEach(x=>x.classList.toggle('on',x===b));render()};
+$('wform').onsubmit=e=>{e.preventDefault();cmd('wallet_add',$('wa').value.trim(),{label:$('wl').value,sol:+$('ws').value||0.02,ex:$('wx').value});$('wa').value='';$('wl').value=''};
+$('wallets').onclick=e=>{const d=e.target.closest('[data-wd]');if(d)confirmTap(d,()=>cmd('wallet_del',d.dataset.wd))};
+$('wallets').onchange=e=>{if(e.target.dataset.wt)cmd('wallet_toggle',e.target.dataset.wt)};
+$('snipe').addEventListener('focusin',()=>editing=true);$('snipe').addEventListener('focusout',()=>editing=false);
+$('snipe').addEventListener('change',e=>{const id=e.target.id;if(!id.startsWith('sn_'))return;const k=id.slice(3);cmd('snipe_set',null,{[k]:e.target.type==='checkbox'?e.target.checked:e.target.value})});
+$('mP').onclick=()=>cmd('paper');$('mL').onclick=()=>cmd('live');
+$('rpb').onclick=e=>confirmTap(e.currentTarget,()=>cmd('reset_paper'));
+$('rst').onclick=e=>confirmTap(e.currentTarget,()=>cmd('reset_stats'));
 $('settings').addEventListener('focusin',()=>editing=true);$('settings').addEventListener('focusout',()=>editing=false);
 $('settings').addEventListener('change',e=>{const i=e.target;if(i.dataset.k)cmd('set',i.dataset.k,i.type==='checkbox'?i.checked:i.value)});
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));

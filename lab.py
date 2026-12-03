@@ -15,26 +15,36 @@ EXITS = {
                "trail": 35, "fail_s": 120, "fail_pnl": 5, "crash": 30, "max_s": 600},
     "lauf": {"name": "Gewinne laufen lassen", "sl": 30, "tp1": 150, "tp1f": 0.3, "tp2": 500, "tp2f": 0.5,
              "trail": 40, "fail_s": 300, "fail_pnl": 5, "crash": 35, "max_s": 900},
+    "manuell": {"name": "nur manuell", "sl": 1000, "tp1": 1e9, "tp1f": 0, "tp2": 1e9, "tp2f": 0,
+                "trail": 100, "fail_s": 1e12, "fail_pnl": -1e9, "crash": 101, "max_s": 1e12},
 }
+LAB_EXITS = ("schnell", "geduld", "lauf")
+
+
+def custom_exit(tp, sl, tp_frac=0.5, trail=35):
+    """Eigene Werte aus der App: Take-Profit %, Stop-Loss %, Anteil bei TP, Trailing danach."""
+    return {"name": f"TP +{tp:g}% / SL −{sl:g}%", "sl": sl, "tp1": tp, "tp1f": tp_frac, "tp2": 1e9, "tp2f": 0,
+            "trail": trail, "fail_s": 1e12, "fail_pnl": -1e9, "crash": 101, "max_s": 1e12}
 
 
 class ExitState:
     """Ein Trade ab der Füllung. step() mit jedem neuen Kurs aufrufen.
     Rückgabe (anteil_der_RESTPOSITION, grund) oder (0, None)."""
 
-    def __init__(self, ex, entry_mc, t0):
-        self.e = EXITS[ex]
+    def __init__(self, ex, entry_mc, t0, params=None):
+        self.params = params
+        self.e = params or EXITS[ex]
         self.ex, self.entry, self.t0 = ex, entry_mc, t0
         self.prev, self.peak = entry_mc, entry_mc
         self.tp1 = self.tp2 = False
 
     def to_dict(self):
         return {"ex": self.ex, "entry": self.entry, "t0": self.t0, "prev": self.prev,
-                "peak": self.peak, "tp1": self.tp1, "tp2": self.tp2}
+                "peak": self.peak, "tp1": self.tp1, "tp2": self.tp2, "params": self.params}
 
     @classmethod
     def from_dict(cls, d):
-        x = cls(d["ex"], d["entry"], d["t0"])
+        x = cls(d["ex"], d["entry"], d["t0"], d.get("params"))
         x.prev, x.peak, x.tp1, x.tp2 = d["prev"], d["peak"], d["tp1"], d["tp2"]
         return x
 
@@ -119,7 +129,7 @@ WINDOWS = [(5, 40), (30, 120), (90, 300), (240, 600)]
 
 def _grid():
     out = []
-    for (a, b), ex in itertools.product(WINDOWS, EXITS):
+    for (a, b), ex in itertools.product(WINDOWS, LAB_EXITS):
         for fl, mc in itertools.product((0.5, 1.5, 3.0), (60.0, 150.0)):
             out.append(Variant("fluss", a, b, fl, 0.0, mc, ex))
         for dd, rb, mc in itertools.product((0.3, 0.5), (0.15, 0.3), (60.0, 150.0)):
