@@ -57,7 +57,7 @@ class Settings:
 
     BUY_SOL: float = 0.02             # Einsatz der Auto-Quellen (Muster, Smart Money)
     QUICK_BUYS: str = "0.02,0.05,0.1" # Schnellkauf-Knöpfe in der App
-    DEFAULT_EXIT: str = "schnell"     # Standard-Ausstieg für manuelle Käufe
+    DEFAULT_EXIT: str = "sicher"     # Standard-Ausstieg für manuelle Käufe
     PAPER_START_SOL: float = 1.0      # Spielgeld im Papier-Konto
     MAX_OPEN: int = 5
     MAX_DAILY_LOSS_SOL: float = 0.1

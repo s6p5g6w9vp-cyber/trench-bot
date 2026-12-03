@@ -211,7 +211,7 @@ class Bot:
         self.started = time.time()
         self.paper_bal = self.cfg.PAPER_START_SOL
         self.my_wallets = []           # [{"w","label","sol","ex","on"}]
-        self.snipe = {"on": False, "dev_min": 0.0, "dev_max": 2.0, "sol": 0.02, "ex": "schnell", "max_hour": 6}
+        self.snipe = {"on": False, "dev_min": 0.0, "dev_max": 2.0, "sol": 0.02, "ex": "sicher", "max_hour": 6}
         self.snipe_times = []
         self.brain_rep = None          # Lernbericht
         self.dev_rep = {}              # Dev-Wallet -> {"n": Launches, "best": bestes Vielfaches}
@@ -537,7 +537,7 @@ class Bot:
                 if self.cfg.SRC_BRAIN and not c.bought and not self.stopping and not self.paused \
                         and c.score >= thr and not f["dev_sold"]:
                     good = [x[2:] for x in c.why if x.startswith("✅")][:3]
-                    await self.open_trade(c, "brain", "schnell", f"Brain {c.pct}/100 · " + ", ".join(good))
+                    await self.open_trade(c, "brain", "sicher", f"Brain {c.pct}/100 · " + ", ".join(good))
         if c.bought or self.stopping or self.paused:
             return
         # Quelle 1: Muster aus dem Labor
@@ -827,7 +827,7 @@ class Bot:
                 if not c or not c.samples:
                     self.skip("Copy: Coin nicht auf pump.fun-Curve")
                     return
-                await self.open_trade(c, "copy", mine.get("ex", "schnell"),
+                await self.open_trade(c, "copy", mine.get("ex", "sicher"),
                                       f"Copy {mine.get('label') or wallet[:4] + '…' + wallet[-4:]}",
                                       sol=mine.get("sol", 0.02), copy_from=wallet)
                 return
@@ -843,7 +843,7 @@ class Bot:
                 return
             info = next((x for x in self.smart if x["wallet"] == wallet), {})
             self.smart_info["copies"] += 1
-            await self.open_trade(c, "smart", "schnell",
+            await self.open_trade(c, "smart", "sicher",
                                   f"Kopiert {wallet[:4]}…{wallet[-4:]} ({info.get('w', '?')} Gewinner / "
                                   f"{info.get('l', '?')} Verlierer)")
         except Exception as e:  # noqa: BLE001
@@ -1044,7 +1044,7 @@ class Bot:
             else:
                 self.my_wallets = [x for x in self.my_wallets if x["w"] != w] + [
                     {"w": w, "label": (d.get("label") or "")[:20], "sol": float(d.get("sol") or 0.02),
-                     "ex": d.get("ex") if d.get("ex") in lab.EXITS else "schnell", "on": True}]
+                     "ex": d.get("ex") if d.get("ex") in lab.EXITS else "sicher", "on": True}]
                 self._ws_reconnect = True
                 msg = f"✔️ Wallet {w[:4]}…{w[-4:]} wird kopiert"
         elif cmd == "wallet_del":

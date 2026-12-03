@@ -15,6 +15,8 @@ EXITS = {
                "trail": 35, "fail_s": 120, "fail_pnl": 5, "crash": 30, "max_s": 600},
     "lauf": {"name": "Gewinne laufen lassen", "sl": 30, "tp1": 150, "tp1f": 0.3, "tp2": 500, "tp2f": 0.5,
              "trail": 40, "fail_s": 300, "fail_pnl": 5, "crash": 35, "max_s": 900},
+    "sicher": {"name": "Gewinn sichern (−15 % vom Hoch)", "sl": 15, "tp1": 1e9, "tp1f": 0, "tp2": 1e9, "tp2f": 0,
+               "trail": 15, "trail_always": True, "fail_s": 1e12, "fail_pnl": -1e9, "crash": 101, "max_s": 900},
     "manuell": {"name": "nur manuell", "sl": 1000, "tp1": 1e9, "tp1f": 0, "tp2": 1e9, "tp2f": 0,
                 "trail": 100, "fail_s": 1e12, "fail_pnl": -1e9, "crash": 101, "max_s": 1e12},
 }
@@ -58,6 +60,11 @@ class ExitState:
         pnl, held = self.pnl(mc), t - self.t0
         if prev > 0 and (prev - mc) / prev * 100 >= e["crash"]:
             return 1.0, f"Crash −{(prev - mc) / prev * 100:.0f}% ({pnl:+.0f}%)"
+        if e.get("trail_always") and mc <= self.peak * (1 - e["trail"] / 100):
+            top = self.pnl(self.peak)
+            if pnl > 0:
+                return 1.0, f"Gewinn gesichert ({pnl:+.0f}%, Hoch {top:+.0f}%)"
+            return 1.0, f"Stop −{e['trail']:g}% vom Hoch ({pnl:+.0f}%)"
         if pnl <= -e["sl"]:
             return 1.0, f"Stop-Loss ({pnl:+.0f}%)"
         if self.tp1 and pnl <= 0:

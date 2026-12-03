@@ -148,7 +148,7 @@ def analyse(f, weights=None):
 
 
 # ------------------------------------------------------------------ Lernen
-def outcomes(recs, cost, ex="schnell"):
+def outcomes(recs, cost, ex="sicher"):
     """Für jede Momentaufnahme: Ergebnis, wenn man beim nächsten Messpunkt gekauft hätte."""
     rows = []
     for r in recs:

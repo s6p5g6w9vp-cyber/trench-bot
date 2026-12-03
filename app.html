@@ -238,7 +238,7 @@ function render(){
     <span class="w">${esc(t.why)}</span><span class="t n">vor ${ago(t.t)} · ${T(t.held)}</span></div>`).join(''):'<div class="empty">Noch keine Trades.</div>';
   // Auto
   const exOpts=sel=>Object.entries(S.exits).map(([k,v])=>`<option value="${k}" ${k===sel?'selected':''}>${esc(v)}</option>`).join('');
-  if(!$('wx').options.length)$('wx').innerHTML=exOpts('schnell');
+  if(!$('wx').options.length)$('wx').innerHTML=exOpts('sicher');
   $('wallets').innerHTML=S.my_wallets.length?S.my_wallets.map(w=>`<div class="it"><span class="s n">${esc(w.label||w.short)} <span class="m" style="font-weight:400">${esc(w.short)}</span></span>
     <span class="v"><input type="checkbox" ${w.on!==false?'checked':''} data-wt="${esc(w.w)}" aria-label="aktiv"></span>
     <span class="w n">${w.sol} SOL · ${esc(S.exits[w.ex]||w.ex)}</span><span class="t"><button class="qb" style="background:var(--rdd);color:var(--rd)" data-wd="${esc(w.w)}">Entfernen</button></span></div>`).join('')
