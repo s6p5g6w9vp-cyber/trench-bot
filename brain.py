@@ -40,6 +40,9 @@ class Flow:
         bal = m.get("newTokenBalance")
         if bal is not None:
             self.hold[w] = float(bal)
+        else:                          # aus Käufen/Verkäufen mitgerechnet
+            tok = float(m.get("tokenAmount") or 0)
+            self.hold[w] = max(0.0, self.hold.get(w, 0.0) + (tok if m.get("txType") == "buy" else -tok))
         if m.get("txType") == "buy":
             self.buys += 1
             self.vb += sol

@@ -31,6 +31,7 @@ import smart
 from chain import Helius, fetch_meta, pp_trade, sol_usd
 from config import META, load_settings
 from store import Telegram
+from stream import TradeStream
 
 try:
     from zoneinfo import ZoneInfo
@@ -237,6 +238,7 @@ class Bot:
     async def run(self):
         self.session = aiohttp.ClientSession(headers={"User-Agent": "trench/3.0"})
         self.hel = Helius(self.session, self.cfg)
+        self.stream = TradeStream(self.session, os.getenv("STREAM_WSS") or None)
         self.tg = Telegram(self.session, self.cfg)
         await self.restore()
         await self.load_blob()
@@ -249,7 +251,8 @@ class Bot:
                                  f"{len(self.book)} Wallets aus dem Speicher geladen")
         await asyncio.sleep(20)            # alte Instanz beim Deploy ausklingen lassen
         asyncio.get_running_loop().create_task(self.reload_blob_later())
-        await asyncio.gather(self.feed_loop(), self.curve_loop(), self.brain_loop(), self.lab_loop(), self.smart_loop(),
+        await asyncio.gather(self.feed_loop(), self.stream.run(self.stream_wanted, self.on_trade),
+                             self.curve_loop(), self.brain_loop(), self.lab_loop(), self.smart_loop(),
                              self.wallet_loop(), self.housekeeping(), self.telegram_loop())
 
     def on_sigterm(self):
@@ -371,9 +374,6 @@ class Bot:
                 async with self.session.ws_connect(FEED_URL, heartbeat=30, max_msg_size=0) as ws:
                     await ws.send_str(json.dumps({"method": "subscribeNewToken"}))
                     self.feed_ws = ws
-                    keys = [m for m, c in self.coins.items() if not c.external]
-                    for i in range(0, len(keys), 50):
-                        await ws.send_str(json.dumps({"method": "subscribeTokenTrade", "keys": keys[i:i + 50]}))
                     self.feed_ok, backoff = True, 2
                     async for msg in ws:
                         if msg.type != aiohttp.WSMsgType.TEXT:
@@ -410,7 +410,6 @@ class Bot:
             rep = self.dev_rep.setdefault(c.dev, {"n": 0, "best": 0.0})
             c.dev_prev = dict(rep)
             rep["n"] += 1
-        self.ws_send({"method": "subscribeTokenTrade", "keys": [c.mint]})
         if c.uri:
             asyncio.get_running_loop().create_task(self.load_meta(c))
         sn = self.snipe
@@ -434,6 +433,13 @@ class Bot:
                 c.meta = await fetch_meta(self.session, c.uri) or {}
             except Exception:  # noqa: BLE001
                 c.meta = {}
+
+    def stream_wanted(self):
+        """Offene Trades zuerst, dann die jüngsten Coins (dort zählt die Analyse)."""
+        own = [m for m in self.trades if m in self.coins]
+        young = sorted((c for c in self.coins.values() if not c.external and c.mint not in self.trades),
+                       key=lambda c: -c.created)
+        return own + [c.mint for c in young]
 
     async def on_trade(self, m):
         c = self.coins.get(m.get("mint"))
@@ -510,8 +516,7 @@ class Bot:
                     t = self.trades[c.mint]
                     asyncio.get_running_loop().create_task(self.sell(t, 1.0, "Coin verlässt Curve", c.mc, now))
                 return
-            if self.coins.pop(c.mint, None) is not None:
-                self.ws_send({"method": "unsubscribeTokenTrade", "keys": [c.mint]})
+            self.coins.pop(c.mint, None)
 
     async def on_sample(self, c, now):
         t = self.trades.get(c.mint)
@@ -871,7 +876,8 @@ class Bot:
                 if now - last["rep"] > 300:
                     last["rep"] = now
                     sc = [x.pct for x in self.coins.values() if x.pct is not None]
-                    log.info("BRAIN-STATUS Stream-Coins %d | Tx %d | Analysen %d | Score max %s | Lernzeilen %s",
+                    log.info("BRAIN-STATUS Stream %s Abos %d Events %d Fehler %d | Stream-Coins %d | Tx %d | Analysen %d | Score max %s | Lernzeilen %s",
+                             self.stream.ok, len(self.stream.subs), self.stream.events, self.stream.errors,
                              sum(1 for x in self.coins.values() if x.flow.buys), sum(x.flow.buys + x.flow.sells for x in self.coins.values()),
                              len(sc), max(sc) if sc else "-", (self.brain_rep or {}).get("rows"))
                     log.info("STATUS verfolgt %d | Aufzeichnungen %d | Helius %d/%d | offen %d | Smart %d | Skips %s",
