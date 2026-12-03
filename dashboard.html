@@ -46,6 +46,7 @@
     <div class="tile"><span>Trades · Trefferquote</span><b id="trades">–</b></div>
     <div class="tile"><span>Coins gesehen · beobachtet</span><b id="seen">–</b></div>
   </div>
+  <section><h2>🧠 Lern-Modus</h2><div id="learn"></div></section>
   <section><h2>Offene Trades</h2><table id="pos"></table></section>
   <section><h2>Letzte Trades</h2><table id="hist"></table></section>
   <section class="log"><h2>Ereignisse</h2><div id="events"></div></section>
@@ -91,6 +92,17 @@ async function load() {
     : "<tr><td class='dim'>noch keine</td></tr>";
   $("events").innerHTML = d.events.map(e => `<div><span class="dim">${time(e.t)}</span> ${esc(e.text)}</div>`).join("")
     || "<div class='dim'>noch nichts</div>";
+  const L = d.learn, st = x => x && x.n ? `${x.n} Trades · Ø ${x.avg > 0 ? "+" : ""}${x.avg} % · ${x.win} % Gewinner` : "–";
+  $("learn").innerHTML = !L.auto
+    ? `<div class="dim">aus – handelt mit den festen Einstellungen</div><div>${esc(L.rule || "")}</div>`
+    : `<div>Aufgezeichnet: <b>${L.recs}</b> Coins${L.recs < L.need ? ` (lernt ab ${L.need})` : ""} · gerade ${L.tracking} in Aufzeichnung</div>
+       <div style="margin-top:6px">${L.proven
+          ? `✅ <b>Bewährte Regel aktiv:</b> ${esc(L.text)}`
+          : L.text ? `⏳ Beste Regel bisher (noch nicht bewährt, daher <b>keine Käufe</b>): ${esc(L.text)}`
+                   : `⏳ Noch keine Auswertung – der Bot kauft erst, wenn eine Regel sich bewährt hat.`}</div>
+       ${L.train ? `<table style="margin-top:6px"><tr><td class="dim">Gelernt an alten Coins</td><td>${st(L.train)}</td></tr>
+         <tr><td class="dim">Geprüft an neuen Coins</td><td class="${cls(L.test && L.test.avg)}">${st(L.test)}</td></tr></table>
+         <div class="dim">${L.tested} Regeln getestet · zuletzt ${time(L.last)}</div>` : ""}`;
   $("cfg").textContent = Object.entries(d.config).map(([k, v]) => `${k} = ${v}`).join("\n");
 }
 load(); setInterval(load, 3000);

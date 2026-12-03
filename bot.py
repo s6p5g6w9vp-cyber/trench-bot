@@ -3,12 +3,14 @@
 Ablauf:
   1. Jeder neue pump.fun-Launch kommt über den kostenlosen PumpPortal-Stream.
   2. Vorfilter: Blacklist, Dev-Kauf zu klein/groß.
-  3. Beobachten (WATCH_SECONDS), dann prüfen: Kurs gestiegen? Market Cap nicht zu hoch? Dev hält noch?
+  3. Jeder Coin wird 5 Min. aufgezeichnet. Der Lern-Modus testet daran tausende Regeln und
+     kauft NUR mit einer Regel, die auch an neuen, ungesehenen Coins Gewinn gemacht hätte.
   4. Kaufen – auf Papier oder live.
   5. Offene Trades alle POLL_SECONDS prüfen: Take-Profit, Stop-Loss, Trailing-Stop, Zeitlimit.
 Start:  python bot.py      Dashboard:  http://localhost:8080
 """
 import asyncio
+import gzip
 import json
 import logging
 import os
@@ -20,6 +22,7 @@ from datetime import datetime, timezone
 import aiohttp
 from aiohttp import web
 
+import learn
 import strategy
 from config import load_config
 from pump import Rpc, fetch_socials, launch_feed
@@ -29,6 +32,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("sniper")
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(HERE, "state.json")
+REC_FILE = os.path.join(HERE, "recordings.json.gz")
 
 
 def utc_day():
@@ -36,11 +40,11 @@ def utc_day():
 
 
 class Position:
-    def __init__(self, launch, tokens, cost, sig, cfg):
+    def __init__(self, launch, tokens, cost, sig, rule):
         self.mint, self.symbol, self.curve_key = launch["mint"], launch["symbol"], launch["curve"]
         self.tokens, self.cost, self.sig = tokens, cost, sig
         self.opened = time.time()
-        self.exit = strategy.Exit(cfg)
+        self.exit = strategy.Exit(rule)
         self.value = cost
         self.pnl = 0.0
         self.sell_fails = 0
@@ -57,6 +61,10 @@ class Sniper:
         self.cfg, self.s, self.rpc, self.trader = cfg, session, rpc, trader
         self.watching = {}
         self.positions = {}
+        self.traded = set()                       # jeden Coin nur einmal kaufen
+        self.tracks = {}                          # Coins, die gerade aufgezeichnet werden
+        self.recordings = deque(maxlen=cfg.MAX_RECORDINGS)
+        self.report = None                        # letztes Lern-Ergebnis
         self.history = deque(maxlen=200)
         self.events = deque(maxlen=150)
         self.buy_times = deque()
@@ -86,36 +94,51 @@ class Sniper:
             log.warning("Telegram: %s", e)
 
     def save(self):
-        if self.trader.live:
-            data = {}
-        else:
+        data = {"stats": self.stats, "history": list(self.history), "day": self.day, "day_pnl": self.day_pnl,
+                "traded": list(self.traded)[-3000:], "report": self.report}
+        if not self.trader.live:
             # offene Papier-Trades gehen beim Neustart verloren → Einsatz zurückbuchen
-            data = {"paper_balance": self.trader.balance + sum(p.cost for p in self.positions.values())}
-        data.update(stats=self.stats, history=list(self.history), day=self.day, day_pnl=self.day_pnl)
-        tmp = STATE_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(data, fh)
-        os.replace(tmp, STATE_FILE)
+            data["paper_balance"] = self.trader.balance + sum(p.cost for p in self.positions.values())
+        _write(STATE_FILE, json.dumps(data).encode())
+        _write(REC_FILE, gzip.compress(json.dumps(list(self.recordings)).encode()))
 
     def restore(self):
-        if not os.path.exists(STATE_FILE):
-            return
         try:
             with open(STATE_FILE, encoding="utf-8") as fh:
                 d = json.load(fh)
         except (OSError, ValueError):
-            return
+            d = {}
         self.stats.update(d.get("stats", {}))
         self.history.extend(d.get("history", []))
+        self.traded.update(d.get("traded", []))
+        self.report = d.get("report")
         if d.get("day") == utc_day():
             self.day_pnl = d.get("day_pnl", 0.0)
         if not self.trader.live and "paper_balance" in d:
             self.trader.balance = d["paper_balance"]
+        try:
+            with open(REC_FILE, "rb") as fh:
+                self.recordings.extend(json.loads(gzip.decompress(fh.read())))
+        except (OSError, ValueError):
+            pass
+
+    def rule(self):
+        """Die Regel, mit der gerade gekauft wird – oder None (Lern-Modus ohne bewährte Regel)."""
+        if not self.cfg.AUTO_TUNE:
+            return strategy.manual_rule(self.cfg)
+        if self.report and self.report.get("proven"):
+            return strategy.Rule(**self.report["rule"])
+        return None
 
     def why_not_buy(self):
         c = self.cfg
         if self.paused:
             return "pausiert"
+        if self.rule() is None:
+            n = len(self.recordings)
+            if n < c.MIN_RECORDINGS:
+                return f"Lern-Modus: sammle Daten ({n}/{c.MIN_RECORDINGS} Coins aufgezeichnet)"
+            return "Lern-Modus: noch keine Regel gefunden, die auch an neuen Coins Gewinn macht"
         if self.day != utc_day():
             self.day, self.day_pnl = utc_day(), 0.0
         if self.day_pnl <= -c.DAILY_LOSS_LIMIT_SOL:
@@ -131,65 +154,155 @@ class Sniper:
             return "Guthaben zu klein"
         return None
 
+    def cost_pct(self):
+        """Kosten je Seite (Kauf oder Verkauf) als Anteil – für die Simulation."""
+        return self.cfg.FEE_PCT / 100 + self.cfg.PRIORITY_FEE_SOL / max(self.cfg.BUY_SOL, 1e-9)
+
     # ------------------------------------------------------------ Einstieg
     async def on_launch(self, launch):
         self.stats["seen"] += 1
-        why = strategy.prefilter(self.cfg, launch)
-        if why is None and self.why_not_buy():
-            why = self.why_not_buy()
-        if why is None and len(self.watching) >= self.cfg.MAX_WATCH:
-            why = "zu viele Coins in Beobachtung"
-        if why:
+        launch["t0"] = time.time()
+        if strategy.prefilter(self.cfg, launch):
             self.stats["filtered"] += 1
+            return
+        if len(self.tracks) < self.cfg.MAX_TRACK:
+            self.tracks[launch["mint"]] = {"launch": launch, "s": [], "dev": {}, "dev_next": 0}
+        rule = self.rule()
+        if rule is None or self.why_not_buy() or len(self.watching) >= self.cfg.MAX_WATCH \
+                or launch["mint"] in self.traded:
             return
         self.stats["watched"] += 1
         self.watching[launch["mint"]] = launch
-        asyncio.ensure_future(self.watch(launch))
+        asyncio.ensure_future(self.watch(launch, rule))
 
-    async def watch(self, launch):
+    async def watch(self, launch, rule):
         try:
-            if self.cfg.WATCH_SECONDS > 0:
-                await asyncio.sleep(self.cfg.WATCH_SECONDS)
-            await self.decide(launch)
+            wait = launch["t0"] + rule.age - time.time()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            await self.decide(launch, rule)
         except Exception as e:  # noqa: BLE001
             log.warning("%s: Prüfung fehlgeschlagen: %s", launch["symbol"], e)
         finally:
             self.watching.pop(launch["mint"], None)
 
-    async def decide(self, launch):
+    def mid_mc(self, mint, t):
+        tr = self.tracks.get(mint)
+        if not tr:
+            return None
+        best = None
+        for x in tr["s"]:
+            if x[0] >= t:
+                return x[1]
+            best = x[1]
+        return best
+
+    async def decide(self, launch, rule):
         c = self.cfg
-        if self.why_not_buy() or launch["mint"] in self.positions:
+        if self.why_not_buy() or launch["mint"] in self.positions or launch["mint"] in self.traded:
             return
-        if c.WATCH_SECONDS > 0:
-            now = (await self.rpc.curves([launch["curve"]])).get(launch["curve"])
-        else:
-            now = launch["start"]
+        start = launch["start"]
+        now = (await self.rpc.curves([launch["curve"]])).get(launch["curve"]) if rule.age > 0 else start
         dev_holds = True
-        if c.CHECK_DEV_HOLDS and c.WATCH_SECONDS > 0 and launch["dev_tokens"] > 0 and launch["dev"]:
+        if rule.dev and rule.age > 0 and launch["dev_tokens"] > 0 and launch["dev"]:
             held = await self.rpc.token_balance(launch["dev"], launch["mint"])
             dev_holds = held >= launch["dev_tokens"] * 0.5
-        socials = await fetch_socials(self.s, launch["uri"]) if c.REQUIRE_SOCIALS else None
-        why = strategy.entry(c, launch["start"], now, dev_holds, socials)
+        why = strategy.entry(rule, start.mc, now.mc if now else None, now.complete if now else False,
+                             dev_holds, self.mid_mc(launch["mint"], rule.age / 2) if rule.trend else None)
+        if why is None and c.REQUIRE_SOCIALS and not await fetch_socials(self.s, launch["uri"]):
+            why = "keine Socials"
         if why:
             self.stats["rejected"] += 1
             log.info("✗ %s: %s", launch["symbol"], why)
             return
-        await self.buy(launch, now)
+        await self.buy(launch, now, rule)
 
-    async def buy(self, launch, curve):
+    async def buy(self, launch, curve, rule):
         async with self.lock:                      # verhindert, dass parallel MAX_OPEN überschritten wird
-            if self.why_not_buy() or launch["mint"] in self.positions:
+            if self.why_not_buy() or launch["mint"] in self.positions or launch["mint"] in self.traded:
                 return
+            self.traded.add(launch["mint"])
             self.buy_times.append(time.time())
             try:
                 tokens, cost, sig = await self.trader.buy(launch["mint"], self.cfg.BUY_SOL, curve)
             except Exception as e:  # noqa: BLE001
                 self.event(f"⚠️ Kauf {launch['symbol']} fehlgeschlagen: {e}", notify=True)
                 return
-            self.positions[launch["mint"]] = Position(launch, tokens, cost, sig, self.cfg)
+            self.positions[launch["mint"]] = Position(launch, tokens, cost, sig, rule)
         tag = "📄" if not self.trader.live else "💰"
         self.event(f"{tag} KAUF {launch['symbol']} für {cost:.4f} SOL · MC {curve.mc:.0f} SOL\n"
                    f"https://pump.fun/coin/{launch['mint']}", notify=True)
+
+    # ------------------------------------------------------------ Aufzeichnen & Lernen
+    async def recorder(self):
+        while not self.stop.is_set():
+            await asyncio.sleep(self.cfg.TRACK_EVERY)
+            if not self.tracks:
+                continue
+            try:
+                await self.record_tick()
+            except Exception as e:  # noqa: BLE001
+                log.warning("Aufzeichnung: %s", e)
+
+    async def record_tick(self):
+        now = time.time()
+        items = list(self.tracks.items())
+        curves = await self.rpc.curves([tr["launch"]["curve"] for _m, tr in items])
+        dev_jobs = []
+        for mint, tr in items:
+            la = tr["launch"]
+            t = now - la["t0"]
+            cv = curves.get(la["curve"])
+            if cv is not None:
+                tr["s"].append((round(t, 1), round(cv.mc, 3), cv.complete))
+            # Dev-Bestand zu den Lern-Zeitpunkten prüfen (bis er verkauft hat)
+            while tr["dev_next"] < len(learn.AGES) and learn.AGES[tr["dev_next"]] <= t:
+                age = learn.AGES[tr["dev_next"]]
+                tr["dev_next"] += 1
+                if la["dev_tokens"] > 0 and la["dev"] and not any(tr["dev"].values()):
+                    dev_jobs.append((tr, age))
+            if t >= self.cfg.TRACK_SECONDS or (cv is not None and cv.complete):
+                self.tracks.pop(mint, None)
+                if len(tr["s"]) >= 5:
+                    self.recordings.append({"t0": la["t0"], "start": la["start"].mc, "s": tr["s"],
+                                            "dev": tr["dev"], "sym": la["symbol"]})
+
+        async def dev_check(tr, age):
+            la = tr["launch"]
+            try:
+                held = await self.rpc.token_balance(la["dev"], la["mint"])
+                tr["dev"][str(age)] = held < la["dev_tokens"] * 0.5
+            except Exception:  # noqa: BLE001
+                pass
+        if dev_jobs:
+            await asyncio.gather(*(dev_check(tr, a) for tr, a in dev_jobs))
+
+    async def tuner(self):
+        last = 0.0
+        while not self.stop.is_set():
+            await asyncio.sleep(20)
+            c = self.cfg
+            n = len(self.recordings)
+            due = time.time() - last >= c.TUNE_EVERY_MIN * 60
+            if not c.AUTO_TUNE or n < c.MIN_RECORDINGS or not due:
+                continue
+            last = time.time()
+            was = bool(self.report and self.report.get("proven"))
+            try:
+                rep = await asyncio.to_thread(learn.optimize, list(self.recordings), self.cost_pct(),
+                                              c.MIN_RECORDINGS)
+            except Exception as e:  # noqa: BLE001
+                log.exception("Lernen fehlgeschlagen: %s", e)
+                continue
+            self.report = rep
+            if rep.get("proven"):
+                self.event(f"🧠 Bewährte Regel gefunden ({rep['recs']} Coins, {rep['tested']} Regeln getestet):\n"
+                           f"{rep['text']}\nTest an neuen Coins: Ø {rep['test']['avg']:+.1f} % pro Trade, "
+                           f"{rep['test']['win']} % Gewinner ({rep['test']['n']} Trades)", notify=not was)
+            else:
+                self.event(f"🧠 Gelernt an {rep['recs']} Coins – noch keine Regel, die an neuen Coins im Plus ist. "
+                           f"Kein Kauf (= kein Verlust).", notify=was)
+            self.save()
 
     # ------------------------------------------------------------ Ausstieg
     async def monitor(self):
@@ -259,7 +372,7 @@ class Sniper:
         await launch_feed(self.s, on_launch, self.stop)
 
     async def housekeeping(self):
-        last_ping = 0
+        last_ping = last_save = time.time()
         while not self.stop.is_set():
             await asyncio.sleep(30)
             if self.trader.live:
@@ -274,18 +387,35 @@ class Sniper:
                     await self.s.get(ext.rstrip("/") + "/health", timeout=aiohttp.ClientTimeout(total=10))
                 except Exception:  # noqa: BLE001
                     pass
-            log.info("Status: %s Coins gesehen, %s beobachtet, %s offen, %s Trades, PnL %+.4f SOL",
-                     self.stats["seen"], len(self.watching), len(self.positions), self.stats["trades"],
-                     self.stats["pnl"])
+            if time.time() - last_save > 600:
+                last_save = time.time()
+                self.save()
+            log.info("Status: %s Coins gesehen, %s in Aufzeichnung, %s aufgezeichnet, %s offen, %s Trades, "
+                     "PnL %+.4f SOL, RPC %s", self.stats["seen"], len(self.tracks), len(self.recordings),
+                     len(self.positions), self.stats["trades"], self.stats["pnl"], self.rpc.calls)
 
     def view(self):
         st = self.stats
+        rule = self.rule()
+        rep = self.report or {}
         return {"mode": "live" if self.trader.live else "paper", "paused": self.paused, "feed": self.feed_ok,
                 "balance": round(self.trader.balance, 4), "uptime": int(time.time() - self.started),
                 "stats": st, "winrate": round(st["wins"] / st["trades"] * 100) if st["trades"] else 0,
                 "day_pnl": round(self.day_pnl, 4), "blocked": self.why_not_buy(), "watching": len(self.watching),
+                "learn": {"auto": self.cfg.AUTO_TUNE, "recs": len(self.recordings), "need": self.cfg.MIN_RECORDINGS,
+                          "tracking": len(self.tracks), "rule": rule.text() if rule else None,
+                          "last": rep.get("t"), "proven": rep.get("proven", False), "text": rep.get("text"),
+                          "train": rep.get("train"), "test": rep.get("test"), "top": rep.get("top", []),
+                          "tested": learn.N_RULES},
                 "positions": [p.view() for p in self.positions.values()], "history": list(self.history)[:50],
                 "events": list(self.events)[:50], "config": self.cfg.public(), "rpc_calls": self.rpc.calls}
+
+
+def _write(path, data: bytes):
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    os.replace(tmp, path)
 
 
 # ================================================================ Dashboard
@@ -362,7 +492,7 @@ async def main():
                 loop.add_signal_handler(sig, bot.stop.set)
             except NotImplementedError:   # Windows
                 pass
-        tasks = [asyncio.ensure_future(x) for x in (bot.feed(), bot.monitor(), bot.housekeeping())]
+        tasks = [asyncio.ensure_future(x) for x in (bot.feed(), bot.monitor(), bot.recorder(), bot.tuner(), bot.housekeeping())]
         await bot.stop.wait()
         log.info("Beende … (offene Trades bleiben in der Wallet, falls live)")
         bot.save()

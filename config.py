@@ -45,21 +45,31 @@ class Config:
     MAX_BUYS_PER_HOUR: int = 10
     DAILY_LOSS_LIMIT_SOL: float = 0.1  # danach keine Käufe mehr bis Mitternacht (UTC)
     SLIPPAGE_PCT: int = 15
-    PRIORITY_FEE_SOL: float = 0.0005
+    PRIORITY_FEE_SOL: float = 0.0001
     FEE_PCT: float = 1.75              # Gebühren je Kauf/Verkauf (pump.fun + PumpPortal) für Papier-Rechnung
 
-    # --- Einstieg ---
+    # --- Lern-Modus (empfohlen) ---
+    AUTO_TUNE: bool = True             # Bot sucht die beste Regel selbst und kauft NUR, wenn sie sich bewährt hat
+    MIN_RECORDINGS: int = 150          # erst ab so vielen aufgezeichneten Coins lernen
+    TUNE_EVERY_MIN: int = 15           # so oft neu lernen
+    TRACK_SECONDS: int = 300           # jeden Coin so lange aufzeichnen
+    TRACK_EVERY: float = 3.0           # Abstand der Aufzeichnungen (Sekunden)
+    MAX_TRACK: int = 400               # max. Coins gleichzeitig aufzeichnen
+    MAX_RECORDINGS: int = 1500         # so viele fertige Aufzeichnungen behalten
+
+    # --- Einstieg (nur wenn AUTO_TUNE aus ist) ---
     WATCH_SECONDS: int = 10            # so lange nach dem Launch beobachten (0 = sofort kaufen)
     MIN_RISE_PCT: float = 10.0         # Market Cap muss in dieser Zeit mind. so stark steigen
+    MAX_RISE_PCT: float = 150.0        # … aber nicht mehr als x % (sonst kauft man die Spitze)
     MAX_MC_SOL: float = 60.0           # nicht kaufen, wenn Market Cap schon höher ist (SOL)
     DEV_BUY_MIN_SOL: float = 0.0       # Dev-Kauf beim Launch mind. …
     DEV_BUY_MAX_SOL: float = 3.0       # … und höchstens (große Dev-Käufe = oft Rug)
     CHECK_DEV_HOLDS: bool = True       # nicht kaufen, wenn der Dev schon verkauft hat
     REQUIRE_SOCIALS: bool = False      # nur Coins mit Twitter/Telegram/Website
     BLACKLIST: str = "test,rug,scam"   # Wörter im Namen/Symbol, die ignoriert werden
-    MAX_WATCH: int = 25                # max. Coins gleichzeitig beobachten (schont den RPC)
+    MAX_WATCH: int = 25                # max. Kauf-Prüfungen gleichzeitig
 
-    # --- Ausstieg ---
+    # --- Ausstieg (nur wenn AUTO_TUNE aus ist) ---
     TAKE_PROFIT_PCT: float = 60.0      # Verkauf bei +x %
     STOP_LOSS_PCT: float = 20.0        # Verkauf bei −x %
     TRAIL_START_PCT: float = 25.0      # Trailing-Stop aktiv ab +x % …
