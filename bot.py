@@ -269,7 +269,7 @@ class Bot:
         return {"v": VERSION, "mode": self.cfg.MODE, "paused": self.paused,
                 "stats": {k: s.to_dict() for k, s in self.stats.items()},
                 "closed": self.closed[-8:], "cfg": self.cfg.overrides(),
-                "lab": self.lab_best, "lx": self.lab_explore, "auto": 2, "rf": self.blob_file, "rm": self.blob_msg,
+                "lab": self.lab_best, "lx": {k: v for k, v in (self.lab_explore or {}).items() if k in ("variant", "label", "worst")} or None, "auto": 2, "rf": self.blob_file, "rm": self.blob_msg,
                 "day": self.day, "dl": round(self.day_loss_live, 5),
                 "trades": [asdict(t) for t in self.trades.values()],
                 "pb": round(self.paper_bal, 6), "mw": self.my_wallets, "sn": self.snipe}
@@ -870,6 +870,10 @@ class Bot:
                     await self.save_blob()
                 if now - last["rep"] > 300:
                     last["rep"] = now
+                    sc = [x.pct for x in self.coins.values() if x.pct is not None]
+                    log.info("BRAIN-STATUS Stream-Coins %d | Tx %d | Analysen %d | Score max %s | Lernzeilen %s",
+                             sum(1 for x in self.coins.values() if x.flow.buys), sum(x.flow.buys + x.flow.sells for x in self.coins.values()),
+                             len(sc), max(sc) if sc else "-", (self.brain_rep or {}).get("rows"))
                     log.info("STATUS verfolgt %d | Aufzeichnungen %d | Helius %d/%d | offen %d | Smart %d | Skips %s",
                              len(self.coins), len(self.recs), self.hel.used, self.cfg.HELIUS_DAY_BUDGET,
                              len(self.trades), len(self.smart), sorted(self.skips.items(), key=lambda x: -x[1])[:3])

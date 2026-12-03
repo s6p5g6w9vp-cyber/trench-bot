@@ -1,4 +1,6 @@
 """Telegram: Benachrichtigungen, Befehle und Speicher (angepinnte Zustands-Nachricht + gzip-Datei)."""
+import base64
+import gzip
 import json
 import logging
 
@@ -67,9 +69,12 @@ class Telegram:
         text = pin.get("text") or ""
         if text.startswith(self.STATE_TAG):
             self.state_msg_id = pin.get("message_id")
+            body = text[len(self.STATE_TAG):].strip()
             try:
-                return json.loads(text[len(self.STATE_TAG):].strip())
-            except ValueError:
+                if body.startswith("z:"):
+                    body = gzip.decompress(base64.b64decode(body[2:])).decode()
+                return json.loads(body)
+            except (ValueError, OSError):
                 return None
         return None
 
@@ -116,6 +121,12 @@ class Telegram:
                 if k in state:
                     state[k] = dict(state[k], history=[])
             text = f"{self.STATE_TAG} " + json.dumps(state, separators=(",", ":"))
+        if len(text) > 4000:          # komprimiert speichern
+            raw = gzip.compress(json.dumps(state, separators=(",", ":")).encode(), 9)
+            text = f"{self.STATE_TAG} z:" + base64.b64encode(raw).decode()
+        if len(text) > 4090:
+            log.warning("Zustand zu groß (%d Zeichen)", len(text))
+            return
         if self.state_msg_id:
             res = await self._call("editMessageText", chat_id=self.cfg.TELEGRAM_CHAT_ID,
                                    message_id=self.state_msg_id, text=text)
