@@ -76,7 +76,7 @@ class Settings:
 
     SMART_EVERY_MIN: int = 30
     SMART_COINS: int = 10
-    SMART_MIN_WINS: int = 3
+    SMART_MIN_WINS: int = 2
     SMART_MIN_SCORE: float = 0.6
     SMART_MAX_AGE_S: int = 600
     SMART_MAX_DROP: float = 0.2

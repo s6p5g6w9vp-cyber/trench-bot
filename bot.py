@@ -180,7 +180,7 @@ class Bot:
         self.recs = deque(maxlen=6000)
         self.stats = {}                    # "quelle|modus" -> Stats
         self.closed, self.events = [], []
-        self.lab_res, self.lab_best = None, None
+        self.lab_res, self.lab_best, self.lab_explore = None, None, None
         self.book, self.smart, self.done = {}, [], set()
         self.smart_info = {"t": 0, "ws": False, "seen": 0, "copies": 0}
         self.last_sig, self.busy = {}, set()
@@ -199,7 +199,7 @@ class Bot:
         self.started = time.time()
         self.paper_bal = self.cfg.PAPER_START_SOL
         self.my_wallets = []           # [{"w","label","sol","ex","on"}]
-        self.snipe = {"on": False, "dev_min": 0.0, "dev_max": 2.0, "sol": 0.02, "ex": "schnell", "max_hour": 6}
+        self.snipe = {"on": True, "dev_min": 0.0, "dev_max": 2.0, "sol": 0.02, "ex": "schnell", "max_hour": 6}
         self.snipe_times = []
 
     # ------------------------------------------------------------------ Hilfen
@@ -254,7 +254,7 @@ class Bot:
         return {"v": VERSION, "mode": self.cfg.MODE, "paused": self.paused,
                 "stats": {k: s.to_dict() for k, s in self.stats.items()},
                 "closed": self.closed[-8:], "cfg": self.cfg.overrides(),
-                "lab": self.lab_best, "rf": self.blob_file, "rm": self.blob_msg,
+                "lab": self.lab_best, "lx": self.lab_explore, "auto": 1, "rf": self.blob_file, "rm": self.blob_msg,
                 "day": self.day, "dl": round(self.day_loss_live, 5),
                 "trades": [asdict(t) for t in self.trades.values()],
                 "pb": round(self.paper_bal, 6), "mw": self.my_wallets, "sn": self.snipe}
@@ -287,11 +287,14 @@ class Bot:
         self.stats = {k: Stats(v) for k, v in (st.get("stats") or {}).items()}
         self.closed = st.get("closed") or []
         self.lab_best = st.get("lab")
+        self.lab_explore = st.get("lx")
         if st.get("day") == today():
             self.day_loss_live = st.get("dl", 0.0)
         self.paper_bal = st.get("pb", self.cfg.PAPER_START_SOL)
         self.my_wallets = st.get("mw") or []
         self.snipe.update(st.get("sn") or {})
+        if not st.get("auto"):                # Umstellung auf Vollautomatik: Sniper einmalig an
+            self.snipe["on"] = True
         for d in st.get("trades") or []:        # offene Trades nach Neustart weiterführen
             try:
                 t = Trade(**d)
@@ -450,8 +453,10 @@ class Bot:
         if c.bought or self.stopping or self.paused:
             return
         # Quelle 1: Muster aus dem Labor
-        if self.cfg.SRC_LAB and self.lab_best:
-            v = lab.variant_from(self.lab_best["variant"])
+        # ohne bewiesene Strategie testet das Labor seine beste Kandidatin auf Papier weiter
+        pick = self.lab_best or self.lab_explore
+        if self.cfg.SRC_LAB and pick:
+            v = lab.variant_from(pick["variant"])
             s = c.rel()
             i = len(s) - 1
             if v.amin <= s[i][0] <= v.amax and lab.entry_ok(v, s, i, lab.prepare({"s": s})):
@@ -461,7 +466,7 @@ class Bot:
     def live_allowed(self, source):
         base = (self.cfg.MODE == "live" and self.cfg.PUMPPORTAL_API_KEY
                 and self.day_loss_live < self.cfg.MAX_DAILY_LOSS_SOL)
-        if source in AUTO:                    # Auto-Quellen erst nach bestandenem Papier-Test
+        if source in AUTO or source == "snipe":   # Automatik erst nach bestandenem Papier-Test
             return base and self.st(source, "paper").passed(self.cfg)
         return base                           # deine eigenen Käufe/Regeln: du entscheidest
 
@@ -576,6 +581,7 @@ class Bot:
                     self.lab_res = res
                     old = (self.lab_best or {}).get("label")
                     self.lab_best = res["best"]
+                    self.lab_explore = res["top"][0] if res["top"] else None
                     log.info("LABOR %d Coins, %d Strategien, %d profitabel | Familien %s | Top %s",
                              res["recs"], res["tested"], res["profitable"], res["families"],
                              [(x["label"][:60], x["worst"]) for x in res["top"][:3]])

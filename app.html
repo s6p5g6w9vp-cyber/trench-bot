@@ -247,9 +247,9 @@ function render(){
     <div class="set"><label>Einsatz (SOL)</label><input id="sn_sol" inputmode="decimal" value="${sn.sol}"></div>
     <div class="set"><label>Max. Snipes pro Stunde</label><input id="sn_max_hour" inputmode="numeric" value="${sn.max_hour}"></div>
     <div class="set"><label>Ausstieg</label><select id="sn_ex" style="width:auto">${exOpts(sn.ex)}</select></div>
-    <p class="note">Ehrlich: In 2.900 aufgezeichneten Launches war blindes Sniping im Schnitt im Minus. Teste es zuerst auf Papier.</p>`;
+    <p class="note">Läuft automatisch. Live erst, wenn der Sniper auf Papier 30 Trades mit Profitfaktor ≥ 1,3 schafft.</p>`;
   $('ai').innerHTML=S.sources.map(s=>{const p=s.paper;let line;
-    if(s.id==='lab'){const L=s.lab;line=L.best?esc(L.best.label):L.recs<L.need?`Sammelt Daten (${L.recs}/${L.need})`:`${L.tested} Strategien getestet, keine stabil profitabel – kauft nicht.`}
+    if(s.id==='lab'){const L=s.lab;line=L.best?esc(L.best.label):L.recs<L.need?`Sammelt Daten (${L.recs}/${L.need})`:`${L.tested} Strategien getestet, noch keine bewiesen – testet die beste Kandidatin auf Papier.`}
     else{const M=s.smart;line=M.wallets?`Kopiert ${M.wallets} automatisch gefundene Wallets.`:`Sucht Wallets (${M.checked} Coins geprüft, ${M.book} im Buch).`}
     return `<div class="card"><div class="row"><b>${s.name}</b><span class="chip ${s.passed?'g':s.on?'a':''}">${!s.on?'Aus':s.passed?'Bestanden':'Papier-Test'}</span></div>
       <div class="note" style="color:#cfd5de">${line}</div><div class="bar"><i style="width:${Math.min(100,p.trades/s.need*100)}%"></i></div>

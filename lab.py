@@ -229,7 +229,7 @@ def evaluate(recs, cost, folds=3, min_fold=6):
 def optimize(recs, cost):
     rows = evaluate(recs, cost)
     good = [r for r in rows if r["worst"] > 0]
-    top = [{"label": r["v"].label(), "fam": r["v"].fam, "worst": round(r["worst"] * 100, 1),
+    top = [{"variant": asdict(r["v"]), "label": r["v"].label(), "fam": r["v"].fam, "worst": round(r["worst"] * 100, 1),
             "folds": r["folds"]} for r in rows[:5]]
     fams = {}
     for r in rows:
