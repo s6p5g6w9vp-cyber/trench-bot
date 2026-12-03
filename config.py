@@ -64,9 +64,9 @@ class Settings:
     SLIPPAGE_PCT: int = 25
     PRIORITY_FEE_SOL: float = 0.0005
 
-    SRC_LAB: bool = True
-    SRC_BRAIN: bool = True
-    SRC_SMART: bool = True
+    SRC_LAB: bool = False
+    SRC_BRAIN: bool = False
+    SRC_SMART: bool = False
     GATE_MIN_TRADES: int = 30
     GATE_MIN_PF: float = 1.3
 

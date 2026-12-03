@@ -28,6 +28,7 @@ from aiohttp import web
 import brain
 import lab
 import smart
+import sniper
 from chain import Helius, fetch_meta, pp_trade, sol_usd
 from config import META, load_settings
 from store import Telegram
@@ -215,8 +216,10 @@ class Bot:
         self.started = time.time()
         self.paper_bal = self.cfg.PAPER_START_SOL
         self.my_wallets = []           # [{"w","label","sol","ex","on"}]
-        self.snipe = {"on": True, "dev_min": 0.0, "dev_max": 2.0, "sol": 0.02, "ex": "sicher", "max_hour": 6}
+        self.snipe = {"on": True, "sol": 0.02, "max_hour": 30}
         self.snipe_times = []
+        self.snipe_rule = sniper.DEFAULT
+        self.snipe_rep = None
         self.brain_rep = None          # Lernbericht
         self.dev_rep = {}              # Dev-Wallet -> {"n": Launches, "best": bestes Vielfaches}
         self.feed_ws = None
@@ -276,7 +279,7 @@ class Bot:
         return {"v": VERSION, "mode": self.cfg.MODE, "paused": self.paused,
                 "stats": {k: s.to_dict() for k, s in self.stats.items()},
                 "closed": self.closed[-8:], "cfg": self.cfg.overrides(),
-                "lab": self.lab_best, "lx": {k: v for k, v in (self.lab_explore or {}).items() if k in ("variant", "label", "worst")} or None, "auto": 3, "rf": self.blob_file, "rm": self.blob_msg,
+                "lab": self.lab_best, "lx": {k: v for k, v in (self.lab_explore or {}).items() if k in ("variant", "label", "worst")} or None, "auto": 4, "sr": asdict(self.snipe_rule), "rf": self.blob_file, "rm": self.blob_msg,
                 "day": self.day, "dl": round(self.day_loss_live, 5),
                 "trades": [asdict(t) for t in self.trades.values()],
                 "pb": round(self.paper_bal, 6), "mw": self.my_wallets, "sn": self.snipe}
@@ -315,8 +318,17 @@ class Bot:
         self.paper_bal = st.get("pb", self.cfg.PAPER_START_SOL)
         self.my_wallets = st.get("mw") or []
         self.snipe.update(st.get("sn") or {})
-        if (st.get("auto") or 0) < 3:          # Sniper wieder an, mit „Gewinn sichern“
-            self.snipe.update(on=True, ex="sicher")
+        try:
+            self.snipe_rule = sniper.rule_from(st.get("sr"))
+        except TypeError:
+            pass
+        if (st.get("auto") or 0) < 4:          # Umbau: nur noch der Sniper, alles zurückgesetzt
+            for k in ("SRC_BRAIN", "SRC_LAB", "SRC_SMART"):
+                self.cfg.set_value(k, "false")
+            self.stats, self.closed, self.my_wallets = {}, [], []
+            self.paper_bal = self.cfg.PAPER_START_SOL
+            self.snipe = {"on": True, "sol": 0.02, "max_hour": 30}
+            st = dict(st, trades=[])
         for d in st.get("trades") or []:        # offene Trades nach Neustart weiterführen
             try:
                 t = Trade(**d)
@@ -416,15 +428,6 @@ class Bot:
             rep["n"] += 1
         if c.uri:
             asyncio.get_running_loop().create_task(self.load_meta(c))
-        sn = self.snipe
-        if sn["on"] and not self.paused and sn["dev_min"] <= c.dev_sol <= sn["dev_max"] \
-                and c.dev_prev.get("n", 0) < 3:
-            now = time.time()
-            self.snipe_times = [t for t in self.snipe_times if now - t < 3600]
-            if len(self.snipe_times) < sn["max_hour"]:
-                self.snipe_times.append(now)
-                asyncio.get_running_loop().create_task(
-                    self.open_trade(c, "snipe", sn["ex"], f"Sniper-Regel (Dev {c.dev_sol:.2f} SOL)", sol=sn["sol"]))
 
     def ws_send(self, msg):
         ws = self.feed_ws
@@ -437,6 +440,22 @@ class Bot:
                 c.meta = await fetch_meta(self.session, c.uri) or {}
             except Exception:  # noqa: BLE001
                 c.meta = {}
+
+    async def maybe_snipe(self, c, a, f, now):
+        sn, rule = self.snipe, self.snipe_rule
+        if not sn["on"] or a != rule.age or c.bought or c.mint in self.trades or self.paused or self.stopping:
+            return
+        if not c.flow.buys and not c.samples:
+            return
+        if not sniper.passes(rule, f):
+            return
+        self.snipe_times = [t for t in self.snipe_times if now - t < 3600]
+        if len(self.snipe_times) >= sn["max_hour"]:
+            self.skip("Sniper: Stundenlimit")
+            return
+        self.snipe_times.append(now)
+        why = f"{f['buyers']} Käufer · Kaufdruck {round(f['bp'] * 100)} % · MC {f['mc']:.0f} SOL · Dev {f['dev_sol']:.2f} SOL"
+        await self.open_trade(c, "snipe", "sicher", why, sol=sn["sol"], params=sniper.exit_params(rule.trail))
 
     def stream_wanted(self):
         """Offene Trades zuerst, dann die jüngsten Coins (dort zählt die Analyse)."""
@@ -532,9 +551,10 @@ class Bot:
             return
         age = c.age(now)
         for a in brain.AGES:
-            if a not in c.snaps and a <= age < a + 20:
+            if a not in c.snaps and a <= age < a + max(3, a * 0.5):
                 f = brain.features(c, now, {c.dev: c.dev_prev})
                 c.snaps[a] = f
+                await self.maybe_snipe(c, a, f, now)
                 w = (self.brain_rep or {}).get("weights")
                 thr = (self.brain_rep or {}).get("thr") or brain.PRIOR_THR
                 c.score, c.why = brain.analyse(f, w)
@@ -707,7 +727,24 @@ class Bot:
         last_active = None
         while True:
             try:
-                rep = await asyncio.to_thread(brain.learn, list(self.recs), self.cost())
+                srep = await asyncio.to_thread(sniper.optimize, list(self.recs), self.cost())
+                self.snipe_rep = srep
+                if srep.get("rule"):
+                    new = sniper.rule_from(srep["rule"])
+                    if new != self.snipe_rule:
+                        self.snipe_rule = new
+                        await self.event("info", f"🎯 Neue Sniper-Regel (aus {srep['rows']} Analysen, "
+                                                 f"{srep['tested']} Regeln getestet):\n{new.text()}\n"
+                                                 f"Training Ø {srep['train']['avg']:+.1f}% · "
+                                                 f"Prüfung Ø {srep['test']['avg']:+.1f}% ({srep['test']['n']} Trades)")
+                        await self.save()
+                log.info("SNIPER-OPT %d Analysen | Regel %s | Training %s | Prüfung %s | Basis %s",
+                         srep["rows"], srep.get("text"), srep.get("train"), srep.get("test"), srep.get("base"))
+            except Exception as e:  # noqa: BLE001
+                log.exception("Sniper-Optimierer: %s", e)
+            try:
+                rep = await asyncio.to_thread(brain.learn, list(self.recs), self.cost()) if self.cfg.SRC_BRAIN \
+                    else (self.brain_rep or {"rows": 0, "active": False, "insights": []})
                 self.brain_rep = rep
                 if rep.get("test"):
                     log.info("BRAIN %d Aufnahmen | Schwelle %.2f | Test %s | %s", rep["rows"], rep["thr"],
@@ -721,7 +758,7 @@ class Bot:
                     self.dev_rep.pop(k, None)
             except Exception as e:  # noqa: BLE001
                 log.exception("Brain: %s", e)
-            await asyncio.sleep(15 * 60)
+            await asyncio.sleep(10 * 60)
 
     # ------------------------------------------------------------------ Smart Money
     def rank_wallets(self):
@@ -924,6 +961,18 @@ class Bot:
                 await asyncio.sleep(5)
 
     # ------------------------------------------------------------------ App / API
+    def sniper_view(self):
+        now = time.time()
+        r, rep = self.snipe_rule, self.snipe_rep or {}
+        return {"rule": asdict(r), "text": r.text(), "learned": bool(rep.get("rule")),
+                "rows": rep.get("rows", 0), "need": rep.get("need", 200), "tested": rep.get("tested", len(sniper.GRID)),
+                "train": rep.get("train"), "test": rep.get("test"), "base": rep.get("base"),
+                "positive": rep.get("positive", False), "top": rep.get("top", []), "t": rep.get("t"),
+                "hour": len([t for t in self.snipe_times if now - t < 3600]),
+                "paper": self.st("snipe", "paper").view(), "live": self.st("snipe", "live").view(),
+                "passed": self.st("snipe", "paper").passed(self.cfg),
+                "watch": sum(1 for x in self.coins.values() if x.flow.buys and x.age(now) < 60)}
+
     def view(self):
         c, now = self.cfg, time.time()
         td = today()
@@ -988,7 +1037,7 @@ class Bot:
                 pass
         return {"feed": feed, "user": user, "paper_bal": round(self.paper_bal, 5), "quick": quick or [0.02],
                 "my_wallets": [dict(x, short=x["w"][:4] + "…" + x["w"][-4:]) for x in self.my_wallets],
-                "snipe": self.snipe, "exits": {k: v["name"] for k, v in lab.EXITS.items()},
+                "snipe": self.snipe, "sniper": self.sniper_view(), "exits": {k: v["name"] for k, v in lab.EXITS.items()},
                 "default_exit": c.DEFAULT_EXIT,
                 "mode": c.MODE, "paused": self.paused, "online": self.feed_ok, "sol_usd": self.sol_usd,
                 "balance": self.balance, "today": {k: round(v, 5) for k, v in tday.items()},
@@ -1066,13 +1115,10 @@ class Bot:
             self._ws_reconnect, msg = True, "Gespeichert"
         elif cmd == "snipe_set":
             d = value if isinstance(value, dict) else {}
-            for k in ("dev_min", "dev_max", "sol"):
-                if k in d:
-                    self.snipe[k] = float(d[k])
+            if "sol" in d:
+                self.snipe["sol"] = max(0.001, float(d["sol"]))
             if "max_hour" in d:
-                self.snipe["max_hour"] = int(float(d["max_hour"]))
-            if d.get("ex") in lab.EXITS:
-                self.snipe["ex"] = d["ex"]
+                self.snipe["max_hour"] = max(1, int(float(d["max_hour"])))
             if "on" in d:
                 self.snipe["on"] = bool(d["on"])
             msg = "🎯 Sniper " + ("AN" if self.snipe["on"] else "aus")

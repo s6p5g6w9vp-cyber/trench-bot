@@ -13,7 +13,7 @@ import time
 
 import lab
 
-AGES = (30, 60, 120)
+AGES = (5, 10, 20, 30, 60, 120)
 SUPPLY = 1_000_000_000          # pump.fun: 1 Mrd. Token
 
 

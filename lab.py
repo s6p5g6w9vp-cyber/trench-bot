@@ -89,12 +89,12 @@ def cost_for(buy_sol, priority_fee=0.0005):
     return 0.02 + priority_fee / max(buy_sol, 1e-6) + 0.005
 
 
-def simulate(ex, s, k, cost):
+def simulate(ex, s, k, cost, params=None):
     """Kauf zum Kurs von Messpunkt k. Ergebnis in Vielfachen des Einsatzes (−1 … +x)."""
     entry = s[k][1]
     if entry <= 0:
         return 0.0
-    st = ExitState(ex, entry, s[k][0])
+    st = ExitState(ex, entry, s[k][0], params)
     rem, got = 1.0, 0.0
     for t, mc, _ in s[k + 1:]:
         frac, _why = st.step(t, mc)
