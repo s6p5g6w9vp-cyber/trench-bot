@@ -183,8 +183,8 @@ function render(){
   const live=S.mode==='live',X=S.sniper,st=live?X.live:X.paper,sn=S.snipe;
   $('mode').className='mode '+(live?'live':'paper');$('mode').textContent=live?'LIVE':'PAPIER';
   $('bal').textContent=live?(S.balance!=null?S.balance.toFixed(3)+' SOL':'–'):S.paper_bal.toFixed(3)+' SOL';
-  $('scope').className='scope'+(sn.on?' on':'');$('lbl').textContent=sn.on?'AKTIV':'AUS';
-  $('state').textContent=sn.on?`Beobachtet ${X.watch} frische Coins · ${X.hour}/${sn.max_hour} Schüsse diese Stunde`:'Tippe auf das Fadenkreuz, um zu starten';
+  $('scope').className='scope'+(sn.on?' on':'');$('lbl').textContent=!sn.on?'AUS':X.armed?'SCHARF':'SUCHT';
+  $('state').textContent=!sn.on?'Tippe auf das Fadenkreuz, um zu starten':X.armed?`Scharf · beobachtet ${X.watch} frische Coins · ${X.hour}/${sn.max_hour} Schüsse diese Stunde`:`Analysiert ${X.watch} frische Coins · schießt erst, wenn eine Regel nachweislich im Plus ist`;
   const td=live?S.today.live:S.today.paper;
   $('k1').textContent=sol(td);$('k1').className=td>0?'g':td<0?'r':'';
   $('k2').textContent=st.trades;$('k3').textContent=st.win+'%';
@@ -195,16 +195,16 @@ function render(){
     ${t.pending?'<div class="m" style="margin:8px 0">Wird gefüllt …</div>':`<div class="row" style="margin-top:4px"><span class="pnl n ${t.pnl>=0?'g':'r'}">${pc(t.pnl)}</span><span class="n m" style="font-size:12.5px;text-align:right">${t.value.toFixed(4)} SOL<br>seit ${T(t.held)}</span></div>`}
     <div class="note" style="margin-top:2px">${esc(t.why)}</div>
     <div class="btns"><button class="btn sec sm" data-open="${esc(t.m)}">Chart</button><button class="btn red sm" data-sell="${esc(t.m)}">Verkaufen</button></div></div>`).join('')
-    :`<div class="card empty">${sn.on?'Wartet auf den nächsten Coin, der die Regel erfüllt …':'Sniper ist aus.'}</div>`;
+    :`<div class="card empty">${!sn.on?'Sniper ist aus.':X.armed?'Wartet auf den nächsten Coin, der die Regel erfüllt …':'Kein Schuss, solange keine Regel im Plus ist – so verliert er kein Geld, lernt aber weiter aus jedem Coin.'}</div>`;
   const R=X.rule;
-  $('rulestate').innerHTML=X.learned?'<span class="tag cy">vom Optimierer</span>':'<span class="tag">Startregel</span>';
+  $('rulestate').innerHTML=X.armed?'<span class="tag g">im Plus · scharf</span>':X.learned?'<span class="tag a">beste bisher · noch nicht im Plus</span>':'<span class="tag">sammelt Daten</span>';
   const chips=[`⏱ ${R.age} s nach Launch`,R.buyers?`👥 ≥ ${R.buyers} Käufer`:null,R.bp?`📈 Kaufdruck ≥ ${Math.round(R.bp*100)} %`:null,`💰 MC ≤ ${R.mc_max} SOL`,
-    R.dev_max<50?`🧑‍💻 Dev-Kauf ≤ ${R.dev_max} SOL`:null,R.rug?'🛡 Rug-Filter':null,`🔒 Verkauf −${R.trail} % vom Hoch`].filter(Boolean);
+    R.mom>-100?`🚀 Kurs ≥ ${R.mom>0?'+':''}${R.mom} % seit Launch`:null,R.rug?'🛡 Rug-Filter':null,`🔒 Verkauf −${R.trail} % vom Hoch`].filter(Boolean);
   let opt;
-  if(X.rows<X.need)opt=`<p class="note">Der Optimierer sammelt Daten: <b class="n">${X.rows}/${X.need}</b> Analysen. Danach testet er ${X.tested.toLocaleString('de')} Regel-Kombinationen und übernimmt automatisch die beste.</p><div class="bar"><i style="width:${Math.min(100,X.rows/X.need*100)}%"></i></div>`;
+  if(X.rows<X.need)opt=`<p class="note">Der Optimierer sammelt Daten: <b class="n">${X.rows}/${X.need}</b> Analysen. Danach testet er ${X.tested.toLocaleString('de')} Regel-Kombinationen. Geschossen wird nur mit einer Regel, die auch an neuen Coins im Plus ist.</p><div class="bar"><i style="width:${Math.min(100,X.rows/X.need*100)}%"></i></div>`;
   else if(X.train){const f=(o,l)=>`<div><span>${l}</span><b class="n ${o&&o.n&&o.avg>0?'g':o&&o.n&&o.avg<0?'r':''}">${o&&o.n?pc(o.avg):'–'}</b><small class="n">${o?o.n:0} Trades${o&&o.n?' · '+o.win+'%':''}</small></div>`;
     opt=`<div class="cmp">${f(X.train,'Training')}${f(X.test,'Prüfung (neu)')}${f(X.base,'Blind kaufen')}</div>
-      <p class="note">${X.positive?'✅ Die Regel war auch bei neuen, ungesehenen Coins im Plus.':'⚠️ Bei neuen Coins noch nicht im Plus – der Optimierer sucht alle 10 Min. weiter.'} Ø pro Trade nach Gebühren · ${X.rows} Analysen · ${X.tested.toLocaleString('de')} Regeln getestet.</p>`
+      <p class="note">${X.positive?'✅ Die Regel war auch bei neuen, ungesehenen Coins im Plus – der Sniper schießt.':'⏸ Noch keine Regel im Plus – der Sniper schießt nicht und sucht alle 10 Min. weiter.'} Ø pro Trade nach Gebühren · ${X.rows} Analysen · ${X.tested.toLocaleString('de')} Regeln getestet.</p>`
     +(X.top&&X.top.length>1?`<details><summary>Weitere Top-Regeln</summary>${X.top.slice(1).map(t=>`<div style="padding:7px 0;border-top:1px solid var(--ln);font-size:12.5px">${esc(t.rule)}<div class="m n">Training ${pc(t.train.avg)} (${t.train.n}) · Prüfung ${t.test.n?pc(t.test.avg):'–'} (${t.test.n})</div></div>`).join('')}</details>`:'')}
   else opt='<p class="note">Der Optimierer wertet gerade aus …</p>';
   $('rule').innerHTML=`<div class="chips">${chips.map((c,i)=>`<span class="chip ${i===chips.length-1?'cy':''}">${c}</span>`).join('')}</div>${opt}`;

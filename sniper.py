@@ -27,7 +27,7 @@ class Rule:
     buyers: int       # mind. echte Käufer bis dahin
     bp: float         # mind. Kaufdruck (Anteil Kauf-Volumen)
     mc_max: float     # max. Market Cap (SOL) beim Einstieg
-    dev_max: float    # max. Dev-Kauf (SOL)
+    mom: float        # mind. Kursanstieg seit Launch in % (-100 = egal)
     rug: bool         # Rug-Filter an
     trail: int        # Verkauf x % unter dem Hoch
 
@@ -38,17 +38,17 @@ class Rule:
         if self.bp:
             parts.append(f"Kaufdruck ≥ {round(self.bp * 100)} %")
         parts.append(f"MC ≤ {self.mc_max:g} SOL")
-        if self.dev_max < 50:
-            parts.append(f"Dev-Kauf ≤ {self.dev_max:g} SOL")
+        if self.mom > -100:
+            parts.append(f"Kurs ≥ {self.mom:+g} % seit Launch")
         if self.rug:
             parts.append("Rug-Filter")
         parts.append(f"Verkauf −{self.trail} % vom Hoch")
         return " · ".join(parts)
 
 
-DEFAULT = Rule(10, 5, 0.6, 45, 3, True, 20)
+DEFAULT = Rule(10, 5, 0.6, 45, 0, True, 20)
 GRID = [Rule(*x) for x in itertools.product(AGES, (0, 3, 6, 10, 15), (0.0, 0.55, 0.65, 0.75),
-                                             (35, 45, 60), (1, 3, 99), (False, True), (10, 15, 20, 25, 30))]
+                                             (35, 45, 60), (-100, 0, 20), (False, True), (10, 15, 20, 25, 30))]
 
 
 def rug_flag(f):
@@ -59,7 +59,7 @@ def rug_flag(f):
 
 def passes(r, f):
     return (f["mc"] >= 24 and f["buyers"] >= r.buyers and f["bp"] >= r.bp and f["mc"] <= r.mc_max
-            and f.get("dev_sol", 0) <= r.dev_max and not (r.rug and rug_flag(f)))
+            and f.get("chg", 0) >= r.mom and not (r.rug and rug_flag(f)))
 
 
 def rows(recs, cost):
@@ -122,4 +122,7 @@ def optimize(recs, cost, min_rows=200, min_n=15):
 
 
 def rule_from(d):
-    return Rule(**d) if d else DEFAULT
+    try:
+        return Rule(**d) if d else DEFAULT
+    except TypeError:
+        return DEFAULT

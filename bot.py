@@ -441,11 +441,18 @@ class Bot:
             except Exception:  # noqa: BLE001
                 c.meta = {}
 
+    def snipe_armed(self):
+        """Geschossen wird nur mit einer Regel, die im Training UND an neuen Coins im Plus war."""
+        return bool((self.snipe_rep or {}).get("positive"))
+
     async def maybe_snipe(self, c, a, f, now):
         sn, rule = self.snipe, self.snipe_rule
         if not sn["on"] or a != rule.age or c.bought or c.mint in self.trades or self.paused or self.stopping:
             return
         if not c.flow.buys and not c.samples:
+            return
+        if not self.snipe_armed():
+            self.skip("Sniper: noch keine Gewinnregel")
             return
         if f["mc"] < 24:                  # kein normaler pump.fun-Kurs (andere Curve) → nicht anfassen
             self.skip("Sniper: unbekannte Curve")
@@ -457,7 +464,8 @@ class Bot:
             self.skip("Sniper: Stundenlimit")
             return
         self.snipe_times.append(now)
-        why = f"{f['buyers']} Käufer · Kaufdruck {round(f['bp'] * 100)} % · MC {f['mc']:.0f} SOL · Dev {f['dev_sol']:.2f} SOL"
+        why = (f"{f['buyers']} Käufer · Kaufdruck {round(f['bp'] * 100)} % · Kurs {f['chg']:+.0f} % · "
+               f"MC {f['mc']:.0f} SOL")
         await self.open_trade(c, "snipe", "sicher", why, sol=sn["sol"], params=sniper.exit_params(rule.trail))
 
     def stream_wanted(self):
@@ -970,7 +978,7 @@ class Bot:
         return {"rule": asdict(r), "text": r.text(), "learned": bool(rep.get("rule")),
                 "rows": rep.get("rows", 0), "need": rep.get("need", 200), "tested": rep.get("tested", len(sniper.GRID)),
                 "train": rep.get("train"), "test": rep.get("test"), "base": rep.get("base"),
-                "positive": rep.get("positive", False), "top": rep.get("top", []), "t": rep.get("t"),
+                "positive": rep.get("positive", False), "armed": self.snipe_armed(), "top": rep.get("top", []), "t": rep.get("t"),
                 "hour": len([t for t in self.snipe_times if now - t < 3600]),
                 "paper": self.st("snipe", "paper").view(), "live": self.st("snipe", "live").view(),
                 "passed": self.st("snipe", "paper").passed(self.cfg),

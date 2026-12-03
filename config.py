@@ -62,7 +62,7 @@ class Settings:
     MAX_OPEN: int = 5
     MAX_DAILY_LOSS_SOL: float = 0.1
     SLIPPAGE_PCT: int = 25
-    PRIORITY_FEE_SOL: float = 0.0005
+    PRIORITY_FEE_SOL: float = 0.0001
 
     SRC_LAB: bool = False
     SRC_BRAIN: bool = False
