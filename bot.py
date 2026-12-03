@@ -1,4 +1,8 @@
-"""Trench 2.0 – Meme-Coin-Bot für pump.fun.
+"""Trench Brain – Meme-Coin-Bot für pump.fun.
+
+Jeder Coin wird live analysiert (jeder Kauf/Verkauf, Holder, Dev, Bundles, Socials, Gewinner-Wallets);
+das Brain lernt aus den Ergebnissen, welche Merkmale wirklich zu Gewinnen führen.
+
 
 Ablauf:
   1. Jeder neue Launch wird bis zu 15 Min. verfolgt (Bonding Curve direkt von der Blockchain).
@@ -21,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 import aiohttp
 from aiohttp import web
 
+import brain
 import lab
 import smart
 from chain import Helius, fetch_meta, pp_trade, sol_usd
@@ -37,8 +42,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("trench")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FEED_URL = "wss://pumpportal.fun/api/data"
-SOURCES = {"lab": "🧠 Muster", "smart": "👛 Smart Money", "manual": "✋ Manuell", "copy": "📋 Copy", "snipe": "🎯 Sniper"}
-AUTO = ("lab", "smart")              # müssen sich per Papier-Test beweisen
+SOURCES = {"brain": "🧠 Brain", "lab": "🧪 Muster", "smart": "👛 Smart Money", "manual": "✋ Manuell", "copy": "📋 Copy", "snipe": "🎯 Sniper"}
+AUTO = ("brain", "lab", "smart")              # müssen sich per Papier-Test beweisen
 VERSION = 4
 ICON_B64 = open(os.path.join(HERE, "icon.b64")).read().strip() if os.path.exists(os.path.join(HERE, "icon.b64")) else ""
 
@@ -50,7 +55,8 @@ def today():
 # ====================================================================== Daten
 class Coin:
     __slots__ = ("mint", "symbol", "name", "dev", "curve", "dev_sol", "created", "samples", "peak",
-                 "last_poll", "bought", "missing_since", "uri", "meta", "external")
+                 "last_poll", "bought", "missing_since", "uri", "meta", "external",
+                 "flow", "snaps", "last_stream", "score", "why", "pct", "dev_prev")
 
     def __init__(self, m, now):
         self.mint = m.get("mint")
@@ -68,6 +74,11 @@ class Coin:
         self.uri = m.get("uri") or ""
         self.meta = None
         self.external = False          # per CA hinzugefügt (Alter unbekannt)
+        self.flow = brain.Flow()       # jeder Kauf/Verkauf live
+        self.snaps = {}                # Alter -> Merkmale (zum Lernen)
+        self.last_stream = 0.0
+        self.score, self.why, self.pct = None, [], None
+        self.dev_prev = {}
 
     def age(self, now=None):
         return (now or time.time()) - self.created
@@ -199,8 +210,12 @@ class Bot:
         self.started = time.time()
         self.paper_bal = self.cfg.PAPER_START_SOL
         self.my_wallets = []           # [{"w","label","sol","ex","on"}]
-        self.snipe = {"on": True, "dev_min": 0.0, "dev_max": 2.0, "sol": 0.02, "ex": "schnell", "max_hour": 6}
+        self.snipe = {"on": False, "dev_min": 0.0, "dev_max": 2.0, "sol": 0.02, "ex": "schnell", "max_hour": 6}
         self.snipe_times = []
+        self.brain_rep = None          # Lernbericht
+        self.dev_rep = {}              # Dev-Wallet -> {"n": Launches, "best": bestes Vielfaches}
+        self.feed_ws = None
+        self.meta_sem = asyncio.Semaphore(4)
 
     # ------------------------------------------------------------------ Hilfen
     def st(self, source, mode):
@@ -220,7 +235,7 @@ class Bot:
 
     # ------------------------------------------------------------------ Start
     async def run(self):
-        self.session = aiohttp.ClientSession(headers={"User-Agent": "trench/2.0"})
+        self.session = aiohttp.ClientSession(headers={"User-Agent": "trench/3.0"})
         self.hel = Helius(self.session, self.cfg)
         self.tg = Telegram(self.session, self.cfg)
         await self.restore()
@@ -230,11 +245,11 @@ class Bot:
             asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, self.on_sigterm)
         except (NotImplementedError, RuntimeError):
             pass
-        await self.event("info", f"🚀 Trench 2.0 gestartet – {len(self.recs)} Coins und "
+        await self.event("info", f"🚀 Trench Brain gestartet – {len(self.recs)} Coins und "
                                  f"{len(self.book)} Wallets aus dem Speicher geladen")
         await asyncio.sleep(20)            # alte Instanz beim Deploy ausklingen lassen
         asyncio.get_running_loop().create_task(self.reload_blob_later())
-        await asyncio.gather(self.feed_loop(), self.curve_loop(), self.lab_loop(), self.smart_loop(),
+        await asyncio.gather(self.feed_loop(), self.curve_loop(), self.brain_loop(), self.lab_loop(), self.smart_loop(),
                              self.wallet_loop(), self.housekeeping(), self.telegram_loop())
 
     def on_sigterm(self):
@@ -254,7 +269,7 @@ class Bot:
         return {"v": VERSION, "mode": self.cfg.MODE, "paused": self.paused,
                 "stats": {k: s.to_dict() for k, s in self.stats.items()},
                 "closed": self.closed[-8:], "cfg": self.cfg.overrides(),
-                "lab": self.lab_best, "lx": self.lab_explore, "auto": 1, "rf": self.blob_file, "rm": self.blob_msg,
+                "lab": self.lab_best, "lx": self.lab_explore, "auto": 2, "rf": self.blob_file, "rm": self.blob_msg,
                 "day": self.day, "dl": round(self.day_loss_live, 5),
                 "trades": [asdict(t) for t in self.trades.values()],
                 "pb": round(self.paper_bal, 6), "mw": self.my_wallets, "sn": self.snipe}
@@ -293,8 +308,8 @@ class Bot:
         self.paper_bal = st.get("pb", self.cfg.PAPER_START_SOL)
         self.my_wallets = st.get("mw") or []
         self.snipe.update(st.get("sn") or {})
-        if not st.get("auto"):                # Umstellung auf Vollautomatik: Sniper einmalig an
-            self.snipe["on"] = True
+        if (st.get("auto") or 0) < 2:          # Brain übernimmt die Automatik; blindes Sniping aus
+            self.snipe["on"] = False
         for d in st.get("trades") or []:        # offene Trades nach Neustart weiterführen
             try:
                 t = Trade(**d)
@@ -355,6 +370,10 @@ class Bot:
             try:
                 async with self.session.ws_connect(FEED_URL, heartbeat=30, max_msg_size=0) as ws:
                     await ws.send_str(json.dumps({"method": "subscribeNewToken"}))
+                    self.feed_ws = ws
+                    keys = [m for m, c in self.coins.items() if not c.external]
+                    for i in range(0, len(keys), 50):
+                        await ws.send_str(json.dumps({"method": "subscribeTokenTrade", "keys": keys[i:i + 50]}))
                     self.feed_ok, backoff = True, 2
                     async for msg in ws:
                         if msg.type != aiohttp.WSMsgType.TEXT:
@@ -363,11 +382,14 @@ class Bot:
                             m = json.loads(msg.data)
                         except ValueError:
                             continue
-                        if m.get("txType") == "create":
+                        tx = m.get("txType")
+                        if tx == "create":
                             self.on_launch(m)
+                        elif tx in ("buy", "sell"):
+                            await self.on_trade(m)
             except Exception as e:  # noqa: BLE001
                 log.warning("Feed: %s", type(e).__name__)
-            self.feed_ok = False
+            self.feed_ok, self.feed_ws = False, None
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 60)
 
@@ -384,14 +406,49 @@ class Bot:
         c = Coin(m, time.time())
         self.coins[m["mint"]] = c
         self.day_tracked += 1
+        rep = self.dev_rep.setdefault(c.dev or "?", {"n": 0, "best": 0.0})
+        c.dev_prev = dict(rep)
+        rep["n"] += 1
+        self.ws_send({"method": "subscribeTokenTrade", "keys": [c.mint]})
+        if c.uri:
+            asyncio.get_running_loop().create_task(self.load_meta(c))
         sn = self.snipe
-        if sn["on"] and not self.paused and sn["dev_min"] <= c.dev_sol <= sn["dev_max"]:
+        if sn["on"] and not self.paused and sn["dev_min"] <= c.dev_sol <= sn["dev_max"] \
+                and c.dev_prev.get("n", 0) < 3:
             now = time.time()
             self.snipe_times = [t for t in self.snipe_times if now - t < 3600]
             if len(self.snipe_times) < sn["max_hour"]:
                 self.snipe_times.append(now)
                 asyncio.get_running_loop().create_task(
                     self.open_trade(c, "snipe", sn["ex"], f"Sniper-Regel (Dev {c.dev_sol:.2f} SOL)", sol=sn["sol"]))
+
+    def ws_send(self, msg):
+        ws = self.feed_ws
+        if ws is not None and not ws.closed:
+            asyncio.get_running_loop().create_task(ws.send_str(json.dumps(msg)))
+
+    async def load_meta(self, c):
+        async with self.meta_sem:
+            try:
+                c.meta = await fetch_meta(self.session, c.uri) or {}
+            except Exception:  # noqa: BLE001
+                c.meta = {}
+
+    async def on_trade(self, m):
+        c = self.coins.get(m.get("mint"))
+        if not c or (m.get("pool") or "pump") != "pump":
+            return
+        now = time.time()
+        c.flow.add(m, now, c.created, c.dev, self.book)
+        try:
+            mc, vsol = float(m.get("marketCapSol") or 0), float(m.get("vSolInBondingCurve") or 0)
+        except (TypeError, ValueError):
+            return
+        if 5 <= mc <= 2000 and now - c.last_stream >= 1.0:
+            c.last_stream = now
+            c.missing_since = 0.0
+            c.add(now, mc, max(0.0, vsol - 30))
+            await self.on_sample(c, now)
 
     # ------------------------------------------------------------------ Kurse (Herzstück)
     async def curve_loop(self):
@@ -408,8 +465,12 @@ class Bot:
                 keys = {}
                 for mint, c in self.coins.items():
                     gap = trade_gap if mint in self.trades else (young_gap if c.age(now) < 120 else old_gap)
+                    if now - c.last_stream < max(gap, 8):      # Live-Stream liefert schon Kurse
+                        continue
                     if now - c.last_poll >= gap:
                         keys[mint] = c.curve
+                for c in list(self.coins.values()):
+                    self.maybe_finish(c, now)
                 if not keys:
                     continue
                 res = await self.hel.curves(keys)
@@ -427,7 +488,6 @@ class Bot:
                         await self.on_sample(c, now)
                     elif c.age(now) > 30:
                         c.missing_since = c.missing_since or now
-                    self.maybe_finish(c, now)
             except Exception as e:  # noqa: BLE001
                 log.exception("Kurs-Loop: %s", e)
 
@@ -437,19 +497,41 @@ class Bot:
         gone = c.missing_since and now - c.missing_since > 20
         if age > self.cfg.REC_MAX_S or dead or gone:
             if len(c.samples) >= 4 and c.mint not in {r.get("m") for r in list(self.recs)[-50:]}:
-                self.recs.append({"t0": c.created, "m": c.mint, "c": c.curve, "s": c.rel()})
+                rec = {"t0": c.created, "m": c.mint, "c": c.curve, "s": c.rel(), "d": c.dev}
+                if c.snaps:
+                    rec["f"] = {str(a): f for a, f in c.snaps.items()}
+                self.recs.append(rec)
+                if c.samples and c.dev:
+                    rep = self.dev_rep.setdefault(c.dev, {"n": 1, "best": 0.0})
+                    rep["best"] = round(max(rep["best"], c.peak / (c.samples[0][1] or 28)), 2)
             if c.mint in self.trades:
                 if gone:       # migriert/verschwunden: Trade zum letzten Kurs schließen
                     t = self.trades[c.mint]
                     asyncio.get_running_loop().create_task(self.sell(t, 1.0, "Coin verlässt Curve", c.mc, now))
                 return
-            self.coins.pop(c.mint, None)
+            if self.coins.pop(c.mint, None) is not None:
+                self.ws_send({"method": "unsubscribeTokenTrade", "keys": [c.mint]})
 
     async def on_sample(self, c, now):
         t = self.trades.get(c.mint)
         if t:
             await self.trade_tick(t, c, now)
             return
+        if c.external:
+            return
+        age = c.age(now)
+        for a in brain.AGES:
+            if a not in c.snaps and a <= age < a + 20:
+                f = brain.features(c, now, {c.dev: c.dev_prev})
+                c.snaps[a] = f
+                w = (self.brain_rep or {}).get("weights")
+                thr = (self.brain_rep or {}).get("thr") or brain.PRIOR_THR
+                c.score, c.why = brain.analyse(f, w)
+                c.pct = brain.to_pct(c.score, thr)
+                if self.cfg.SRC_BRAIN and not c.bought and not self.stopping and not self.paused \
+                        and c.score >= thr and not f["dev_sold"]:
+                    good = [x[2:] for x in c.why if x.startswith("✅")][:3]
+                    await self.open_trade(c, "brain", "schnell", f"Brain {c.pct}/100 · " + ", ".join(good))
         if c.bought or self.stopping or self.paused:
             return
         # Quelle 1: Muster aus dem Labor
@@ -595,6 +677,36 @@ class Bot:
             except Exception as e:  # noqa: BLE001
                 log.exception("Labor: %s", e)
             await asyncio.sleep(60)
+
+    # ------------------------------------------------------------------ Brain
+    async def brain_loop(self):
+        await asyncio.sleep(90)
+        if not any(v["n"] > 1 for v in self.dev_rep.values()):
+            for r in list(self.recs):               # Dev-Ruf aus dem Gedächtnis aufbauen
+                d = r.get("d")
+                if d and r.get("s"):
+                    rep = self.dev_rep.setdefault(d, {"n": 0, "best": 0.0})
+                    rep["n"] += 1
+                    first = r["s"][0][1] or 28
+                    rep["best"] = round(max(rep["best"], max(x[1] for x in r["s"]) / first), 2)
+        last_active = None
+        while True:
+            try:
+                rep = await asyncio.to_thread(brain.learn, list(self.recs), self.cost())
+                self.brain_rep = rep
+                if rep.get("test"):
+                    log.info("BRAIN %d Aufnahmen | Schwelle %.2f | Test %s | %s", rep["rows"], rep["thr"],
+                             rep["test"], [(i["text"], i["vs"]) for i in rep["insights"][:4]])
+                if last_active is not None and rep["active"] != last_active:
+                    await self.event("info", "🧠 Brain: " + (
+                        f"Auswahl war im Prüf-Zeitraum im Plus (Ø {rep['test']['avg']:+.1f}% pro Trade)."
+                        if rep["active"] else "Auswahl im Prüf-Zeitraum nicht mehr im Plus – lernt weiter."))
+                last_active = rep["active"]
+                for k in [k for k, v in self.dev_rep.items() if v["n"] <= 1 and v["best"] < 2][:-20000]:
+                    self.dev_rep.pop(k, None)
+            except Exception as e:  # noqa: BLE001
+                log.exception("Brain: %s", e)
+            await asyncio.sleep(15 * 60)
 
     # ------------------------------------------------------------------ Smart Money
     def rank_wallets(self):
@@ -803,10 +915,16 @@ class Bot:
         for sid in AUTO:
             name = SOURCES[sid]
             ps, ls = self.st(sid, "paper"), self.st(sid, "live")
-            src = {"id": sid, "name": name, "on": getattr(c, "SRC_LAB" if sid == "lab" else "SRC_SMART"),
+            src = {"id": sid, "name": name, "on": getattr(c, {"brain": "SRC_BRAIN", "lab": "SRC_LAB"}.get(sid, "SRC_SMART")),
                    "paper": ps.view(), "live": ls.view(), "passed": ps.passed(c),
                    "need": c.GATE_MIN_TRADES, "pf": c.GATE_MIN_PF}
-            if sid == "lab":
+            if sid == "brain":
+                r = self.brain_rep or {}
+                src["brain"] = {"rows": r.get("rows", 0), "need": r.get("need", 150), "test": r.get("test"),
+                                "train": r.get("train"), "insights": r.get("insights", []), "base": r.get("base"),
+                                "active": r.get("active", False), "t": r.get("t"),
+                                "live": sum(1 for x in self.coins.values() if x.flow.buys)}
+            elif sid == "lab":
                 r = self.lab_res or {}
                 src["lab"] = {"best": self.lab_best, "recs": len(self.recs), "need": c.LAB_MIN_RECS,
                               "tested": len(lab.GRID), "profitable": r.get("profitable"),
@@ -824,7 +942,8 @@ class Bot:
         def item(x):
             return {"m": x.mint, "s": x.symbol, "n": x.name, "age": int(x.age(now)), "mc": round(x.mc, 1),
                     "chg": round(x.chg(10 ** 9), 1), "d1": round(x.chg(60), 1), "fl": round(x.inflow(20), 2),
-                    "dev": round(x.dev_sol, 2), "sp": x.spark(), "own": x.mint in self.trades, "ext": x.external}
+                    "dev": round(x.dev_sol, 2), "sp": x.spark(), "own": x.mint in self.trades, "ext": x.external,
+                    "sc": x.pct, "b": len(x.flow.buyers), "ds": x.flow.dev_sold}
         live_coins = [x for x in self.coins.values() if x.samples]
         feed = {"new": [item(x) for x in sorted(live_coins, key=lambda x: -x.created)[:40]],
                 "hot": [item(x) for x in sorted((x for x in live_coins if x.mc >= 32),
@@ -989,7 +1108,15 @@ class Bot:
                     x.meta = await fetch_meta(self.session, x.uri) or {}
                 asyncio.get_running_loop().create_task(load_meta())
             t = self.trades.get(co.mint)
-            return web.json_response({"m": co.mint, "s": co.symbol, "n": co.name, "age": int(co.age()),
+            an = None
+            if not co.external and co.flow.buys:
+                f = brain.features(co, time.time(), {co.dev: co.dev_prev})
+                w = (self.brain_rep or {}).get("weights")
+                thr = (self.brain_rep or {}).get("thr") or brain.PRIOR_THR
+                sc, why = brain.analyse(f, w)
+                an = {"pct": brain.to_pct(sc, thr), "why": why, "f": f, "learned": bool(w),
+                      "at_buy": co.pct}
+            return web.json_response({"an": an, "m": co.mint, "s": co.symbol, "n": co.name, "age": int(co.age()),
                                       "ext": co.external, "mc": round(co.mc, 2), "peak": round(co.peak, 2),
                                       "dev": co.dev_sol, "fl": round(co.inflow(20), 2), "d1": round(co.chg(60), 1),
                                       "chg": round(co.chg(10 ** 9), 1), "pts": co.rel()[-240:],

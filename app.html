@@ -36,6 +36,7 @@ button{font-family:inherit}
 .seg button{flex:1;border:0;background:none;color:var(--mut);min-height:38px;border-radius:9px;font-weight:800;font-size:13.5px}
 .seg button.on{background:var(--p3);color:var(--ink)}
 .coin{display:grid;grid-template-columns:34px minmax(0,1fr) 74px auto;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--ln);cursor:pointer}
+.av.sc{color:#08090b;font-size:13px}.av.sc.g{background:var(--ac)}.av.sc.a{background:var(--am)}.av.sc.r{background:var(--rd);color:#fff}
 .av{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:800;font-size:14px;color:#08090b}
 .coin .nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .coin .sub{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -123,13 +124,15 @@ details summary{cursor:pointer;color:var(--mut);font-weight:700;padding:6px 2px;
       <div class="kpi"><span>Heute</span><b id="k3">0</b></div></div></div>
     <h2>Offen</h2><div id="open"></div>
     <h2>Verlauf <small id="hsum"></small></h2>
-    <div class="filters" id="hfilt"><button data-f="all" class="on">Alle</button><button data-f="manual">✋ Manuell</button><button data-f="copy">📋 Copy</button><button data-f="snipe">🎯 Sniper</button><button data-f="auto">🧠 Auto</button><button data-f="live">Live</button></div>
+    <div class="filters" id="hfilt"><button data-f="all" class="on">Alle</button><button data-f="manual">✋ Manuell</button><button data-f="copy">📋 Copy</button><button data-f="snipe">🎯 Sniper</button><button data-f="brain">🧠 Brain</button><button data-f="auto">🧪 Muster/Smart</button><button data-f="live">Live</button></div>
     <div class="card list" id="hist" style="padding:2px 14px"></div>
   </section>
 
   <!-- AUTO -->
   <section class="page" id="p-auto">
-    <h2 style="margin-top:2px">📋 Copy-Trading <small>Wallets, die du kopieren willst</small></h2>
+    <h2 style="margin-top:2px">🧠 Automatik <small>live erst nach bestandenem Papier-Test</small></h2>
+    <div id="ai"></div>
+    <h2>📋 Copy-Trading <small>Wallets, die du kopieren willst</small></h2>
     <div class="card">
       <form id="wform"><input id="wa" placeholder="Wallet-Adresse" style="width:100%;text-align:left" autocomplete="off" spellcheck="false">
         <div class="btns"><input id="wl" placeholder="Name" style="width:auto;text-align:left"><input id="ws" inputmode="decimal" placeholder="SOL" value="0.02"><select id="wx"></select></div>
@@ -139,8 +142,7 @@ details summary{cursor:pointer;color:var(--mut);font-weight:700;padding:6px 2px;
     </div>
     <h2>🎯 Sniper-Regel</h2>
     <div class="card" id="snipe"></div>
-    <h2>🧠 KI-Quellen <small>handeln erst nach bestandenem Test</small></h2>
-    <div id="ai"></div>
+    
   </section>
 
   <!-- KONTO -->
@@ -179,7 +181,8 @@ const sol=(v,d=4)=>(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(d);
 const pc=v=>(v>0?'+':'')+(Math.round(v*10)/10)+'%';
 const T=s=>s<60?s+'s':s<3600?Math.floor(s/60)+'m':Math.floor(s/3600)+'h';
 const ago=t=>T(Math.max(0,Math.floor(Date.now()/1000-t)));
-const SRC={manual:'✋ Manuell',copy:'📋 Copy',snipe:'🎯 Sniper',lab:'🧠 Muster',smart:'👛 Smart'};
+const SRC={manual:'✋ Manuell',copy:'📋 Copy',snipe:'🎯 Sniper',brain:'🧠 Brain',lab:'🧪 Muster',smart:'👛 Smart'};
+const scCls=v=>v==null?'':v>=70?'g':v>=40?'a':'r';
 const usd=mc=>S&&S.sol_usd?'$'+(mc*S.sol_usd>=1000?(mc*S.sol_usd/1000).toFixed(1)+'k':Math.round(mc*S.sol_usd)):'';
 const hue=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))%360;return h};
 
@@ -199,8 +202,8 @@ function spark(pts,w=74,h=28){if(!pts||pts.length<2)return `<svg viewBox="0 0 ${
 
 function coinRow(x){
   return `<div class="coin" tabindex="0" data-m="${esc(x.m)}">
-    <div class="av" style="background:hsl(${hue(x.m)} 70% 62%)">${esc((x.s||'?')[0].toUpperCase())}</div>
-    <div><div class="nm">${esc(x.s)} ${x.own?'<span class="chip g">im Depot</span>':''}</div><div class="sub n">${x.ext?'extern':T(x.age)} · Dev ${x.dev}${x.n&&x.n!==x.s?' · '+esc(x.n):''}</div></div>
+    ${x.sc==null?`<div class="av" style="background:var(--p2);color:var(--mut);font-size:11px">${x.ext?'CA':'…'}</div>`:`<div class="av sc ${scCls(x.sc)}">${x.sc}</div>`}
+    <div><div class="nm">${esc(x.s)} ${x.own?'<span class="chip g">im Depot</span>':''}${x.ds?' <span class="chip r">Dev raus</span>':''}</div><div class="sub n">${x.ext?'extern':T(x.age)} · ${x.b} Käufer${x.n&&x.n!==x.s?' · '+esc(x.n):''}</div></div>
     ${spark(x.sp)}
     <div class="rt"><div class="mc n">${x.mc} SOL</div><div class="n"><span class="chip ${x.d1>0?'g':x.d1<0?'r':''}">${pc(x.d1)}</span>${x.fl>0.3?` <span class="chip a">💧${x.fl}</span>`:''}</div></div>
   </div>`;
@@ -215,7 +218,7 @@ function render(){
   // Live-Feed
   const list=S.feed[feedTab];
   $('feed').innerHTML=list.length?list.map(coinRow).join(''):'<div class="empty">Warte auf neue Coins …</div>';
-  $('feednote').textContent=feedTab==='new'?`${S.rec.seen} Launches heute · ${S.rec.tracking} live verfolgt. Tippe einen Coin für Chart und Kauf.`
+  $('feednote').textContent=feedTab==='new'?`${S.rec.seen} Launches heute · ${S.rec.tracking} live analysiert. Zahl links = Brain-Score (ab 70 kauft das Brain). Tippe für die Analyse.`
     :'Coins mit dem stärksten Anstieg + Geldfluss der letzten Minute.';
   // Portfolio
   const val=S.trades.reduce((a,t)=>a+t.value,0);
@@ -247,9 +250,12 @@ function render(){
     <div class="set"><label>Einsatz (SOL)</label><input id="sn_sol" inputmode="decimal" value="${sn.sol}"></div>
     <div class="set"><label>Max. Snipes pro Stunde</label><input id="sn_max_hour" inputmode="numeric" value="${sn.max_hour}"></div>
     <div class="set"><label>Ausstieg</label><select id="sn_ex" style="width:auto">${exOpts(sn.ex)}</select></div>
-    <p class="note">Läuft automatisch. Live erst, wenn der Sniper auf Papier 30 Trades mit Profitfaktor ≥ 1,3 schafft.</p>`;
+    <p class="note">Kauft blind beim Launch (nur Devs ohne Serien-Launches). Das Brain ist meist besser, weil es erst analysiert. Live erst nach bestandenem Papier-Test.</p>`;
   $('ai').innerHTML=S.sources.map(s=>{const p=s.paper;let line;
-    if(s.id==='lab'){const L=s.lab;line=L.best?esc(L.best.label):L.recs<L.need?`Sammelt Daten (${L.recs}/${L.need})`:`${L.tested} Strategien getestet, noch keine bewiesen – testet die beste Kandidatin auf Papier.`}
+    if(s.id==='brain'){const Bn=s.brain;line=Bn.rows<Bn.need?`Lernt gerade: ${Bn.rows}/${Bn.need} Analysen mit Ergebnis gesammelt. Kauft bis dahin nach Grundregeln (Papier).`
+      :Bn.test?`Prüfung an neuen Daten: ${Bn.test.n} Käufe, Ø ${pc(Bn.test.avg)} pro Trade (alle Coins Ø ${pc(Bn.test.all)}). ${Bn.active?'✅ im Plus':'❌ noch nicht im Plus'}`:'Wertet aus …';
+      if(Bn.insights&&Bn.insights.length)line+=`<div style="margin-top:8px">`+Bn.insights.slice(0,6).map(i=>`<div class="row" style="font-size:12.5px;padding:3px 0"><span>${esc(i.text)}</span><b class="n ${i.vs>0?'g':'r'}">${i.vs>0?'+':''}${i.vs}%</b></div>`).join('')+`<div class="note" style="margin-top:2px">Wirkung auf das Ergebnis im Vergleich zum Durchschnitt (${Bn.insights.length} stärkste Merkmale)</div></div>`}
+    else if(s.id==='lab'){const L=s.lab;line=L.best?esc(L.best.label):L.recs<L.need?`Sammelt Daten (${L.recs}/${L.need})`:`${L.tested} Strategien getestet, noch keine bewiesen – testet die beste Kandidatin auf Papier.`}
     else{const M=s.smart;line=M.wallets?`Kopiert ${M.wallets} automatisch gefundene Wallets.`:`Sucht Wallets (${M.checked} Coins geprüft, ${M.book} im Buch).`}
     return `<div class="card"><div class="row"><b>${s.name}</b><span class="chip ${s.passed?'g':s.on?'a':''}">${!s.on?'Aus':s.passed?'Bestanden':'Papier-Test'}</span></div>
       <div class="note" style="color:#cfd5de">${line}</div><div class="bar"><i style="width:${Math.min(100,p.trades/s.need*100)}%"></i></div>
@@ -262,7 +268,7 @@ function render(){
   const rows=[['manual','✋ Manuell'],['copy','📋 Copy'],['snipe','🎯 Sniper']].map(([k,n])=>[n,S.user[k].paper,S.user[k].live]).concat(S.sources.map(s=>[s.name,s.paper,s.live]));
   $('srcstats').innerHTML=rows.map(([n,p,l])=>`<div class="it"><span class="s">${n}</span><span class="v n ${p.net>0?'g':p.net<0?'r':''}">${sol(p.net,3)}</span>
     <span class="w n">${p.trades} Papier-Trades · ${p.win}% Treffer · PF ${p.pf}</span><span class="t n">${l.trades?'Live '+sol(l.net,3):''}</span></div>`).join('');
-  const L=S.sources[0].lab,R=S.rec;
+  const L=(S.sources.find(s=>s.id==='lab')||{}).lab||{},R=S.rec;
   $('labinfo').innerHTML=`<div class="kpis n"><div class="kpi"><span>Gedächtnis</span><b>${R.recs}</b></div><div class="kpi"><span>Live verfolgt</span><b>${R.tracking}</b></div><div class="kpi"><span>Helius heute</span><b>${Math.round(R.helius/R.budget*100)}%</b></div></div>
     <div class="note">${L.t?`Labor: ${L.tested} Strategien getestet, ${L.profitable||0} profitabel. Beste Familien: `+Object.entries(L.families||{}).map(([f,v])=>`${f} ${pc(v)}`).join(' · '):'Labor startet bald.'}</div>`;
   $('events').innerHTML=S.events.slice(0,20).map(e=>`<div class="it" style="grid-template-columns:3em minmax(0,1fr)"><span class="t n" style="text-align:left">${new Date(e.t*1000).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})}</span><span style="white-space:pre-line;font-size:12.5px">${esc(e.text)}</span></div>`).join('')||'<div class="empty">–</div>';
@@ -303,6 +309,11 @@ function renderCoin(){const d=curData,me=d.meta||{},p=d.pos,live=S.mode==='live'
     ${me.description?`<p class="note" style="margin-top:0">${esc(me.description)}</p>`:''}
     <div class="links">${me.twitter?`<a href="${esc(me.twitter)}" target="_blank" rel="noopener">𝕏</a>`:''}${me.telegram?`<a href="${esc(me.telegram)}" target="_blank" rel="noopener">Telegram</a>`:''}${me.website?`<a href="${esc(me.website)}" target="_blank" rel="noopener">Web</a>`:''}
       <a href="https://axiom.trade/meme/${esc(d.m)}" target="_blank" rel="noopener">Axiom ↗</a><a href="https://pump.fun/coin/${esc(d.m)}" target="_blank" rel="noopener">pump.fun ↗</a></div>
+    ${d.an?`<div class="card"><div class="row"><b>🧠 Brain-Analyse</b><span class="av sc ${scCls(d.an.pct)}" style="width:44px;height:34px">${d.an.pct}</span></div>
+      <div class="note" style="margin-top:2px">${d.an.learned?'gelernte Gewichtung':'Grundregeln – Brain lernt noch'}${d.an.at_buy!=null?` · Score bei Entscheidung: ${d.an.at_buy}`:''}</div>
+      <div class="kpis n" style="margin-top:10px"><div class="kpi"><span>Käufer</span><b>${d.an.f.buyers}</b></div><div class="kpi"><span>Kaufdruck</span><b>${Math.round(d.an.f.bp*100)}%</b></div><div class="kpi"><span>Top 10</span><b>${d.an.f.top10}%</b></div>
+        <div class="kpi"><span>Dev hält</span><b>${d.an.f.dev_pct}%</b></div><div class="kpi"><span>Gewinner-Wallets</span><b>${d.an.f.winners}</b></div><div class="kpi"><span>Dev-Launches</span><b>${d.an.f.dev_n}</b></div></div>
+      <div style="margin-top:8px;font-size:13.5px;line-height:1.7">${d.an.why.length?d.an.why.map(esc).join('<br>'):'<span class="m">Keine auffälligen Merkmale</span>'}</div></div>`:''}
     ${p?`<div class="card pos ${p.pnl>=0?'up':'dn'}"><div class="row"><b>Deine Position</b><span class="pnl n ${p.pnl>=0?'g':'r'}" style="font-size:20px">${p.pending?'…':pc(p.pnl)}</span></div>
       <div class="note n">${p.sol} SOL · Rest ${p.rest}% · ${p.mode==='live'?'LIVE':'Papier'}</div>
       <div class="btns"><button class="btn red sm" data-sell="${esc(d.m)}" data-p="25">25%</button><button class="btn red sm" data-sell="${esc(d.m)}" data-p="50">50%</button><button class="btn red sm" data-sell="${esc(d.m)}" data-p="100">Alles</button></div></div>`:''}

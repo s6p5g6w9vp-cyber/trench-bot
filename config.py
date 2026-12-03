@@ -14,6 +14,7 @@ META = {
     "MAX_OPEN": ("Handel", "Max. offene Trades", ""),
     "MAX_DAILY_LOSS_SOL": ("Handel", "Max. Tagesverlust live (SOL)", "Danach keine echten Käufe mehr bis morgen"),
     "SRC_LAB": ("Quellen", "🧠 Muster aus dem Labor handeln", ""),
+    "SRC_BRAIN": ("Quellen", "🧠 Brain kauft automatisch", "analysiert jeden Coin live und lernt"),
     "SRC_SMART": ("Quellen", "👛 Smart Wallets kopieren", ""),
     "GATE_MIN_TRADES": ("Quellen", "Test: min. Trades je Quelle", "Erst danach darf eine Quelle live handeln"),
     "GATE_MIN_PF": ("Quellen", "Test: min. Profit-Faktor", ""),
@@ -58,12 +59,13 @@ class Settings:
     QUICK_BUYS: str = "0.02,0.05,0.1" # Schnellkauf-Knöpfe in der App
     DEFAULT_EXIT: str = "schnell"     # Standard-Ausstieg für manuelle Käufe
     PAPER_START_SOL: float = 1.0      # Spielgeld im Papier-Konto
-    MAX_OPEN: int = 3
+    MAX_OPEN: int = 5
     MAX_DAILY_LOSS_SOL: float = 0.1
     SLIPPAGE_PCT: int = 25
     PRIORITY_FEE_SOL: float = 0.0005
 
     SRC_LAB: bool = True
+    SRC_BRAIN: bool = True
     SRC_SMART: bool = True
     GATE_MIN_TRADES: int = 30
     GATE_MIN_PF: float = 1.3
