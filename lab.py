@@ -207,3 +207,16 @@ def analyze(recs):
             out.append({"size": label, "cost": round(cost * 100, 1), "worst_avg": round(r[0] * 100, 1),
                         "train": r[2], "test": r[3], "label": r[1]})
     return out
+
+
+def block0(recs, cost, entry_mc=30.0):
+    """Was hätte ein echter Block-0-Sniper verdient? Kauf zum Startpreis (~30 SOL MC, direkt nach dem
+    Dev), Verkauf nach den Ausstiegsregeln über die aufgezeichneten Kurse."""
+    res = {}
+    for ex in EXITS:
+        out = []
+        for r in recs:
+            s = [(0.0, entry_mc, 0.0)] + list(r["s"])
+            out.append(simulate_exit(ex, s, 0, cost))
+        res[ex] = _score(out)
+    return res

@@ -455,6 +455,9 @@ class Bot:
                 res = await asyncio.to_thread(lab.optimize, recs, 15, 8, cost)
                 ana = await asyncio.to_thread(lab.analyze, recs)
                 self.lab_analysis = ana
+                for size, c in (("0,1 SOL", lab.cost_for(0.1)), ("0,5 SOL", lab.cost_for(0.5))):
+                    b0 = await asyncio.to_thread(lab.block0, recs, c + 0.01)   # +1 % für Jito-Tip
+                    log.info("LAB-BLOCK0 %s: %s", size, b0)
                 for a in ana:
                     log.info("LAB-ANALYSE %s (Kosten %.1f%%/Seite): beste Variante Ø %+.1f%% (schlechtere Hälfte) | "
                              "alt %s | neu %s | %s", a["size"], a["cost"], a["worst_avg"], a["train"], a["test"], a["label"])
