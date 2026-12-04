@@ -1,38 +1,19 @@
-"""Trench 2.0 – Einstellungen. Startwerte aus der Render-Umgebung, danach in der App änderbar."""
+"""Einstellungen – alles über Umgebungsvariablen oder eine .env-Datei."""
 import os
-from dataclasses import dataclass, fields, asdict
+from dataclasses import dataclass, fields
 
-SECRETS = {"APP_PASSWORD", "PUMPPORTAL_API_KEY", "WALLET_PUBLIC_KEY", "HELIUS_API_KEY",
-           "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID", "MODE"}
 
-# Gruppe, Beschriftung, Erklärung – für die App
-META = {
-    "BUY_SOL": ("Handel", "Einsatz Auto-Quellen (SOL)", "Muster und Smart Money"),
-    "QUICK_BUYS": ("Handel", "Schnellkauf-Beträge (SOL)", "mit Komma getrennt, z. B. 0.02,0.05,0.1"),
-    "DEFAULT_EXIT": ("Handel", "Standard-Ausstieg", "schnell, geduld, lauf oder manuell"),
-    "PAPER_START_SOL": ("Handel", "Papier-Konto Startguthaben (SOL)", "gilt beim Zurücksetzen"),
-    "MAX_OPEN": ("Handel", "Max. offene Trades", ""),
-    "MAX_DAILY_LOSS_SOL": ("Handel", "Max. Tagesverlust live (SOL)", "Danach keine echten Käufe mehr bis morgen"),
-    "SRC_LAB": ("Quellen", "🧠 Muster aus dem Labor handeln", ""),
-    "SRC_BRAIN": ("Quellen", "🧠 Brain kauft automatisch", "analysiert jeden Coin live und lernt"),
-    "SRC_SMART": ("Quellen", "👛 Smart Wallets kopieren", ""),
-    "GATE_MIN_TRADES": ("Quellen", "Test: min. Trades je Quelle", "Erst danach darf eine Quelle live handeln"),
-    "GATE_MIN_PF": ("Quellen", "Test: min. Profit-Faktor", ""),
-    "SLIPPAGE_PCT": ("Erweitert", "Slippage live (%)", ""),
-    "PRIORITY_FEE_SOL": ("Erweitert", "Priority-Fee (SOL)", ""),
-    "DEV_MAX_SOL": ("Erweitert", "Coins mit Dev-Kauf über … SOL ignorieren", ""),
-    "REC_MAX_S": ("Erweitert", "Coin verfolgen bis (Sek.)", ""),
-    "REC_MAX_COINS": ("Erweitert", "Max. Coins gleichzeitig verfolgen", ""),
-    "LAB_MIN_RECS": ("Erweitert", "Labor: erst ab … Coins testen", ""),
-    "LAB_EVERY_MIN": ("Erweitert", "Labor: testen alle (Min.)", ""),
-    "SMART_EVERY_MIN": ("Erweitert", "Smart Money: suchen alle (Min.)", ""),
-    "SMART_COINS": ("Erweitert", "Smart Money: Coins je Suche", ""),
-    "SMART_MIN_WINS": ("Erweitert", "Smart Money: Wallet braucht min. Gewinner", ""),
-    "SMART_MIN_SCORE": ("Erweitert", "Smart Money: min. Trefferquote", ""),
-    "SMART_MAX_AGE_S": ("Erweitert", "Smart Money: nur Coins bis Alter (Sek.)", ""),
-    "SMART_MAX_DROP": ("Erweitert", "Smart Money: nicht kaufen wenn schon −x vom Hoch", "0.2 = 20 %"),
-    "HELIUS_DAY_BUDGET": ("Erweitert", "Helius-Abfragen pro Tag max.", "Gratis-Plan: ca. 33.000/Tag"),
-}
+def load_dotenv(path=".env"):
+    """Liest eine einfache .env-Datei (KEY=VALUE) ohne Zusatz-Paket."""
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
 def _conv(raw, cur):
@@ -46,66 +27,143 @@ def _conv(raw, cur):
 
 
 @dataclass
-class Settings:
-    APP_PASSWORD: str = ""
-    PUMPPORTAL_API_KEY: str = ""
-    WALLET_PUBLIC_KEY: str = ""
-    HELIUS_API_KEY: str = ""
+class Config:
+    # --- Grundlegendes ---
+    MODE: str = "paper"                # paper = Spielgeld, live = echtes Geld
+    PRIVATE_KEY: str = ""              # nur für live: Base58-Private-Key einer EIGENEN Bot-Wallet
+    RPC_URL: str = ""                  # leer = Helius (wenn Key) sonst öffentlicher Solana-RPC
+    WSS_URL: str = ""                  # WebSocket für den Handelsstrom (leer = passend zu RPC)
+    HELIUS_API_KEY: str = ""           # kostenlos auf helius.dev – deutlich stabiler als der öffentliche RPC
+    APP_PASSWORD: str = ""             # Passwort fürs Dashboard (Benutzername egal)
+    PORT: int = 8080
     TELEGRAM_TOKEN: str = ""
     TELEGRAM_CHAT_ID: str = ""
-    MODE: str = "paper"
 
-    BUY_SOL: float = 0.02             # Einsatz der Auto-Quellen (Muster, Smart Money)
-    QUICK_BUYS: str = "0.02,0.05,0.1" # Schnellkauf-Knöpfe in der App
-    DEFAULT_EXIT: str = "sicher"     # Standard-Ausstieg für manuelle Käufe
-    PAPER_START_SOL: float = 1.0      # Spielgeld im Papier-Konto
-    MAX_OPEN: int = 5
-    MAX_DAILY_LOSS_SOL: float = 0.1
-    SLIPPAGE_PCT: int = 25
+    # --- Einsatz & Risiko ---
+    BUY_SOL: float = 0.01              # Einsatz pro Trade
+    PAPER_START_SOL: float = 1.0       # Startguthaben im Papier-Modus
+    MAX_OPEN: int = 3                  # max. gleichzeitig offene Trades
+    MAX_BUYS_PER_HOUR: int = 10
+    DAILY_LOSS_LIMIT_SOL: float = 0.1  # danach keine Käufe mehr bis Mitternacht (UTC)
+    SLIPPAGE_PCT: int = 15
     PRIORITY_FEE_SOL: float = 0.0001
+    FEE_PCT: float = 1.75              # Gebühren je Kauf/Verkauf (pump.fun + PumpPortal) für Papier-Rechnung
 
-    SRC_LAB: bool = False
-    SRC_BRAIN: bool = False
-    SRC_SMART: bool = False
-    GATE_MIN_TRADES: int = 30
-    GATE_MIN_PF: float = 1.3
+    # --- Lern-Modus (empfohlen) ---
+    AUTO_TUNE: bool = True             # Bot sucht die beste Regel selbst und kauft NUR, wenn sie sich bewährt hat
+    MIN_RECORDINGS: int = 300          # erst ab so vielen aufgezeichneten Coins lernen
+    TUNE_EVERY_MIN: int = 15           # so oft neu lernen
+    TRACK_SECONDS: int = 300           # jeden Coin so lange aufzeichnen
+    TRACK_EVERY: float = 3.0           # Abstand der Aufzeichnungen (Sekunden)
+    MAX_TRACK: int = 400               # max. Coins gleichzeitig aufzeichnen
+    MAX_RECORDINGS: int = 4000         # so viele fertige Aufzeichnungen behalten
 
-    DEV_MAX_SOL: float = 4.0
-    REC_MAX_S: int = 900
-    REC_MAX_COINS: int = 250
-    LAB_MIN_RECS: int = 300
-    LAB_EVERY_MIN: int = 30
+    GUARD_TRADES: int = 6              # Notbremse: nach so vielen Papier-/Live-Trades mit einer Regel …
+    BAN_HOURS: float = 6.0             # … und Verlust wird die Regel so lange gesperrt
+    COPYCAT_HOURS: float = 3.0         # Coin mit gleichem Namen/Symbol so lange nicht nochmal kaufen
 
-    SMART_EVERY_MIN: int = 30
-    SMART_COINS: int = 10
-    SMART_MIN_WINS: int = 2
-    SMART_MIN_SCORE: float = 0.6
-    SMART_MAX_AGE_S: int = 600
-    SMART_MAX_DROP: float = 0.2
+    # --- Einstieg (nur wenn AUTO_TUNE aus ist) ---
+    WATCH_SECONDS: int = 10            # so lange nach dem Launch beobachten (0 = sofort kaufen)
+    MIN_RISE_PCT: float = 10.0         # Market Cap muss in dieser Zeit mind. so stark steigen
+    MAX_RISE_PCT: float = 150.0        # … aber nicht mehr als x % (sonst kauft man die Spitze)
+    MAX_MC_SOL: float = 60.0           # nicht kaufen, wenn Market Cap schon höher ist (SOL)
+    MIN_BUYERS: int = 0                # mind. x verschiedene Käufer
+    MIN_BUY_PRESSURE: float = 0.0      # Anteil Kauf-Volumen mind. (0.6 = 60 %)
+    CLEAN_ONLY: bool = False           # keine Bundles/Sniper-Häufung, kein Großhalter
+    DEV_BUY_MIN_SOL: float = 0.0       # Dev-Kauf beim Launch mind. …
+    DEV_BUY_MAX_SOL: float = 3.0       # … und höchstens (große Dev-Käufe = oft Rug)
+    CHECK_DEV_HOLDS: bool = True       # nicht kaufen, wenn der Dev schon verkauft hat
+    REQUIRE_SOCIALS: bool = False      # nur Coins mit Twitter/Telegram/Website
+    BLACKLIST: str = "test,rug,scam"   # Wörter im Namen/Symbol, die ignoriert werden
+    MAX_WATCH: int = 25                # max. Kauf-Prüfungen gleichzeitig
 
-    HELIUS_DAY_BUDGET: int = 31000
+    # --- Ausstieg (nur wenn AUTO_TUNE aus ist) ---
+    TAKE_PROFIT_PCT: float = 60.0      # Verkauf bei +x %
+    STOP_LOSS_PCT: float = 20.0        # Verkauf bei −x %
+    TRAIL_START_PCT: float = 25.0      # Trailing-Stop aktiv ab +x % …
+    TRAIL_PCT: float = 15.0            # … verkauft dann x % unter dem Hoch
+    MAX_HOLD_SECONDS: int = 300        # spätestens nach x Sekunden verkaufen
+    POLL_SECONDS: float = 2.0          # Kurs offener Trades alle x Sekunden prüfen
 
-    def editable(self):
-        return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in SECRETS}
+    @property
+    def live(self):
+        return self.MODE == "live"
 
-    def set_value(self, name, raw):
-        name = name.upper()
-        if name in SECRETS or not hasattr(self, name):
-            raise KeyError(f"{name} ist nicht änderbar")
-        val = _conv(raw, getattr(self, name))
-        setattr(self, name, val)
-        return val
+    @property
+    def rpc(self):
+        if self.RPC_URL:
+            return self.RPC_URL
+        if self.HELIUS_API_KEY:
+            return f"https://mainnet.helius-rpc.com/?api-key={self.HELIUS_API_KEY}"
+        return "https://api.mainnet-beta.solana.com"
 
-    def overrides(self):
-        base = Settings()
-        return {k: v for k, v in asdict(self).items() if k not in SECRETS and getattr(base, k) != v}
+    @property
+    def wss(self):
+        if self.WSS_URL:
+            return self.WSS_URL
+        if self.RPC_URL.startswith("http"):
+            return "ws" + self.RPC_URL[4:]
+        if self.HELIUS_API_KEY:
+            return f"wss://mainnet.helius-rpc.com/?api-key={self.HELIUS_API_KEY}"
+        return "wss://api.mainnet-beta.solana.com"
+
+    @property
+    def blacklist(self):
+        return [w.strip().lower() for w in self.BLACKLIST.split(",") if w.strip()]
+
+    def public(self):
+        """Einstellungen ohne Geheimnisse – fürs Dashboard."""
+        hidden = {"PRIVATE_KEY", "HELIUS_API_KEY", "APP_PASSWORD", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID", "RPC_URL",
+                  "WSS_URL"}
+        return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in hidden}
 
 
-def load_settings():
-    s = Settings()
-    for f in fields(s):
+# In der App änderbar (ohne Neustart). Gruppe, Beschriftung, Erklärung
+EDITABLE = {
+    "AUTO_TUNE": ("Strategie", "Lern-Modus", "Bot sucht die Regel selbst und kauft nur, wenn sie sich bewährt hat"),
+    "BUY_SOL": ("Risiko", "Einsatz pro Trade (SOL)", ""),
+    "MAX_OPEN": ("Risiko", "Max. offene Trades", ""),
+    "MAX_BUYS_PER_HOUR": ("Risiko", "Max. Käufe pro Stunde", ""),
+    "DAILY_LOSS_LIMIT_SOL": ("Risiko", "Max. Tagesverlust (SOL)", "danach keine Käufe bis Mitternacht (UTC)"),
+    "PRIORITY_FEE_SOL": ("Risiko", "Priority-Fee (SOL)", ""),
+    "SLIPPAGE_PCT": ("Risiko", "Slippage live (%)", ""),
+    "DEV_BUY_MAX_SOL": ("Filter", "Dev-Kauf max. (SOL)", "größere Dev-Käufe = oft Rug"),
+    "BLACKLIST": ("Filter", "Blacklist-Wörter", "mit Komma getrennt"),
+    "COPYCAT_HOURS": ("Filter", "Nachahmer-Sperre (Std.)", "gleicher Name/Symbol nicht nochmal kaufen"),
+    "WATCH_SECONDS": ("Feste Regel", "Einstieg nach (s)", "gilt nur ohne Lern-Modus"),
+    "MIN_RISE_PCT": ("Feste Regel", "Kurs mind. gestiegen (%)", ""),
+    "MAX_RISE_PCT": ("Feste Regel", "Kurs max. gestiegen (%)", ""),
+    "MAX_MC_SOL": ("Feste Regel", "Max. Market Cap (SOL)", ""),
+    "MIN_BUYERS": ("Feste Regel", "Mind. Käufer", ""),
+    "MIN_BUY_PRESSURE": ("Feste Regel", "Mind. Kaufdruck (0–1)", ""),
+    "CLEAN_ONLY": ("Feste Regel", "Keine Bundles/Großhalter", ""),
+    "CHECK_DEV_HOLDS": ("Feste Regel", "Dev muss noch halten", ""),
+    "STOP_LOSS_PCT": ("Feste Regel", "Stop-Loss (%)", ""),
+    "TAKE_PROFIT_PCT": ("Feste Regel", "Take-Profit (%)", ""),
+    "TRAIL_START_PCT": ("Feste Regel", "Trailing ab Gewinn (%)", ""),
+    "TRAIL_PCT": ("Feste Regel", "Trailing-Abstand (%)", "0 = aus"),
+    "MAX_HOLD_SECONDS": ("Feste Regel", "Max. Haltedauer (s)", ""),
+}
+
+
+def set_value(cfg, name, raw):
+    if name not in EDITABLE:
+        raise KeyError(f"{name} ist nicht änderbar")
+    val = _conv(raw, getattr(cfg, name))
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and val < 0:
+        raise ValueError("darf nicht negativ sein")
+    setattr(cfg, name, val)
+    return val
+
+
+def load_config():
+    load_dotenv()
+    c = Config()
+    for f in fields(c):
         raw = os.getenv(f.name)
         if raw not in (None, ""):
-            setattr(s, f.name, _conv(raw, getattr(s, f.name)))
-    s.MODE = "live" if str(s.MODE).lower() == "live" else "paper"
-    return s
+            setattr(c, f.name, _conv(raw, getattr(c, f.name)))
+    c.MODE = "live" if c.MODE.strip().lower() == "live" else "paper"
+    if c.live and not c.PRIVATE_KEY:
+        raise SystemExit("MODE=live braucht PRIVATE_KEY (Private Key einer eigenen Bot-Wallet).")
+    return c

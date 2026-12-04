@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.env
+state.json
+state.json.tmp
+tests/_state.json
+.venv/
+recordings.json.gz
+recordings.json.gz.tmp
+tests/_rec.json.gz

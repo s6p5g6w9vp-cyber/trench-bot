@@ -1,10 +1,12 @@
-"""Kostenloser Live-Handelsstrom: jede Kauf/Verkauf-Transaktion der verfolgten Coins.
+"""Kostenloser Live-Handelsstrom: jeder Kauf/Verkauf der verfolgten Coins.
 
-Nutzt den öffentlichen Solana-RPC-WebSocket (logsSubscribe je Coin) und dekodiert das
-TradeEvent von pump.fun direkt aus den Programm-Logs. Kein API-Key, keine Kosten.
+Abonniert per Solana-RPC-WebSocket (logsSubscribe) die Logs jedes verfolgten Coins und
+dekodiert das TradeEvent von pump.fun direkt daraus. Funktioniert mit dem öffentlichen RPC
+(kein Key) und mit Helius (stabiler).
 """
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import struct
@@ -12,10 +14,10 @@ import time
 
 import aiohttp
 
-log = logging.getLogger("trench")
-PUBLIC_WSS = "wss://api.mainnet-beta.solana.com"
-TRADE_DISC = bytes.fromhex("bddb7fd34ee661ee")         # sha256("event:TradeEvent")[:8]
+log = logging.getLogger("stream")
+TRADE_DISC = hashlib.sha256(b"event:TradeEvent").digest()[:8]
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+SUPPLY = 1_000_000_000
 
 
 def b58(b: bytes) -> str:
@@ -24,109 +26,148 @@ def b58(b: bytes) -> str:
     while n:
         n, r = divmod(n, 58)
         out = B58[r] + out
-    pad = len(b) - len(b.lstrip(b"\0"))
-    return "1" * pad + out
+    return "1" * (len(b) - len(b.lstrip(b"\0"))) + out
 
 
 def decode_trade(raw: bytes):
-    """pump.fun TradeEvent → dict im selben Format wie der PumpPortal-Stream."""
-    if len(raw) < 8 + 32 + 8 + 8 + 1 + 32 + 8 + 8 + 8 or raw[:8] != TRADE_DISC:
+    """pump.fun TradeEvent → dict oder None."""
+    if len(raw) < 129 or raw[:8] != TRADE_DISC:
         return None
-    o = 8
-    mint = b58(raw[o:o + 32]); o += 32
-    sol, tok = struct.unpack_from("<QQ", raw, o); o += 16
-    is_buy = raw[o] == 1; o += 1
-    user = b58(raw[o:o + 32]); o += 32
-    _ts, vsol, vtok = struct.unpack_from("<qQQ", raw, o)
+    mint = b58(raw[8:40])
+    sol, tok = struct.unpack_from("<QQ", raw, 40)
+    is_buy = raw[56] == 1
+    user = b58(raw[57:89])
+    _ts, vsol, vtok = struct.unpack_from("<qQQ", raw, 89)
     if not vtok:
         return None
-    return {"mint": mint, "txType": "buy" if is_buy else "sell", "solAmount": sol / 1e9,
-            "tokenAmount": tok / 1e6, "traderPublicKey": user,
-            "vSolInBondingCurve": vsol / 1e9, "marketCapSol": (vsol / 1e9) / (vtok / 1e6) * 1e9, "pool": "pump"}
+    return {"mint": mint, "buy": is_buy, "sol": sol / 1e9, "tokens": tok / 1e6, "user": user,
+            "mc": (vsol / 1e9) / (vtok / 1e6) * SUPPLY, "v_sol": vsol / 1e9, "v_tok": vtok / 1e6}
+
+
+def trades_from_logs(logs):
+    for line in logs or ():
+        if line.startswith("Program data: "):
+            try:
+                ev = decode_trade(base64.b64decode(line[14:]))
+            except (ValueError, struct.error):
+                ev = None
+            if ev:
+                yield ev
 
 
 class TradeStream:
-    def __init__(self, session, url=None, max_subs=90):
-        self.s = session
-        self.url = url or PUBLIC_WSS
-        self.max_subs = max_subs
+    """Hält für jeden gewünschten Mint ein logsSubscribe-Abo und meldet jeden Trade."""
+
+    def __init__(self, session, url, max_subs=90):
+        self.s, self.url, self.max_subs = session, url, max_subs
         self.ok = False
         self.events = 0
         self.errors = 0
-        self.subs = {}            # Abo-ID -> Mint
-        self.by_mint = {}         # Mint -> Abo-ID
+        self.by_mint = {}
+        self.sub_t = {}           # Mint -> Zeitpunkt des (letzten) Abos
 
-    async def run(self, wanted, on_trade):
-        """wanted(): aktuelle Liste der Mints; on_trade(dict): Rückruf je Trade."""
+    def covered_since(self, mint):
+        """Seit wann kommen die Trades dieses Mints lückenlos an (oder None)."""
+        return self.sub_t.get(mint) if self.ok and mint in self.by_mint else None
+
+    async def run(self, wanted, on_trade, stop: asyncio.Event):
         backoff = 3
-        while True:
+        while not stop.is_set():
             try:
                 async with self.s.ws_connect(self.url, heartbeat=25, max_msg_size=0) as ws:
-                    self.subs, self.by_mint, pend, nid = {}, {}, {}, 0
+                    subs, pend, nid, seen = {}, {}, 0, {}
+                    self.by_mint, self.sub_t = {}, {}
                     self.ok, backoff = True, 3
-                    seen = []
+                    log.info("Handelsstrom verbunden")
 
                     async def sync():
                         nonlocal nid
                         while True:
                             want = list(wanted())[: self.max_subs]
-                            ws_set = set(want)
+                            want_set = set(want)
                             for m in want:
                                 if m not in self.by_mint and m not in pend.values():
                                     nid += 1
                                     pend[nid] = m
-                                    await ws.send_str(json.dumps({"jsonrpc": "2.0", "id": nid, "method": "logsSubscribe",
-                                                                  "params": [{"mentions": [m]}, {"commitment": "processed"}]}))
+                                    await ws.send_str(json.dumps({
+                                        "jsonrpc": "2.0", "id": nid, "method": "logsSubscribe",
+                                        "params": [{"mentions": [m]}, {"commitment": "processed"}]}))
                                     await asyncio.sleep(0.05)
                             for m, sid in list(self.by_mint.items()):
-                                if m not in ws_set:
+                                if m not in want_set:
                                     nid += 1
                                     self.by_mint.pop(m, None)
-                                    self.subs.pop(sid, None)
-                                    await ws.send_str(json.dumps({"jsonrpc": "2.0", "id": nid, "method": "logsUnsubscribe",
-                                                                  "params": [sid]}))
-                            await asyncio.sleep(1)
+                                    self.sub_t.pop(m, None)
+                                    subs.pop(sid, None)
+                                    await ws.send_str(json.dumps({"jsonrpc": "2.0", "id": nid,
+                                                                  "method": "logsUnsubscribe", "params": [sid]}))
+                            await asyncio.sleep(0.5)
 
                     task = asyncio.create_task(sync())
                     try:
                         async for msg in ws:
-                            if msg.type != aiohttp.WSMsgType.TEXT:
+                            if stop.is_set() or msg.type != aiohttp.WSMsgType.TEXT:
                                 break
                             d = json.loads(msg.data)
                             if "id" in d and d["id"] in pend:
                                 m = pend.pop(d["id"])
                                 if "result" in d:
-                                    self.subs[d["result"]] = m
+                                    subs[d["result"]] = m
                                     self.by_mint[m] = d["result"]
+                                    self.sub_t[m] = time.time()
                                 else:
                                     self.errors += 1
                                 continue
                             if d.get("method") != "logsNotification":
                                 continue
                             v = d["params"]["result"]["value"]
-                            if v.get("err"):
-                                continue
                             sig = v.get("signature")
-                            if sig in seen:
+                            if v.get("err") or sig in seen:
                                 continue
-                            seen.append(sig)
-                            if len(seen) > 500:
-                                del seen[:250]
-                            for line in v.get("logs") or ():
-                                if line.startswith("Program data: "):
-                                    try:
-                                        ev = decode_trade(base64.b64decode(line[14:]))
-                                    except (ValueError, struct.error):
-                                        ev = None
-                                    if ev:
-                                        self.events += 1
-                                        ev["t"] = time.time()
-                                        await on_trade(ev)
+                            seen[sig] = 1
+                            if len(seen) > 2000:
+                                seen = dict(list(seen.items())[-1000:])
+                            now = time.time()
+                            for ev in trades_from_logs(v.get("logs")):
+                                self.events += 1
+                                ev["t"] = now
+                                ev["sig"] = sig
+                                await on_trade(ev)
                     finally:
                         task.cancel()
-                    log.info("Trade-Stream: Verbindung vom Server beendet – verbinde neu")
+                    log.info("Handelsstrom: Verbindung beendet – verbinde neu")
             except Exception as e:  # noqa: BLE001
-                log.warning("Trade-Stream: %s %s", type(e).__name__, str(e)[:80])
+                log.warning("Handelsstrom: %s %s", type(e).__name__, str(e)[:100])
             self.ok = False
-            await asyncio.sleep(backoff)
-            backoff = min(backoff * 2, 120)
+            if not stop.is_set():
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 120)
+
+
+class MultiStream:
+    """Mehrere Handelsquellen zusammen (z. B. PumpPortal + Solana-RPC). Doppelte Trades filtert der Bot."""
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    @property
+    def ok(self):
+        return any(s.ok for s in self.streams)
+
+    @property
+    def events(self):
+        return sum(s.events for s in self.streams)
+
+    @property
+    def by_mint(self):
+        out = {}
+        for s in self.streams:
+            out.update(s.by_mint)
+        return out
+
+    def covered_since(self, mint):
+        ts = [t for t in (s.covered_since(mint) for s in self.streams) if t is not None]
+        return min(ts) if ts else None
+
+    def sources(self):
+        return [(type(s).__name__, s.ok, s.events) for s in self.streams]

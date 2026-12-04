@@ -2,265 +2,424 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0f12">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Sniper">
-<meta name="theme-color" content="#05070a">
-<link rel="apple-touch-icon" href="/icon.png">
-<link rel="manifest" href="/manifest.json">
-<title>Trench Sniper</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<title>Meme Sniper</title>
 <style>
-/* VOICE: Zielfernrohr – ruhig, präzise, ein einziger Job
-   IDEA: Ein Fadenkreuz in der Mitte: Sniper an/aus, darum herum nur, was zählt
-   PICTURE: Großer runder Schalter mit Fadenkreuz, darunter Regel als Chips, offene Ziele, Ergebnis
-   COLOUR/TYPE: Tiefschwarz-Blau, Cyan = aktiv, Grün/Rot nur für Gewinn/Verlust, Bernstein = Papier
-   LAYOUT: 3 Tabs (Sniper · Trades · Konto), Coin-Blatt von unten */
-:root{--bg:#05070a;--p1:#0c1016;--p2:#121821;--p3:#1a2230;--ln:#1c2532;--ink:#eaf1f8;--mut:#7d8a9b;
---cy:#3ce8ff;--cyd:#3ce8ff1a;--gr:#3dff9a;--grd:#3dff9a1a;--rd:#ff4d6d;--rdd:#ff4d6d1a;--am:#ffbe3d;--amd:#ffbe3d1a}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif}
-body{padding:calc(env(safe-area-inset-top) + 6px) 14px calc(env(safe-area-inset-bottom) + 92px)}
-.n{font-variant-numeric:tabular-nums}.g{color:var(--gr)}.r{color:var(--rd)}.a{color:var(--am)}.m{color:var(--mut)}
-button{font-family:inherit}
-.hdr{display:flex;justify-content:space-between;align-items:center;margin:4px 0 14px}
-.logo{display:flex;gap:8px;align-items:center;font-weight:800;font-size:19px;letter-spacing:-.3px}
-.logo svg{width:24px;height:24px}
-.pill{display:flex;gap:6px;align-items:center;background:var(--p1);border:1px solid var(--ln);border-radius:99px;padding:6px 6px 6px 12px;font-weight:700}
-.mode{font-size:11px;font-weight:800;letter-spacing:.6px;padding:5px 9px;border-radius:99px}
-.mode.paper{background:var(--amd);color:var(--am)}.mode.live{background:var(--grd);color:var(--gr)}
-.card{background:var(--p1);border:1px solid var(--ln);border-radius:20px;padding:16px;margin-bottom:12px}
-h2{font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.8px;margin:22px 4px 10px;display:flex;justify-content:space-between;align-items:center}
-h2 small{text-transform:none;letter-spacing:0;font-weight:500}
-.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.hero{text-align:center;padding:22px 16px 18px}
-.scope{width:168px;height:168px;margin:0 auto 6px;border-radius:50%;border:0;background:radial-gradient(circle,var(--p2) 0 58%,transparent 59%);position:relative;cursor:pointer;display:grid;place-items:center;color:var(--mut)}
-.scope svg{position:absolute;inset:0;width:100%;height:100%}
-.scope .lbl{position:relative;z-index:1;font-weight:800;font-size:20px;letter-spacing:1px}
-.scope.on{color:var(--cy)}
-.scope.on .ring{stroke:var(--cy);filter:drop-shadow(0 0 10px #3ce8ff88)}
-.scope .sweep{opacity:0}
-.scope.on .sweep{opacity:1;animation:spin 3s linear infinite;transform-origin:84px 84px}
-@keyframes spin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.scope.on .sweep{animation:none}}
-.hero .state{font-size:13.5px;color:var(--mut);margin-top:6px}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:16px}
-.kpi{background:var(--p2);border-radius:12px;padding:9px 6px;text-align:center}.kpi span{display:block;font-size:10.5px;color:var(--mut)}.kpi b{font-size:15px}
-.big{font-size:32px;font-weight:800;letter-spacing:-1px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{font-size:12.5px;font-weight:700;padding:6px 10px;border-radius:10px;background:var(--p2);border:1px solid var(--ln)}
-.chip.cy{background:var(--cyd);border-color:#3ce8ff44;color:var(--cy)}
-.tag{font-size:11px;font-weight:800;padding:3px 8px;border-radius:7px;background:var(--p2);color:var(--mut);white-space:nowrap}
-.tag.g{background:var(--grd);color:var(--gr)}.tag.a{background:var(--amd);color:var(--am)}.tag.cy{background:var(--cyd);color:var(--cy)}
-.cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
-.cmp div{background:var(--p2);border-radius:12px;padding:9px}.cmp span{display:block;font-size:11px;color:var(--mut)}.cmp b{font-size:16px}.cmp small{display:block;font-size:11px;color:var(--mut)}
-.bar{height:6px;border-radius:6px;background:var(--p2);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--cy);border-radius:6px}
-.note{font-size:12.5px;color:var(--mut);margin-top:10px}
-.pos{border-left:3px solid var(--ln)}.pos.up{border-left-color:var(--gr)}.pos.dn{border-left-color:var(--rd)}
-.pos .pnl{font-size:24px;font-weight:800}
-.btn{appearance:none;border:0;border-radius:13px;min-height:46px;padding:0 14px;font-weight:800;font-size:15px;width:100%;cursor:pointer;background:var(--cy);color:#05070a}
-.btn.sec{background:var(--p2);color:var(--ink);border:1px solid var(--ln)}.btn.red{background:var(--rd);color:#fff}.btn.sm{min-height:38px;font-size:13.5px;border-radius:10px}
-.btn:focus-visible,input:focus-visible,.scope:focus-visible,.it:focus-visible{outline:3px solid var(--cy);outline-offset:2px}
-.btns{display:flex;gap:6px;margin-top:10px}.btns>*{flex:1}
-.set{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--ln)}
-.set:last-child{border:0}.set small{display:block;color:var(--mut);font-size:11.5px}
-input{background:var(--p2);border:1px solid var(--ln);color:var(--ink);border-radius:10px;padding:9px 10px;font-size:16px;width:96px;text-align:right;font-family:inherit}
-.list .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:11px 0;border-bottom:1px solid var(--ln);cursor:pointer}
-.list .it:last-child{border:0}.it .s{font-weight:700}.it .v{text-align:right;font-weight:800}.it .w{font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it .t{font-size:12px;color:var(--mut);text-align:right}
-.empty{color:var(--mut);text-align:center;padding:20px 8px;font-size:13.5px}
-details summary{cursor:pointer;color:var(--mut);font-weight:700;padding:8px 2px;list-style:none;font-size:13.5px}details summary::before{content:"▸ "}details[open] summary::before{content:"▾ "}
-.seg{display:flex;background:var(--p2);border-radius:12px;padding:3px;gap:3px}
-.seg button{flex:1;border:0;background:none;color:var(--mut);min-height:40px;border-radius:9px;font-weight:800}
-.seg button.on{background:var(--p3);color:var(--ink)}
-.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#070a0eee;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--ln);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px);z-index:5}
-.tabs button{flex:1;border:0;background:none;color:var(--mut);font-size:11px;font-weight:700;min-height:50px}
-.tabs svg{display:block;margin:0 auto 3px;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.tabs button.on{color:var(--cy)}
-.page{display:none}.page.on{display:block}
-.sheet{position:fixed;inset:0;background:#000b;z-index:20;display:none;align-items:flex-end}.sheet.on{display:flex}
-.panel{background:var(--bg);border-top:1px solid var(--ln);border-radius:22px 22px 0 0;width:100%;max-height:92vh;overflow-y:auto;padding:14px 14px calc(env(safe-area-inset-bottom) + 18px)}
-.grab{width:42px;height:5px;border-radius:5px;background:var(--p3);margin:0 auto 12px}
-.chart{height:180px;position:relative;margin:10px 0}.chart svg{position:absolute;inset:0;width:100%;height:100%}
-.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);transform:translateX(-50%);background:var(--p3);border:1px solid var(--ln);border-radius:12px;padding:10px 16px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:40;max-width:92vw;font-size:14px}
-.toast.on{opacity:1}
-#login{display:none;min-height:82vh;flex-direction:column;justify-content:center}
+  :root {
+    --bg:#0e0f12; --card:#17191e; --card2:#1e2128; --line:#2a2e37; --text:#e8eaed; --dim:#9aa0a6; --faint:#6b717c;
+    --accent:#338ced; --good:#0aac23; --goodtext:#3fd65a; --bad:#dc3c3d; --badtext:#ff6b6b; --warn:#e8a317;
+    --r:16px; --safe-b:env(safe-area-inset-bottom, 0px); --safe-t:env(safe-area-inset-top, 0px);
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--text);
+    font:15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding:calc(var(--safe-t) + 8px) 0 calc(78px + var(--safe-b)); }
+  a { color:var(--accent); text-decoration:none; }
+  button { font:inherit; color:var(--text); background:var(--card2); border:1px solid var(--line); border-radius:12px;
+    padding:10px 14px; cursor:pointer; }
+  button:active { transform:scale(.98); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.danger { color:var(--badtext); }
+  button:disabled { opacity:.5; }
+  .wrap { max-width:680px; margin:0 auto; padding:0 14px; }
+  header { display:flex; align-items:center; gap:10px; padding:6px 0 12px; }
+  header .logo { width:32px; height:32px; }
+  header h1 { font-size:18px; margin:0; flex:1; letter-spacing:-.2px; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:99px; font-size:12px;
+    font-weight:600; background:var(--card2); border:1px solid var(--line); white-space:nowrap; }
+  .pill.paper { color:#a9c7ff; } .pill.live { color:#ffb3b3; border-color:#5a2a2a; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--faint); flex:none; }
+  .dot.on { background:var(--goodtext); box-shadow:0 0 0 3px rgba(63,214,90,.15); }
+  .dot.warn { background:var(--warn); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:16px; margin-bottom:12px; }
+  .card h2 { font-size:13px; margin:0 0 10px; color:var(--dim); font-weight:600; text-transform:uppercase; letter-spacing:.5px; }
+  .hero .label { color:var(--dim); font-size:13px; }
+  .hero .big { font-size:40px; font-weight:700; letter-spacing:-1px; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .hero .sub { margin-top:4px; font-size:15px; font-variant-numeric:tabular-nums; }
+  .up { color:var(--goodtext); } .down { color:var(--badtext); } .muted { color:var(--dim); } .small { font-size:13px; }
+  .status { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; border-radius:12px; margin-top:14px;
+    background:var(--card2); font-size:14px; }
+  .status b { display:block; }
+  .kpis { display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }
+  .kpi > span { color:var(--dim); font-size:12px; display:block; }
+  .kpi b { font-size:20px; font-variant-numeric:tabular-nums; }
+  @media (min-width:560px) { .kpis { grid-template-columns:repeat(4, 1fr); } }
+  .chart { position:relative; height:170px; touch-action:pan-y; }
+  .chart svg { width:100%; height:100%; display:block; overflow:visible; }
+  .tip { position:absolute; top:0; pointer-events:none; background:#000c; border:1px solid var(--line); border-radius:10px;
+    padding:6px 10px; font-size:12px; white-space:nowrap; transform:translateX(-50%); display:none; }
+  .tip b { font-size:14px; display:block; font-variant-numeric:tabular-nums; }
+  .empty { color:var(--dim); font-size:14px; padding:6px 0; }
+  .pos { padding:12px 0; border-top:1px solid var(--line); }
+  .pos:first-of-type { border-top:0; padding-top:0; }
+  .row { display:flex; align-items:center; gap:10px; }
+  .grow { flex:1; min-width:0; }
+  .sym { font-weight:700; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pnl { font-weight:700; font-size:18px; font-variant-numeric:tabular-nums; }
+  .bar { position:relative; height:8px; border-radius:99px; background:var(--card2); margin:10px 0 4px; overflow:hidden; }
+  .bar i { position:absolute; top:0; bottom:0; border-radius:99px; }
+  .bar .zero { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--dim); }
+  .scale { display:flex; justify-content:space-between; font-size:11px; color:var(--faint); }
+  .list .item { display:flex; gap:10px; align-items:center; padding:11px 0; border-top:1px solid var(--line); }
+  .list .item:first-child { border-top:0; padding-top:2px; }
+  .chip { font-size:11px; font-weight:600; padding:3px 8px; border-radius:99px; background:var(--card2); color:var(--dim);
+    white-space:nowrap; max-width:52%; overflow:hidden; text-overflow:ellipsis; }
+  .chip.buy { background:rgba(51,140,237,.18); color:#8fc2ff; }
+  .chip.watch { background:rgba(232,163,23,.16); color:#f3c561; }
+  .chip.done, .chip.rec { color:var(--dim); }
+  .chip.skip { color:var(--faint); }
+  .rule { font-size:15px; line-height:1.6; }
+  .rule .tag { display:inline-block; background:var(--card2); border:1px solid var(--line); border-radius:8px;
+    padding:2px 8px; margin:3px 4px 0 0; font-size:13px; }
+  .progress { height:10px; background:var(--card2); border-radius:99px; overflow:hidden; margin:8px 0; }
+  .progress i { display:block; height:100%; background:var(--accent); border-radius:99px; transition:width .4s; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:14px; }
+  td, th { text-align:left; padding:8px 4px; border-top:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:500; font-size:12px; border-top:0; }
+  td.r, th.r { text-align:right; white-space:nowrap; }
+  .ev { padding:8px 0; border-top:1px solid var(--line); font-size:13px; white-space:pre-wrap; word-break:break-word; }
+  .ev:first-child { border-top:0; }
+  .set { padding:12px 0; border-top:1px solid var(--line); }
+  .set:first-of-type { border-top:0; padding-top:0; }
+  .set label { display:block; font-weight:600; font-size:14px; }
+  .set .help { color:var(--dim); font-size:12px; margin-top:2px; }
+  .set .ctl { display:flex; gap:8px; margin-top:8px; align-items:center; }
+  .set input[type=text], .set input[type=number] { flex:1; min-width:0; font:inherit; color:var(--text); background:var(--bg);
+    border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+  .switch { position:relative; width:50px; height:30px; flex:none; }
+  .switch input { opacity:0; width:0; height:0; }
+  .switch span { position:absolute; inset:0; background:var(--card2); border:1px solid var(--line); border-radius:99px; transition:.2s; }
+  .switch span::after { content:""; position:absolute; width:24px; height:24px; left:2px; top:2px; border-radius:50%;
+    background:#fff; transition:.2s; }
+  .switch input:checked + span { background:var(--accent); border-color:var(--accent); }
+  .switch input:checked + span::after { transform:translateX(20px); }
+  .saved { color:var(--goodtext); font-size:12px; }
+  nav { position:fixed; left:0; right:0; bottom:0; background:rgba(14,15,18,.92); backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px); border-top:1px solid var(--line); padding:6px 6px calc(6px + var(--safe-b));
+    display:flex; justify-content:center; z-index:10; }
+  nav .in { display:flex; max-width:680px; width:100%; }
+  nav button { flex:1; background:none; border:0; border-radius:12px; padding:6px 2px; color:var(--faint);
+    display:flex; flex-direction:column; align-items:center; gap:2px; font-size:11px; font-weight:600; }
+  nav button svg { width:24px; height:24px; }
+  nav button.on { color:var(--accent); }
+  .tab { display:none; } .tab.on { display:block; }
+  .toast { position:fixed; left:50%; bottom:calc(90px + var(--safe-b)); transform:translateX(-50%); background:#000d;
+    border:1px solid var(--line); padding:10px 16px; border-radius:12px; font-size:14px; display:none; z-index:20; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  details summary { cursor:pointer; color:var(--dim); font-size:14px; }
 </style>
 </head>
 <body>
-<div class="toast" id="toast"></div>
-<div id="login">
-  <div class="logo" style="font-size:34px;margin-bottom:10px"><svg viewBox="0 0 24 24" fill="none" stroke="#3ce8ff" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/></svg>Sniper</div>
-  <p class="m">Passwort (APP_PASSWORD):</p>
-  <input id="pw" type="password" autocomplete="current-password" style="width:100%;text-align:left;margin:8px 0 14px" placeholder="Passwort">
-  <button class="btn" id="loginbtn">Öffnen</button>
-</div>
+<div class="wrap">
+  <header>
+    <img class="logo" src="/icon.svg" alt="">
+    <h1>Meme Sniper</h1>
+    <span id="mode" class="pill">…</span>
+  </header>
 
-<div id="app" style="display:none">
-  <div class="hdr">
-    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#3ce8ff" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/></svg>Trench Sniper</div>
-    <div class="pill n"><span id="bal">–</span><span class="mode" id="mode"></span></div>
-  </div>
-
-  <section class="page on" id="p-sn">
+  <!-- ===================== START ===================== -->
+  <section class="tab on" id="t-home">
     <div class="card hero">
-      <button class="scope" id="scope" aria-label="Sniper an oder aus">
-        <svg viewBox="0 0 168 168" aria-hidden="true"><circle class="ring" cx="84" cy="84" r="78" fill="none" stroke="#1c2532" stroke-width="4"/>
-          <path d="M84 6v30M84 132v30M6 84h30M132 84h30" stroke="currentColor" stroke-width="2.5"/>
-          <circle cx="84" cy="84" r="46" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".5"/>
-          <path class="sweep" d="M84 84 L84 8 A76 76 0 0 1 150 46 Z" fill="#3ce8ff" fill-opacity=".1"/></svg>
-        <span class="lbl" id="lbl">AUS</span>
-      </button>
-      <div class="state" id="state"></div>
-      <div class="kpis n">
-        <div class="kpi"><span>Heute</span><b id="k1">0</b></div>
-        <div class="kpi"><span>Trades</span><b id="k2">0</b></div>
-        <div class="kpi"><span>Treffer</span><b id="k3">0</b></div>
-        <div class="kpi"><span>Gesamt</span><b id="k4">0</b></div>
-      </div>
+      <div class="label" id="balLabel">Guthaben</div>
+      <div class="big" id="bal">–</div>
+      <div class="sub" id="pnlLine">–</div>
+      <div class="status" id="statusBox"><span class="dot" id="statusDot"></span><div><b id="statusTitle">…</b><span class="muted small" id="statusText"></span></div></div>
     </div>
-
-    <h2>Offene Ziele <small id="opencount"></small></h2>
-    <div id="open"></div>
-
-    <h2>Aktuelle Regel <small id="rulestate"></small></h2>
-    <div class="card" id="rule"></div>
-
-    <h2>Einstellungen</h2>
-    <div class="card" style="padding:2px 16px" id="snset"></div>
+    <div class="kpis" style="margin-bottom:12px">
+      <div class="kpi"><span>Heute</span><b id="kDay">–</b></div>
+      <div class="kpi"><span>Trades</span><b id="kTrades">–</b></div>
+      <div class="kpi"><span>Trefferquote</span><b id="kWin">–</b></div>
+      <div class="kpi"><span>Coins gesehen</span><b id="kSeen">–</b></div>
+    </div>
+    <div class="card">
+      <h2>Gewinn-Verlauf (SOL)</h2>
+      <div class="chart" id="chart" role="img" aria-label="Gewinn-Verlauf"><svg id="chartSvg"></svg><div class="tip" id="tip"></div></div>
+      <div class="empty" id="chartEmpty" hidden>Noch keine abgeschlossenen Trades.</div>
+    </div>
+    <div class="card">
+      <h2>Offene Trades</h2>
+      <div id="positions"></div>
+    </div>
+    <div class="card">
+      <h2>Verbindungen</h2>
+      <div class="list" id="sys"></div>
+    </div>
   </section>
 
-  <section class="page" id="p-tr">
-    <div class="card"><div class="row"><div><div class="m" style="font-size:12.5px">Ergebnis gesamt</div><div class="big n" id="tot" style="font-size:26px;white-space:nowrap">0</div></div>
-      <div style="text-align:right;font-size:13px" class="n m" id="totsub"></div></div><div class="bar"><i id="winbar" style="background:var(--gr)"></i></div></div>
-    <div class="card list" style="padding:2px 16px" id="hist"></div>
+  <!-- ===================== COINS ===================== -->
+  <section class="tab" id="t-coins">
+    <div class="card">
+      <h2>Neue Coins – live</h2>
+      <div class="muted small" style="margin-bottom:8px">Jeder neue pump.fun-Coin und was der Bot damit macht.</div>
+      <div class="list" id="coins"></div>
+    </div>
   </section>
 
-  <section class="page" id="p-ac">
-    <h2 style="margin-top:4px">Modus</h2>
-    <div class="card"><div class="seg"><button id="mP">📝 Papier</button><button id="mL">🟢 Live</button></div><p class="note" id="modeinfo"></p></div>
-    <h2>Papier-Konto</h2>
-    <div class="card"><div class="row"><span>Guthaben</span><b class="n" id="pb">–</b></div>
-      <div class="btns"><button class="btn sec sm" id="rpb">Guthaben zurücksetzen</button><button class="btn sec sm" id="rst">Statistik zurücksetzen</button></div></div>
-    <h2>Daten</h2>
-    <div class="card"><div class="row"><span>Aufgezeichnete Coins</span><b class="n" id="recs">–</b></div>
-      <div class="row" style="margin-top:8px"><span>Launch-Feed</span><b id="strm">–</b></div>
-      <div class="row" style="margin-top:8px"><span>Helius heute</span><b class="n" id="hel">–</b></div></div>
-    <details><summary>Meldungen</summary><div class="card list" id="events" style="padding:2px 16px"></div></details>
-    <button class="btn sec" id="logout" style="margin-top:12px">Abmelden</button>
+  <!-- ===================== LERNEN ===================== -->
+  <section class="tab" id="t-learn">
+    <div class="card">
+      <h2>Lern-Modus</h2>
+      <div id="learnState"></div>
+    </div>
+    <div class="card" id="ruleCard">
+      <h2 id="ruleTitle">Beste Regel</h2>
+      <div class="rule" id="rule"></div>
+      <div id="ruleStats" style="margin-top:12px"></div>
+    </div>
+    <div class="card">
+      <h2>Top-Regeln aus dem Training</h2>
+      <div id="top"></div>
+    </div>
+    <div class="card">
+      <h2>So lernt der Bot</h2>
+      <div class="small muted">
+        Jeder Coin wird 5 Minuten aufgezeichnet: Kurs, jeder Kauf und Verkauf, Käufer, Kaufdruck, Bundles,
+        Großhalter und ob der Dev verkauft. Daran werden <b id="nRules">–</b> Regeln mit Gebühren und
+        Verzögerung simuliert.<br><br>
+        <b>Ehrlich geprüft:</b> Ausgewählt wird nur an den älteren 2/3 der Coins (in beiden Hälften im Plus),
+        geprüft an den neuesten 1/3, die die Regel nie gesehen hat – mind. 25 Trades und der Gewinn muss größer
+        sein als die Schwankung.<br><br>
+        <b>Notbremse:</b> Verliert die Regel danach im Papier-/Livehandel, wird sie gesperrt.
+        Ohne bewährte Regel kauft der Bot nichts.
+      </div>
+      <div class="btns" style="margin-top:12px"><button id="learnBtn">🧠 Jetzt neu lernen</button></div>
+    </div>
+  </section>
+
+  <!-- ===================== TRADES ===================== -->
+  <section class="tab" id="t-trades">
+    <div class="card">
+      <h2>Abgeschlossene Trades</h2>
+      <div id="hist"></div>
+    </div>
+    <div class="card">
+      <h2>Ereignisse</h2>
+      <div id="events"></div>
+    </div>
+  </section>
+
+  <!-- ===================== EINSTELLUNGEN ===================== -->
+  <section class="tab" id="t-set">
+    <div class="card">
+      <h2>Steuerung</h2>
+      <div class="btns">
+        <button id="toggle" class="primary">…</button>
+        <button id="reset" class="danger">Papier-Konto zurücksetzen</button>
+      </div>
+      <div class="small muted" style="margin-top:10px">Änderungen gelten sofort – ohne Neustart. Echtes Geld (Live-Modus)
+        nur über die Render-Umgebungsvariablen <code>MODE</code> und <code>PRIVATE_KEY</code>.</div>
+    </div>
+    <div id="settings"></div>
   </section>
 </div>
 
-<div class="sheet" id="sheet"><div class="panel"><div class="grab"></div><div id="cs"></div></div></div>
-
-<nav class="tabs" id="tabs" style="display:none">
-  <button class="on" data-p="sn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>Sniper</button>
-  <button data-p="tr"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg>Trades</button>
-  <button data-p="ac"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Konto</button>
-</nav>
+<nav><div class="in">
+  <button data-tab="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Start</button>
+  <button data-tab="coins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>Coins</button>
+  <button data-tab="learn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>Lernen</button>
+  <button data-tab="trades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Trades</button>
+  <button data-tab="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</button>
+</div></nav>
+<div class="toast" id="toast"></div>
 
 <script>
-{
-let PW=null,S=null,editing=false,cur=null,timer=null;
-try{PW=localStorage.getItem('pw')}catch(e){}
-const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const sol=(v,d=3)=>(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(d);
-const pc=v=>(v>0?'+':'')+(Math.round(v*10)/10)+'%';
-const T=s=>s<60?s+'s':s<3600?Math.floor(s/60)+'m':Math.floor(s/3600)+'h';
-const ago=t=>T(Math.max(0,Math.floor(Date.now()/1000-t)));
-function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
-function showLogin(){$('login').style.display='flex';$('app').style.display='none';$('tabs').style.display='none'}
-async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'X-Pass':PW||'','Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
-  if(r.status===401){showLogin();throw new Error('auth')}return r.json()}
-async function load(){if(!PW){showLogin();return}try{S=await api('/api/state');render()}catch(e){}}
-async function cmd(c,arg,value){try{const r=await api('/api/cmd',{cmd:c,arg,value});S=r.state;toast(r.msg);render();if(cur)loadCoin()}catch(e){}}
-function confirmTap(b,fn){if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.txt;fn();return}
-  b.dataset.txt=b.textContent;b.dataset.armed=1;b.textContent='Sicher?';setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.txt}},3000)}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (x, d = 4) => Number(x).toFixed(d);
+const signed = (x, d = 4) => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d);
+const cls = x => x > 0 ? "up" : x < 0 ? "down" : "";
+const hhmm = t => new Date(t * 1000).toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"});
+const hms = t => new Date(t * 1000).toLocaleTimeString("de-DE");
+const ago = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} Std.`;
+let S = null, settingsLoaded = false, tab = "home";
 
-function render(){
-  $('login').style.display='none';$('app').style.display='block';$('tabs').style.display='flex';
-  const live=S.mode==='live',X=S.sniper,st=live?X.live:X.paper,sn=S.snipe;
-  $('mode').className='mode '+(live?'live':'paper');$('mode').textContent=live?'LIVE':'PAPIER';
-  $('bal').textContent=live?(S.balance!=null?S.balance.toFixed(3)+' SOL':'–'):S.paper_bal.toFixed(3)+' SOL';
-  $('scope').className='scope'+(sn.on?' on':'');$('lbl').textContent=!sn.on?'AUS':X.armed?'SCHARF':'SUCHT';
-  $('state').textContent=!sn.on?'Tippe auf das Fadenkreuz, um zu starten':X.armed?`Scharf · beobachtet ${X.watch} frische Coins · ${X.hour}/${sn.max_hour} Schüsse diese Stunde`:`Analysiert ${X.watch} frische Coins · schießt erst, wenn eine Regel nachweislich im Plus ist`;
-  const td=live?S.today.live:S.today.paper;
-  $('k1').textContent=sol(td);$('k1').className=td>0?'g':td<0?'r':'';
-  $('k2').textContent=st.trades;$('k3').textContent=st.win+'%';
-  $('k4').textContent=sol(st.net);$('k4').className=st.net>0?'g':st.net<0?'r':'';
-  const op=S.trades.filter(t=>t.src==='snipe');$('opencount').textContent=op.length?op.length+' offen':'';
-  $('open').innerHTML=op.length?op.map(t=>`<div class="card pos ${t.pnl>=0?'up':'dn'}">
-    <div class="row"><b style="font-size:16.5px">${esc(t.s)}</b><span class="tag ${t.mode==='live'?'g':'a'}">${t.mode==='live'?'LIVE':'Papier'}</span></div>
-    ${t.pending?'<div class="m" style="margin:8px 0">Wird gefüllt …</div>':`<div class="row" style="margin-top:4px"><span class="pnl n ${t.pnl>=0?'g':'r'}">${pc(t.pnl)}</span><span class="n m" style="font-size:12.5px;text-align:right">${t.value.toFixed(4)} SOL<br>seit ${T(t.held)}</span></div>`}
-    <div class="note" style="margin-top:2px">${esc(t.why)}</div>
-    <div class="btns"><button class="btn sec sm" data-open="${esc(t.m)}">Chart</button><button class="btn red sm" data-sell="${esc(t.m)}">Verkaufen</button></div></div>`).join('')
-    :`<div class="card empty">${!sn.on?'Sniper ist aus.':X.armed?'Wartet auf den nächsten Coin, der die Regel erfüllt …':'Kein Schuss, solange keine Regel im Plus ist – so verliert er kein Geld, lernt aber weiter aus jedem Coin.'}</div>`;
-  const R=X.rule;
-  $('rulestate').innerHTML=X.armed?'<span class="tag g">im Plus · scharf</span>':X.learned?'<span class="tag a">beste bisher · noch nicht im Plus</span>':'<span class="tag">sammelt Daten</span>';
-  const chips=[`⏱ ${R.age} s nach Launch`,R.buyers?`👥 ≥ ${R.buyers} Käufer`:null,R.bp?`📈 Kaufdruck ≥ ${Math.round(R.bp*100)} %`:null,`💰 MC ≤ ${R.mc_max} SOL`,
-    R.mom>-100?`🚀 Kurs ≥ ${R.mom>0?'+':''}${R.mom} % seit Launch`:null,R.rug?'🛡 Rug-Filter':null,`🔒 Verkauf −${R.trail} % vom Hoch`].filter(Boolean);
-  let opt;
-  if(X.rows<X.need)opt=`<p class="note">Der Optimierer sammelt Daten: <b class="n">${X.rows}/${X.need}</b> Analysen. Danach testet er ${X.tested.toLocaleString('de')} Regel-Kombinationen. Geschossen wird nur mit einer Regel, die auch an neuen Coins im Plus ist.</p><div class="bar"><i style="width:${Math.min(100,X.rows/X.need*100)}%"></i></div>`;
-  else if(X.train){const f=(o,l)=>`<div><span>${l}</span><b class="n ${o&&o.n&&o.avg>0?'g':o&&o.n&&o.avg<0?'r':''}">${o&&o.n?pc(o.avg):'–'}</b><small class="n">${o?o.n:0} Trades${o&&o.n?' · '+o.win+'%':''}</small></div>`;
-    opt=`<div class="cmp">${f(X.train,'Training')}${f(X.test,'Prüfung (neu)')}${f(X.base,'Blind kaufen')}</div>
-      <p class="note">${X.positive?'✅ Die Regel war auch bei neuen, ungesehenen Coins im Plus – der Sniper schießt.':'⏸ Noch keine Regel im Plus – der Sniper schießt nicht und sucht alle 10 Min. weiter.'} Ø pro Trade nach Gebühren · ${X.rows} Analysen · ${X.tested.toLocaleString('de')} Regeln getestet.</p>`
-    +(X.top&&X.top.length>1?`<details><summary>Weitere Top-Regeln</summary>${X.top.slice(1).map(t=>`<div style="padding:7px 0;border-top:1px solid var(--ln);font-size:12.5px">${esc(t.rule)}<div class="m n">Training ${pc(t.train.avg)} (${t.train.n}) · Prüfung ${t.test.n?pc(t.test.avg):'–'} (${t.test.n})</div></div>`).join('')}</details>`:'')}
-  else opt='<p class="note">Der Optimierer wertet gerade aus …</p>';
-  $('rule').innerHTML=`<div class="chips">${chips.map((c,i)=>`<span class="chip ${i===chips.length-1?'cy':''}">${c}</span>`).join('')}</div>${opt}`;
-  if(!editing)$('snset').innerHTML=`<div class="set"><label for="s_sol">Einsatz pro Schuss<small>SOL je Kauf</small></label><input id="s_sol" inputmode="decimal" value="${sn.sol}"></div>
-    <div class="set"><label for="s_mh">Max. Schüsse pro Stunde<small>Schutz vor Dauerfeuer</small></label><input id="s_mh" inputmode="numeric" value="${sn.max_hour}"></div>`;
-  const cl=S.closed.filter(t=>t.src==='snipe');
-  const tot=cl.reduce((a,t)=>a+t.pnl,0),wins=cl.filter(t=>t.pnl>0).length;
-  $('tot').textContent=sol(tot,4)+' SOL';$('tot').className='big n '+(tot>0?'g':tot<0?'r':'');
-  $('totsub').innerHTML=`${cl.length} Trades<br>${wins} im Plus · ${cl.length-wins} im Minus`;
-  $('winbar').style.width=(cl.length?wins/cl.length*100:0)+'%';
-  $('hist').innerHTML=cl.length?cl.map(t=>`<div class="it" tabindex="0" data-open="${esc(t.m||'')}"><span class="s">${esc(t.s)} ${t.mode==='live'?'<span class="tag g">LIVE</span>':''}</span>
-    <span class="v n ${t.pnl>0?'g':'r'}">${pc(t.pct)}</span><span class="w">${esc(t.why)}</span><span class="t n">vor ${ago(t.t)} · ${T(t.held)}</span></div>`).join(''):'<div class="empty">Noch keine Trades.</div>';
-  $('mP').className=live?'':'on';$('mL').className=live?'on':'';
-  $('modeinfo').textContent=!S.live_ready?'Für echtes Geld braucht es den PumpPortal-Key und eine aufgeladene Wallet in Render. Bis dahin schießt der Sniper mit Spielgeld.'
-    :live?(X.passed?'LIVE: Der Sniper handelt mit echtem Geld.':'LIVE gewählt – echt gehandelt wird erst nach bestandenem Papier-Test (30 Trades, PF ≥ 1,3).'):'Papier: alles mit Spielgeld.';
-  $('pb').textContent=S.paper_bal.toFixed(4)+' SOL';
-  $('recs').textContent=S.rec.recs.toLocaleString('de');$('strm').textContent=S.online?'🟢 verbunden':'🔴 getrennt';
-  $('hel').textContent=Math.round(S.rec.helius/S.rec.budget*100)+' %';
-  $('events').innerHTML=S.events.slice(0,25).map(e=>`<div class="it" style="grid-template-columns:3em minmax(0,1fr);cursor:default"><span class="t n" style="text-align:left">${new Date(e.t*1000).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'})}</span><span style="white-space:pre-line;font-size:12.5px">${esc(e.text)}</span></div>`).join('')||'<div class="empty">–</div>';
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2200); }
+async function api(url, body) {
+  const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) throw new Error(d.error || "Fehler");
+  return d;
 }
 
-async function openCoin(m){if(!m)return;cur=m;$('sheet').classList.add('on');$('cs').innerHTML='<div class="empty">Lädt …</div>';await loadCoin();clearInterval(timer);timer=setInterval(loadCoin,2500)}
-function closeCoin(){cur=null;$('sheet').classList.remove('on');clearInterval(timer)}
-async function loadCoin(){if(!cur)return;try{const d=await api('/api/coin?m='+encodeURIComponent(cur));
-  if(d.error){$('cs').innerHTML=`<div class="row"><b>Coin</b><button class="btn sec sm" style="width:auto" id="close">Schließen</button></div><div class="empty">Wird nicht mehr verfolgt.<br><a style="color:var(--cy)" href="https://axiom.trade/meme/${esc(cur)}" target="_blank" rel="noopener">Auf Axiom ansehen ↗</a></div>`;return}renderCoin(d)}catch(e){}}
-function chart(pts){const W=600,H=180;if(!pts||pts.length<2)return '<div class="empty">Zu wenig Kursdaten</div>';
-  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x0=xs[0],x1=xs[xs.length-1],mn=Math.min(...ys),mx=Math.max(...ys),rg=(mx-mn)||1;
-  const X=x=>((x-x0)/((x1-x0)||1)*(W-40)).toFixed(1),Y=y=>(H-14-(y-mn)/rg*(H-28)).toFixed(1);
-  const d=pts.map((p,i)=>(i?'L':'M')+X(p[0])+','+Y(p[1])).join(' '),col=ys[ys.length-1]>=ys[0]?'#3dff9a':'#ff4d6d';
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
-    <text x="${W-2}" y="${+Y(mx)+4}" text-anchor="end" fill="#7d8a9b" font-size="13">${mx.toFixed(0)}</text><text x="${W-2}" y="${+Y(mn)+4}" text-anchor="end" fill="#7d8a9b" font-size="13">${mn.toFixed(0)}</text></svg>`}
-function renderCoin(d){const p=d.pos;
-  $('cs').innerHTML=`<div class="row"><div><b style="font-size:19px">${esc(d.s)}</b><div class="m" style="font-size:12.5px">${esc(d.n||'')}</div></div><button class="btn sec sm" style="width:auto" id="close">Schließen</button></div>
-    <div class="row" style="margin-top:10px"><span class="big n">${d.mc.toFixed(1)} SOL</span><span class="n ${d.chg>=0?'g':'r'}" style="font-weight:800">${pc(d.chg)} seit Start</span></div>
-    <div class="chart">${chart(d.pts)}</div>
-    ${p?`<div class="card pos ${p.pnl>=0?'up':'dn'}"><div class="row"><b>Deine Position</b><span class="pnl n ${p.pnl>=0?'g':'r'}" style="font-size:22px">${p.pending?'…':pc(p.pnl)}</span></div>
-      <div class="btns"><button class="btn red sm" data-sell="${esc(d.m)}" data-p="50">50 % verkaufen</button><button class="btn red sm" data-sell="${esc(d.m)}" data-p="100">Alles</button></div></div>`:''}
-    <div class="btns"><a class="btn sec sm" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="https://axiom.trade/meme/${esc(d.m)}" target="_blank" rel="noopener">Axiom ↗</a>
-      <a class="btn sec sm" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="https://pump.fun/coin/${esc(d.m)}" target="_blank" rel="noopener">pump.fun ↗</a></div>`}
-$('sheet').addEventListener('click',e=>{if(e.target.id==='sheet'||e.target.id==='close')return closeCoin();
-  const s=e.target.closest('[data-sell]');if(s)confirmTap(s,()=>cmd('sell',s.dataset.sell,+(s.dataset.p||100)))});
+// ---------- Tabs
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.id === "t-" + tab));
+  if (tab === "set") loadSettings();
+  if (tab === "home" && S) drawChart(S.equity);
+  scrollTo(0, 0);
+});
 
-$('loginbtn').onclick=()=>{PW=$('pw').value;try{localStorage.setItem('pw',PW)}catch(e){}load()};
-$('logout').onclick=()=>{PW=null;try{localStorage.removeItem('pw')}catch(e){}showLogin()};
-$('scope').onclick=()=>cmd('snipe_set',null,{on:!S.snipe.on});
-$('open').onclick=e=>{const s=e.target.closest('[data-sell]');if(s)return confirmTap(s,()=>cmd('sell',s.dataset.sell,100));const o=e.target.closest('[data-open]');if(o)openCoin(o.dataset.open)};
-$('hist').onclick=e=>{const o=e.target.closest('[data-open]');if(o)openCoin(o.dataset.open)};
-$('snset').addEventListener('focusin',()=>editing=true);$('snset').addEventListener('focusout',()=>editing=false);
-$('snset').addEventListener('change',e=>{if(e.target.id==='s_sol')cmd('snipe_set',null,{sol:+e.target.value});if(e.target.id==='s_mh')cmd('snipe_set',null,{max_hour:+e.target.value})});
-$('mP').onclick=()=>cmd('paper');$('mL').onclick=()=>cmd('live');
-$('rpb').onclick=e=>confirmTap(e.currentTarget,()=>cmd('reset_paper'));
-$('rst').onclick=e=>confirmTap(e.currentTarget,()=>cmd('reset_stats'));
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
-  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));window.scrollTo(0,0)});
-load();setInterval(()=>{if(PW&&document.visibilityState==='visible')load()},3000);
+// ---------- Chart: kumulierter Gewinn (eine Linie, Nulllinie, Fadenkreuz + Tooltip)
+function drawChart(eq) {
+  const svg = $("chartSvg"), box = $("chart");
+  $("chartEmpty").hidden = eq.length > 0; box.hidden = eq.length === 0;
+  if (!eq.length) return;
+  const pts = eq;
+  const W = box.clientWidth || 600, H = box.clientHeight || 170, padL = 44, padR = 8, padT = 10, padB = 20;
+  const ys = pts.map(p => p[1]).concat([0]);
+  let lo = Math.min(...ys), hi = Math.max(...ys); if (hi - lo < 1e-4) { hi += .005; lo -= .005; }
+  const span = hi - lo; lo -= span * .08; hi += span * .08;
+  const n = pts.length;
+  const X = i => padL + (W - padL - padR) * (n === 1 ? .5 : i / (n - 1));
+  const Y = v => padT + (H - padT - padB) * (1 - (v - lo) / (hi - lo));
+  const ticks = [hi - (hi - lo) * .08, (hi + lo) / 2, lo + (hi - lo) * .08];
+  const last = pts[n - 1][1];
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = `
+    ${ticks.map(v => `<line x1="${padL}" x2="${W - padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2a2e37" stroke-width="1"/>
+      <text x="${padL - 6}" y="${Y(v) + 4}" fill="#6b717c" font-size="11" text-anchor="end">${signed(v, 3)}</text>`).join("")}
+    <line x1="${padL}" x2="${W - padR}" y1="${Y(0)}" y2="${Y(0)}" stroke="#6b717c" stroke-width="1" stroke-dasharray="3 3"/>
+    <path d="${line}" fill="none" stroke="#338ced" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${X(n - 1)}" cy="${Y(last)}" r="4" fill="#338ced" stroke="#17191e" stroke-width="2"/>
+    <text x="${padL}" y="${H - 4}" fill="#6b717c" font-size="11">${hhmm(pts[0][0])}</text>
+    <text x="${W - padR}" y="${H - 4}" fill="#6b717c" font-size="11" text-anchor="end">${hhmm(pts[n - 1][0])}</text>
+    <line id="xh" y1="${padT}" y2="${H - padB}" stroke="#9aa0a6" stroke-width="1" visibility="hidden"/>
+    <circle id="xd" r="5" fill="#338ced" stroke="#17191e" stroke-width="2" visibility="hidden"/>
+    <rect x="0" y="0" width="${W}" height="${H}" fill="transparent" id="hit"/>`;
+  const tip = $("tip"), xh = svg.querySelector("#xh"), xd = svg.querySelector("#xd"), hit = svg.querySelector("#hit");
+  const show = ev => {
+    const r = svg.getBoundingClientRect(), x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+    const i = Math.max(1, Math.min(n - 1, Math.round((x * W / r.width - padL) / ((W - padL - padR) / Math.max(1, n - 1)))));
+    const p = pts[i];
+    xh.setAttribute("x1", X(i)); xh.setAttribute("x2", X(i)); xh.setAttribute("visibility", "visible");
+    xd.setAttribute("cx", X(i)); xd.setAttribute("cy", Y(p[1])); xd.setAttribute("visibility", "visible");
+    tip.textContent = "";
+    const b = document.createElement("b"); b.textContent = signed(p[1]) + " SOL"; tip.appendChild(b);
+    tip.appendChild(document.createTextNode(`${hms(p[0])} · ${p[2]} ${signed(p[3])}`));
+    tip.style.display = "block"; tip.style.left = Math.max(70, Math.min(r.width - 70, X(i) * r.width / W)) + "px";
+  };
+  const hide = () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); xd.setAttribute("visibility", "hidden"); };
+  hit.addEventListener("pointermove", show); hit.addEventListener("pointerdown", show); hit.addEventListener("pointerleave", hide);
 }
+
+// ---------- Rendering
+function render(d) {
+  S = d;
+  const live = d.mode === "live";
+  $("mode").textContent = live ? "LIVE · echtes Geld" : "PAPIER · Spielgeld";
+  $("mode").className = "pill " + d.mode;
+  $("balLabel").textContent = live ? "Wallet-Guthaben" : "Papier-Guthaben";
+  $("bal").textContent = fmt(d.balance) + " SOL";
+  const pnl = d.stats.pnl;
+  $("pnlLine").innerHTML = `<span class="${cls(pnl)}">${signed(pnl)} SOL</span> <span class="muted">Gewinn gesamt</span>`;
+  // Status
+  const L = d.learn;
+  let title, text, dot;
+  if (d.paused) { title = "Pausiert"; text = "Keine neuen Käufe."; dot = "warn"; }
+  else if (!d.blocked) { title = "Jagt Coins"; text = L.auto ? "mit bewährter Regel" : "mit festen Einstellungen"; dot = "on"; }
+  else if (d.blocked.startsWith("Lern-Modus")) { title = L.recs < L.need ? "Lernt – sammelt Daten" : "Lernt – wartet auf bewährte Regel"; text = d.blocked.replace(/^Lern-Modus: /, "") + ". Kein Kauf = kein Verlust."; dot = "warn"; }
+  else { title = "Kauft gerade nicht"; text = d.blocked; dot = "warn"; }
+  $("statusTitle").textContent = title; $("statusText").textContent = text; $("statusDot").className = "dot " + dot;
+  $("kDay").innerHTML = `<span class="${cls(d.day_pnl)}">${signed(d.day_pnl, 3)}</span>`;
+  $("kTrades").textContent = d.stats.trades;
+  $("kWin").textContent = d.stats.trades ? d.winrate + " %" : "–";
+  $("kSeen").textContent = d.stats.seen.toLocaleString("de-DE");
+  if (tab === "home") drawChart(d.equity);
+  // Positionen
+  $("positions").innerHTML = d.positions.length ? d.positions.map(p => {
+    const lo = -p.sl, hi = p.tp, clamp = v => Math.max(lo, Math.min(hi, v)), pc = v => (clamp(v) - lo) / (hi - lo) * 100;
+    const z = pc(0), v = pc(p.pnl), left = Math.min(z, v), w = Math.abs(v - z);
+    return `<div class="pos"><div class="row"><div class="grow"><div class="sym"><a target="_blank" href="https://pump.fun/coin/${esc(p.mint)}">${esc(p.symbol)}</a></div>
+      <div class="muted small">${fmt(p.cost)} SOL · seit ${ago(p.age)} · MC ${p.entry_mc} → ${p.mc}</div></div>
+      <div class="pnl ${cls(p.pnl)}">${signed(p.pnl, 1)} %</div></div>
+      <div class="bar"><i style="left:${left}%;width:${w}%;background:${p.pnl >= 0 ? "var(--good)" : "var(--bad)"}"></i><span class="zero" style="left:${z}%"></span></div>
+      <div class="scale"><span>Stop −${p.sl} %</span><span>Hoch ${signed(p.peak, 0)} %</span><span>Ziel +${p.tp} %</span></div>
+      <div style="margin-top:8px"><button data-sell="${esc(p.mint)}">Jetzt verkaufen</button></div></div>`;
+  }).join("") : `<div class="empty">Keine offenen Trades.</div>`;
+  document.querySelectorAll("[data-sell]").forEach(b => b.onclick = async () => {
+    b.disabled = true; try { await api("/api/sell/" + b.dataset.sell); toast("Verkauft"); } catch (e) { toast(e.message); } load();
+  });
+  // System
+  const sys = [["PumpPortal (neue Coins)", d.feed, d.feed ? "verbunden" : "verbindet …"],
+               ["Handelsstrom (Käufe/Verkäufe)", d.stream, d.stream ? `${d.stream_trades.toLocaleString("de-DE")} Trades empfangen` : "verbindet …"],
+               ["Aufzeichnung", L.tracking > 0, `${L.tracking} Coins gerade · ${L.flowing} mit Handelsdaten`]];
+  $("sys").innerHTML = sys.map(([n, ok, t]) => `<div class="item"><span class="dot ${ok ? "on" : "warn"}"></span><div class="grow">${n}</div><span class="muted small">${esc(t)}</span></div>`).join("");
+  // Coins
+  $("coins").innerHTML = d.coins.length ? d.coins.map(c => `<div class="item"><div class="grow">
+      <div class="sym" style="font-size:15px"><a target="_blank" href="https://pump.fun/coin/${esc(c.mint)}">${esc(c.symbol)}</a></div>
+      <div class="muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.name)} · ${hms(c.t)}</div></div>
+      <span class="chip ${esc(c.kind)}" title="${esc(c.status)}">${esc(c.status)}</span></div>`).join("") : `<div class="empty">Warte auf neue Coins …</div>`;
+  renderLearn(L);
+  // Trades
+  $("hist").innerHTML = d.history.length ? `<table><tr><th>Zeit</th><th>Coin</th><th class="r">Ergebnis</th></tr>` +
+    d.history.map(h => `<tr><td class="muted">${hhmm(h.t)}</td><td><a target="_blank" href="https://pump.fun/coin/${esc(h.mint)}">${esc(h.symbol)}</a>
+      <div class="muted small">${esc(h.why)} · ${ago(h.held)}</div></td>
+      <td class="r ${cls(h.pnl)}">${signed(h.pnl)} SOL<div class="small">${h.pct != null ? signed(h.pct, 1) + " %" : ""}</div></td></tr>`).join("") + `</table>`
+    : `<div class="empty">Noch keine Trades.</div>`;
+  $("events").innerHTML = d.events.length ? d.events.map(e => `<div class="ev"><span class="muted">${hms(e.t)}</span> ${esc(e.text)}</div>`).join("") : `<div class="empty">Noch nichts.</div>`;
+  $("toggle").textContent = d.paused ? "▶️ Fortsetzen" : "⏸ Pausieren";
+  $("reset").hidden = live;
+}
+
+function stat(x) { return x && x.n ? `<b>${signed(x.avg, 1)} %</b> pro Trade · ${x.win} % Gewinner · ${x.n} Trades` : "–"; }
+function tags(text) { return String(text || "").split(" · ").map(t => `<span class="tag">${esc(t)}</span>`).join(""); }
+
+function renderLearn(L) {
+  $("nRules").textContent = L.tested.toLocaleString("de-DE");
+  if (!L.auto) {
+    $("learnState").innerHTML = `<div>Aus – der Bot handelt mit deinen festen Einstellungen.</div>`;
+    $("ruleTitle").textContent = "Feste Regel"; $("rule").innerHTML = tags(L.rule); $("ruleStats").innerHTML = ""; $("top").innerHTML = "";
+    return;
+  }
+  const pct = Math.min(100, L.recs / L.need * 100);
+  $("learnState").innerHTML = `
+    <div class="row"><div class="grow"><b>${L.recs.toLocaleString("de-DE")}</b> Coins aufgezeichnet</div><span class="muted small">lernt ab ${L.need}</span></div>
+    <div class="progress"><i style="width:${pct}%"></i></div>
+    <div class="muted small">${L.tracking} gerade in Aufzeichnung · ${L.flowing} davon mit Handelsdaten${L.tuning ? " · <b>lernt gerade …</b>" : L.last ? " · zuletzt gelernt " + hhmm(L.last) + (L.secs ? ` (${L.secs} s)` : "") : ""}${L.banned ? ` · ${L.banned} Regel(n) per Notbremse gesperrt` : ""}</div>`;
+  $("ruleTitle").textContent = L.proven ? "✅ Aktive Regel – bewährt" : L.text ? "⏳ Beste Regel – noch nicht bewährt" : "Beste Regel";
+  $("rule").innerHTML = L.text ? tags(L.proven ? L.rule : L.text) : `<div class="empty">Noch keine Auswertung.</div>`;
+  $("ruleStats").innerHTML = L.train ? `<table>
+      <tr><td class="muted">Training (ältere Coins)</td><td>${stat(L.train)}</td></tr>
+      <tr><td class="muted">Test (neue Coins)</td><td class="${cls(L.test && L.test.avg)}">${stat(L.test)}${L.test && L.test.n ? ` <span class="muted">± ${L.test.se}</span>` : ""}</td></tr>
+      ${L.proven ? `<tr><td class="muted">Echter Papierhandel</td><td class="${cls(L.live.avg)}">${L.live.n ? `<b>${signed(L.live.avg, 1)} %</b> pro Trade · ${L.live.n} Trades` : "noch keine Trades"}</td></tr>` : ""}
+    </table>${!L.proven && L.why ? `<div class="status" style="margin-top:10px"><span class="dot warn"></span><div class="small">Kein Kauf: ${esc(L.why)}</div></div>` : ""}` : "";
+  $("top").innerHTML = L.top && L.top.length ? `<table><tr><th>Regel</th><th class="r">Training</th><th class="r">Test</th></tr>` +
+    L.top.map(t => `<tr><td class="small">${esc(t.rule)}</td><td class="r ${cls(t.train.avg)}">${signed(t.train.avg, 1)} %<div class="muted small">${t.train.n}</div></td>
+      <td class="r ${cls(t.test.avg)}">${t.test.n ? signed(t.test.avg, 1) + " %" : "–"}<div class="muted small">${t.test.n}</div></td></tr>`).join("") + `</table>`
+    : `<div class="empty">Kommt nach dem ersten Lernen.</div>`;
+}
+
+// ---------- Einstellungen
+async function loadSettings(force) {
+  if (settingsLoaded && !force) return;
+  const list = await (await fetch("/api/settings")).json();
+  const groups = {};
+  list.forEach(s => (groups[s.group] = groups[s.group] || []).push(s));
+  $("settings").innerHTML = Object.entries(groups).map(([g, items]) => `<div class="card"><h2>${esc(g)}</h2>` + items.map(s => {
+    const ctl = s.type === "bool"
+      ? `<label class="switch"><input type="checkbox" data-name="${s.name}" ${s.value ? "checked" : ""}><span></span></label>`
+      : `<input type="${s.type === "str" ? "text" : "number"}" step="any" inputmode="${s.type === "str" ? "text" : "decimal"}" data-name="${s.name}" value="${esc(s.value)}"><button data-save="${s.name}">Speichern</button>`;
+    return `<div class="set"><label>${esc(s.label)}</label>${s.help ? `<div class="help">${esc(s.help)}</div>` : ""}<div class="ctl">${ctl}<span class="saved" id="ok-${s.name}"></span></div></div>`;
+  }).join("") + `</div>`).join("");
+  const save = async (name, value) => {
+    try { await api("/api/settings", {name, value}); const o = $("ok-" + name); o.textContent = "✓ gespeichert"; setTimeout(() => o.textContent = "", 2000); load(); }
+    catch (e) { toast(e.message); }
+  };
+  document.querySelectorAll('#settings input[type=checkbox]').forEach(i => i.onchange = () => save(i.dataset.name, i.checked));
+  document.querySelectorAll("#settings [data-save]").forEach(b => b.onclick = () => save(b.dataset.save, document.querySelector(`[data-name="${b.dataset.save}"]`).value));
+  settingsLoaded = true;
+}
+
+$("toggle").onclick = async () => { try { await api(S && S.paused ? "/api/resume" : "/api/pause"); } catch (e) { toast(e.message); } load(); };
+$("reset").onclick = async () => { if (!confirm("Papier-Konto, Trades und Statistik zurücksetzen?")) return; try { await api("/api/reset"); toast("Zurückgesetzt"); } catch (e) { toast(e.message); } load(); };
+$("learnBtn").onclick = async () => { try { await api("/api/learn"); toast("Lernt … (kann 1–2 Min. dauern)"); } catch (e) { toast(e.message); } load(); };
+
+async function load() {
+  try { render(await (await fetch("/api/state")).json()); } catch (e) { /* offline – nächster Versuch */ }
+}
+addEventListener("resize", () => S && tab === "home" && drawChart(S.equity));
+load(); setInterval(load, 3000);
 </script>
 </body>
 </html>

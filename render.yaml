@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: trench
+    name: meme-sniper
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
@@ -15,11 +15,9 @@ services:
         sync: false
       - key: HELIUS_API_KEY
         sync: false
+      - key: PRIVATE_KEY
+        sync: false
       - key: TELEGRAM_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID
-        sync: false
-      - key: PUMPPORTAL_API_KEY
-        sync: false
-      - key: WALLET_PUBLIC_KEY
         sync: false
