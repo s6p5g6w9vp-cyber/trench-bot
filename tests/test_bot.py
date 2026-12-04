@@ -113,6 +113,16 @@ class TestCurveAndStream(unittest.TestCase):
         self.assertIsNone(trade_from_portal({"txType": "create", "mint": "M"}))
         self.assertIsNone(trade_from_portal({"txType": "buy", "mint": "M"}))
 
+    def test_portal_without_paid_key_is_not_a_source(self):
+        from pump import PortalFeed
+        pf = PortalFeed(None)
+        pf.ok, pf.by_mint, pf.sub_t = True, {"M": True}, {"M": 100.0}
+        self.assertEqual(pf.covered_since("M"), 100.0)
+        pf.handle_notice("'subscribeTokenTrade' and 'subscribeAccountTrade' methods are only available when "
+                         "connecting with an API key funded with at least 0.02 SOL.")
+        self.assertIsNone(pf.covered_since("M"))
+        self.assertEqual(pf.by_mint, {})
+
     def test_multi_stream(self):
         a, b = FakeStream(), FakeStream()
         b.ok = False

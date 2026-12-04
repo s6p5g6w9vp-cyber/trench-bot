@@ -174,9 +174,19 @@ class PortalFeed:
         self.by_mint = {}
         self.sub_t = {}
         self.notice = ""
+        self.trades_off = False   # PumpPortal liefert Trades nur mit bezahltem Key → dann aus
 
     def covered_since(self, mint):
+        if self.trades_off:
+            return None
         return self.sub_t.get(mint) if self.ok and mint in self.by_mint else None
+
+    def handle_notice(self, text):
+        if "subscribeTokenTrade" in text and ("only available" in text or "API key" in text):
+            if not self.trades_off:
+                log.info("PumpPortal-Handelsstrom braucht einen bezahlten Key – nutze nur Solana-RPC/Helius")
+            self.trades_off = True
+            self.by_mint, self.sub_t = {}, {}
 
     async def run(self, on_launch, wanted, on_trade, stop: asyncio.Event):
         delay = 1
@@ -191,7 +201,7 @@ class PortalFeed:
 
                     async def sync():
                         while True:
-                            want = list(wanted())[: self.max_subs] if wanted else []
+                            want = list(wanted())[: self.max_subs] if wanted and not self.trades_off else []
                             add = [m for m in want if m not in self.by_mint]
                             drop = [m for m in self.by_mint if m not in set(want)]
                             if add:
@@ -230,6 +240,7 @@ class PortalFeed:
                                     await on_trade(ev)
                             elif m.get("message") or m.get("errors"):
                                 text = str(m.get("message") or m.get("errors"))[:200]
+                                self.handle_notice(text)
                                 if text != self.notice:
                                     self.notice = text
                                     log.info("PumpPortal: %s", text)
