@@ -89,6 +89,7 @@ class Sniper:
         self.stats = {"seen": 0, "filtered": 0, "watched": 0, "rejected": 0, "trades": 0, "wins": 0, "pnl": 0.0}
         self.day, self.day_pnl = utc_day(), 0.0
         self.settings = {}                        # in der App geänderte Werte
+        self.tg_chat = cfg.TELEGRAM_CHAT_ID       # wird sonst beim ersten /start automatisch erkannt
         self.paused = False
         self.stop = asyncio.Event()
         self.lock = asyncio.Lock()
@@ -103,12 +104,13 @@ class Sniper:
         if notify:
             asyncio.ensure_future(self.telegram(text))
 
-    async def telegram(self, text):
-        if not (self.cfg.TELEGRAM_TOKEN and self.cfg.TELEGRAM_CHAT_ID):
+    async def telegram(self, text, chat=None):
+        chat = chat or self.tg_chat
+        if not (self.cfg.TELEGRAM_TOKEN and chat):
             return
         try:
             await self.s.post(f"https://api.telegram.org/bot{self.cfg.TELEGRAM_TOKEN}/sendMessage",
-                              json={"chat_id": self.cfg.TELEGRAM_CHAT_ID, "text": text,
+                              json={"chat_id": chat, "text": text,
                                     "disable_web_page_preview": True}, timeout=aiohttp.ClientTimeout(total=10))
         except Exception as e:  # noqa: BLE001
             log.warning("Telegram: %s", e)
@@ -127,7 +129,8 @@ class Sniper:
     def save(self):
         data = {"stats": self.stats, "history": list(self.history), "day": self.day, "day_pnl": self.day_pnl,
                 "traded": list(self.traded)[-3000:], "report": self.report, "banned": self.banned,
-                "rule_results": self.rule_results, "settings": self.settings, "bought_names": self.bought_names}
+                "rule_results": self.rule_results, "settings": self.settings, "bought_names": self.bought_names,
+                "tg_chat": self.tg_chat}
         if not self.trader.live:
             # offene Papier-Trades gehen beim Neustart verloren → Einsatz zurückbuchen
             data["paper_balance"] = self.trader.balance + sum(p.cost for p in self.positions.values())
@@ -147,6 +150,7 @@ class Sniper:
         self.banned = {k: v for k, v in d.get("banned", {}).items() if v > time.time()}
         self.rule_results = d.get("rule_results", {})
         self.bought_names = d.get("bought_names", {})
+        self.tg_chat = self.tg_chat or d.get("tg_chat", "")
         for k, v in d.get("settings", {}).items():
             try:
                 set_value(self.cfg, k, v)
@@ -515,6 +519,54 @@ class Sniper:
         self.event(f"Papier-Konto auf {self.cfg.PAPER_START_SOL:g} SOL zurückgesetzt")
         self.save()
 
+    # ------------------------------------------------------------ Telegram
+    def status_text(self):
+        v = self.view()
+        L = v["learn"]
+        st = v["stats"]
+        lines = [f"🎯 Meme Sniper ({'LIVE' if v['mode'] == 'live' else 'Papier'})",
+                 f"Guthaben: {v['balance']:.4f} SOL · Gewinn gesamt: {st['pnl']:+.4f} SOL",
+                 f"Trades: {st['trades']} · Trefferquote: {v['winrate']} % · heute {v['day_pnl']:+.4f} SOL",
+                 f"Coins: {st['seen']} gesehen, {L['recs']} aufgezeichnet",
+                 f"Offen: {len(v['positions'])}"]
+        lines.append(f"✅ Aktive Regel: {L['rule']}" if v["blocked"] is None
+                     else f"⏸ Kauft nicht: {v['blocked']}")
+        return "\n".join(lines)
+
+    async def telegram_loop(self):
+        """Erkennt den Chat beim ersten /start automatisch und beantwortet /status."""
+        token = self.cfg.TELEGRAM_TOKEN
+        if not token:
+            return
+        url, offset = f"https://api.telegram.org/bot{token}/getUpdates", 0
+        while not self.stop.is_set():
+            try:
+                async with self.s.get(url, params={"timeout": 25, "offset": offset},
+                                      timeout=aiohttp.ClientTimeout(total=35)) as r:
+                    d = await r.json(content_type=None)
+                for u in d.get("result") or []:
+                    offset = u["update_id"] + 1
+                    m = u.get("message") or {}
+                    chat, text = str((m.get("chat") or {}).get("id", "")), (m.get("text") or "").strip().lower()
+                    if not chat:
+                        continue
+                    if not self.tg_chat:
+                        self.tg_chat = chat
+                        self.save()
+                        await self.telegram("✅ Verbunden! Du bekommst ab jetzt jeden Kauf, Verkauf und neue Regeln "
+                                            "hierher. Schreib /status für den aktuellen Stand.")
+                        continue
+                    if chat != self.tg_chat:
+                        continue
+                    if text.startswith("/status") or text.startswith("/start"):
+                        await self.telegram(self.status_text())
+                if not d.get("ok", True):
+                    log.warning("Telegram: %s", str(d)[:150])
+                    await asyncio.sleep(60)
+            except Exception as e:  # noqa: BLE001
+                log.warning("Telegram: %s", e)
+                await asyncio.sleep(10)
+
     # ------------------------------------------------------------ Laufzeit
     async def feed(self):
         async def on_launch(launch):
@@ -719,7 +771,7 @@ async def main():
             except NotImplementedError:   # Windows
                 pass
         tasks = [asyncio.ensure_future(x) for x in (bot.feed(), bot.trade_stream(), bot.monitor(), bot.recorder(),
-                                                     bot.tuner(), bot.housekeeping())]
+                                                     bot.tuner(), bot.housekeeping(), bot.telegram_loop())]
         await bot.stop.wait()
         log.info("Beende … (offene Trades bleiben in der Wallet, falls live)")
         bot.save()

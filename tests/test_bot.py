@@ -383,6 +383,38 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         b2.restore()
         self.assertEqual(len(b2.recordings), 1)
 
+    async def test_telegram_detects_chat_and_answers_status(self):
+        sent = []
+
+        class Resp:
+            def __init__(self, d): self.d = d
+            async def json(self, content_type=None): return self.d
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): pass
+
+        updates = [{"ok": True, "result": [{"update_id": 1, "message": {"chat": {"id": 42}, "text": "/start"}}]},
+                   {"ok": True, "result": [{"update_id": 2, "message": {"chat": {"id": 42}, "text": "/status"}},
+                                           {"update_id": 3, "message": {"chat": {"id": 99}, "text": "/status"}}]}]
+        test = self
+
+        class Sess:
+            def get(self, url, params=None, timeout=None):
+                if not updates:
+                    test.bot.stop.set()
+                    return Resp({"ok": True, "result": []})
+                return Resp(updates.pop(0))
+
+            async def post(self, url, json=None, timeout=None):
+                sent.append(json)
+
+        self.cfg.TELEGRAM_TOKEN = "T"
+        self.bot.s = Sess()
+        await asyncio.wait_for(self.bot.telegram_loop(), 2)
+        self.assertEqual(self.bot.tg_chat, "42")
+        self.assertIn("Verbunden", sent[0]["text"])
+        self.assertIn("Meme Sniper", sent[1]["text"])
+        self.assertEqual([m["chat_id"] for m in sent], ["42", "42"])        # fremder Chat bekommt nichts
+
     async def test_app(self):
         from aiohttp.test_utils import TestClient, TestServer
         self.cfg.APP_PASSWORD = "geheim"
