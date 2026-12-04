@@ -22,17 +22,29 @@ testen kannst.
 
 Der Bot rät keine Einstellungen, er **beweist** sie:
 
-1. Jeder neue Coin wird 5 Minuten lang aufgezeichnet (Market Cap alle 3 s, ob der Dev verkauft).
-2. Ab 150 Coins testet er alle 15 Min. **38.880 Regel-Kombinationen** (Einstiegszeitpunkt, min./max. Anstieg,
-   max. Market Cap, Dev hält, Trend, Stop-Loss, Take-Profit, Trailing-Stop, Haltedauer) – mit Gebühren und
-   Verzögerung beim Kauf und Verkauf.
-3. **Ehrliche Prüfung:** Die beste Regel wird nur an den älteren 2/3 der Coins ausgewählt und dann an den
-   neuesten 1/3 geprüft, die sie nie gesehen hat.
-4. **Gekauft wird nur, wenn die Regel auch dort im Plus ist.** Sonst kauft der Bot nichts (also kein Verlust)
-   und sammelt weiter Daten.
+1. Jeder neue Coin wird 5 Minuten lang aufgezeichnet: Market Cap alle 3 s und über den kostenlosen
+   **Handelsstrom** (Solana-Logs) jeder Kauf und Verkauf, also echte Käufer, Kaufdruck, Sniper-/Bundle-Käufe in den
+   ersten 2 s, größter Halter und ob der Dev verkauft.
+2. Ab 300 Coins testet er alle 15 Min. **~250.000 Regeln** (Einstiegszeitpunkt, Anstieg, Market Cap, Käufer,
+   Kaufdruck, „keine Bundles“, Dev hält, Trend, Stop-Loss, Take-Profit, Trailing-Stop, Haltedauer), mit
+   Gebühren und Verzögerung.
+3. **Strenge Prüfung gegen Zufallstreffer:** Ausgewählt wird nur an den älteren 2/3 der Coins, und nur Regeln,
+   die in *beiden* Hälften davon im Plus sind. Geprüft wird an den neuesten 1/3: mind. 25 Trades, und der Gewinn
+   muss größer sein als seine Schwankung.
+4. **Notbremse:** Verliert die aktive Regel danach im Papier- oder Livehandel (6 Trades im Minus), wird sie für
+   6 Std. gesperrt, und der Bot sucht eine andere.
+5. Ohne bewährte Regel kauft der Bot **nichts**, macht also auch keinen Verlust.
 
-Im Dashboard siehst du unter „Lern-Modus“, wie viele Coins aufgezeichnet sind, die beste Regel und ihr
-Ergebnis an alten und neuen Coins.
+Weitere Schutzfunktionen: Jeder Coin wird nur einmal gekauft, **Nachahmer** (gleicher Name/Symbol) 3 Std. nicht,
+und Stop-Loss/Take-Profit reagieren **bei jedem einzelnen Trade** sofort statt erst bei der nächsten Kursabfrage.
+
+### 📱 App
+
+Die App unter deiner Adresse hat fünf Bereiche: **Start** (Guthaben, Gewinn-Verlauf, offene Trades),
+**Coins** (jeder neue Coin live und was der Bot damit macht), **Lernen** (aktive Regel, Training/Test,
+echtes Ergebnis), **Trades** und **Einstellungen**. Die Einstellungen werden sofort und ohne Neustart übernommen.
+Installieren aufs Handy: im Browser **Teilen → Zum Home-Bildschirm** (iPhone) bzw. **Menü → App installieren**
+(Android).
 
 ### Ablauf eines Trades
 
@@ -51,7 +63,7 @@ Ergebnis an alten und neuen Coins.
    Tagesverlust.
 
 Mit `AUTO_TUNE=false` nutzt der Bot stattdessen deine festen Werte (`WATCH_SECONDS`, `MIN_RISE_PCT`,
-`MAX_RISE_PCT`, `MAX_MC_SOL`, `STOP_LOSS_PCT` …).
+`MAX_RISE_PCT`, `MAX_MC_SOL`, `MIN_BUYERS`, `MIN_BUY_PRESSURE`, `CLEAN_ONLY`, `STOP_LOSS_PCT` …).
 
 Alle Einstellungen mit Erklärung stehen in [`.env.example`](.env.example) und [`config.py`](config.py).
 
@@ -63,7 +75,7 @@ cp .env.example .env        # anpassen, z. B. kostenlosen Helius-Key eintragen
 python bot.py
 ```
 
-Dashboard: <http://localhost:8080>. Dort siehst du Guthaben, offene Trades und Verlauf. Du kannst
+App: <http://localhost:8080>. Dort siehst du Guthaben, offene Trades und Verlauf. Du kannst
 pausieren und Trades sofort verkaufen.
 
 ## Kostenlos rund um die Uhr auf Render
@@ -71,12 +83,13 @@ pausieren und Trades sofort verkaufen.
 1. Repo auf GitHub, bei [render.com](https://render.com) **New → Blueprint** und das Repo wählen
    (`render.yaml` ist schon fertig, Plan „free“).
 2. Bei den Umgebungsvariablen mindestens `APP_PASSWORD` setzen, am besten auch `HELIUS_API_KEY`.
-3. Fertig: Das Dashboard läuft unter deiner Render-Adresse. Der Bot pingt sich selbst, damit der
+3. Fertig: Die App läuft unter deiner Render-Adresse. Der Bot pingt sich selbst, damit der
    Gratis-Plan nicht einschläft.
 
 Hinweis: Beim Gratis-Plan wird der Speicher bei jedem Neustart oder Deploy gelöscht. Statistik,
 Papier-Guthaben und Aufzeichnungen fangen dann wieder von vorne an, und der Lern-Modus braucht etwa
-30–60 Minuten, bis er wieder genug Coins hat.
+1 Stunde, bis er wieder genug Coins hat (300). Gut zu wissen: Mit einem kostenlosen `HELIUS_API_KEY` laufen
+RPC und Handelsstrom deutlich stabiler als über den öffentlichen Solana-RPC.
 
 ## Live gehen (echtes Geld)
 

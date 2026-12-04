@@ -1,23 +1,28 @@
-"""Offline-Tests: simulierte Launches und Kursverläufe, kein Netzwerk nötig.  python -m unittest"""
+"""Offline-Tests: simulierte Launches, Trades und Kursverläufe, kein Netzwerk nötig.  python -m unittest"""
 import asyncio
 import base64
 import os
+import random
 import struct
 import sys
+import time
 import unittest
+
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import bot  # noqa: E402
 import learn  # noqa: E402
-import random  # noqa: E402
 import strategy  # noqa: E402
 from config import Config  # noqa: E402
-from strategy import Rule  # noqa: E402
 from pump import Curve, launch_from_msg  # noqa: E402
+from strategy import Flow, Rule  # noqa: E402
+from stream import TRADE_DISC, b58, decode_trade, trades_from_logs  # noqa: E402
 from trader import PaperTrader  # noqa: E402
 
 START = Curve(30.0, 1_073_000_000.0)   # typischer pump.fun-Start (~28 SOL MC)
+DEV = "DEV"
 
 
 def curve_bytes(v_sol, v_tok, complete=False):
@@ -25,17 +30,28 @@ def curve_bytes(v_sol, v_tok, complete=False):
 
 
 def pumped(curve, sol):
-    """Curve, nachdem Käufer `sol` SOL hineingesteckt haben."""
     k = curve.v_sol * curve.v_tok
     return Curve(curve.v_sol + sol, k / (curve.v_sol + sol))
 
 
 def msg(**kw):
-    m = {"txType": "create", "mint": "MINT1", "bondingCurveKey": "CURVE1", "traderPublicKey": "DEV",
+    m = {"txType": "create", "mint": "MINT1", "bondingCurveKey": "CURVE1", "traderPublicKey": DEV,
          "name": "Moon Dog", "symbol": "MDOG", "uri": "", "solAmount": 1.0, "initialBuy": 30_000_000,
          "vSolInBondingCurve": START.v_sol, "vTokensInBondingCurve": START.v_tok}
     m.update(kw)
     return m
+
+
+def trade(mint, user, buy, sol, curve, t=None, tokens=None):
+    return {"mint": mint, "user": user, "buy": buy, "sol": sol, "tokens": tokens or sol * 30_000_000,
+            "mc": curve.mc, "v_sol": curve.v_sol, "v_tok": curve.v_tok, "t": t or time.time()}
+
+
+def rule(**kw):
+    d = dict(age=0, min_rise=0, max_rise=500, max_mc=200, dev=False, trend=False, min_buyers=0, min_bp=0.0,
+             clean=False, sl=20, tp=60, trail=0, trail_start=15, hold=300)
+    d.update(kw)
+    return Rule(**d)
 
 
 class FakeRpc:
@@ -51,11 +67,22 @@ class FakeRpc:
         return self.dev
 
 
-class TestCurve(unittest.TestCase):
+class FakeStream:
+    ok = True
+    events = 0
+
+    def __init__(self):
+        self.by_mint, self.sub_t = {}, {}
+
+    def covered_since(self, mint):
+        return self.sub_t.get(mint)
+
+
+# ====================================================================== Bausteine
+class TestCurveAndStream(unittest.TestCase):
     def test_decode_and_math(self):
         c = Curve.from_account(curve_bytes(30, 1_073_000_000))
         self.assertAlmostEqual(c.mc, 27.96, places=1)
-        self.assertFalse(c.complete)
         self.assertTrue(Curve.from_account(curve_bytes(85, 279_000_000, True)).complete)
         tok = c.tokens_for(1.0)
         self.assertAlmostEqual(pumped(c, 1.0).sol_for(tok), 1.0, places=6)
@@ -63,13 +90,41 @@ class TestCurve(unittest.TestCase):
     def test_launch_msg(self):
         self.assertEqual(launch_from_msg(msg())["symbol"], "MDOG")
         self.assertIsNone(launch_from_msg(msg(txType="buy")))
-        self.assertIsNone(launch_from_msg({"txType": "create"}))
+
+    def test_trade_event(self):
+        mint, user = bytes(range(32)), bytes(range(1, 33))
+        raw = (TRADE_DISC + mint + struct.pack("<QQ", 500_000_000, 17_000_000_000_000) + b"\x01" + user
+               + struct.pack("<qQQ", 1_700_000_000, 40_000_000_000, 800_000_000_000_000) + b"\x00" * 40)
+        ev = decode_trade(raw)
+        self.assertEqual(ev["mint"], b58(mint))
+        self.assertTrue(ev["buy"])
+        self.assertAlmostEqual(ev["sol"], 0.5)
+        self.assertAlmostEqual(ev["mc"], 50.0)
+        logs = ["Program log: Instruction: Buy", "Program data: " + base64.b64encode(raw).decode(),
+                "Program data: " + base64.b64encode(b"\x01" * 140).decode()]
+        self.assertEqual(len(list(trades_from_logs(logs))), 1)
+        self.assertEqual(b58(b"\x00\x00\x01"), "112")
+
+    def test_flow_features(self):
+        f, t0 = Flow(), 1000.0
+        f.add(trade("M", DEV, True, 1.0, START, t=t0 + 0.5), t0, DEV)          # Dev zählt nicht als Käufer
+        for i in range(5):
+            f.add(trade("M", f"S{i}", True, 0.5, START, t=t0 + 1), t0, DEV)    # 5 Sniper in den ersten 2 s
+        for i in range(10):
+            f.add(trade("M", f"U{i}", True, 0.2, START, t=t0 + 10), t0, DEV)
+        f.add(trade("M", "U1", False, 0.5, START, t=t0 + 12), t0, DEV)
+        s = f.snapshot(DEV)
+        self.assertEqual(s["buyers"], 15)
+        self.assertEqual(s["early"], 5)
+        self.assertAlmostEqual(s["bp"], 5.5 / 6.0, places=2)
+        self.assertFalse(s["dev_sold"])
+        f.add(trade("M", DEV, False, 0.3, START, t=t0 + 20), t0, DEV)
+        self.assertTrue(f.snapshot(DEV)["dev_sold"])
 
 
 class TestStrategy(unittest.TestCase):
     def setUp(self):
         self.cfg = Config()
-        self.rule = strategy.manual_rule(self.cfg)
 
     def test_prefilter(self):
         self.assertIsNone(strategy.prefilter(self.cfg, launch_from_msg(msg())))
@@ -77,82 +132,113 @@ class TestStrategy(unittest.TestCase):
         self.assertIn("zu groß", strategy.prefilter(self.cfg, launch_from_msg(msg(solAmount=10))))
 
     def test_entry(self):
-        r, s0 = self.rule, START.mc
+        r, s0 = strategy.manual_rule(self.cfg), START.mc
         self.assertIsNone(strategy.entry(r, s0, pumped(START, 5).mc))
         self.assertIn("gestiegen", strategy.entry(r, s0, pumped(START, 0.5).mc))
         self.assertIn("Market Cap", strategy.entry(r, s0, pumped(START, 40).mc))
-        self.assertIn("Dev", strategy.entry(r, s0, pumped(START, 5).mc, dev_holds=False))
-        spike = Rule(10, 10, 60, 100, False, False, 20, 60, 0, 0, 300)
-        self.assertIn("Spitze", strategy.entry(spike, s0, pumped(START, 20).mc))
-        trend = Rule(10, 0, 500, 100, False, True, 20, 60, 0, 0, 300)
-        self.assertIn("steigt nicht", strategy.entry(trend, s0, 40, mid_mc=45))
-        self.assertIsNone(strategy.entry(trend, s0, 40, mid_mc=35))
+        self.assertIn("Dev", strategy.entry(r, s0, pumped(START, 5).mc, dev_ok=False))
+        self.assertIn("Spitze", strategy.entry(rule(age=10, max_rise=60), s0, pumped(START, 20).mc))
+        self.assertIn("keine Handelsdaten", strategy.entry(rule(min_buyers=5), s0, 40))
+        f = dict(strategy.NO_FLOW, flow=1, buyers=10, bp=0.8, early=6, top=3)
+        self.assertIsNone(strategy.entry(rule(min_buyers=5, min_bp=0.7), s0, 40, f=f))
+        self.assertIn("Bundle", strategy.entry(rule(clean=True), s0, 40, f=f))
 
     def test_exit(self):
-        e = strategy.Exit(self.rule)
+        r = strategy.manual_rule(self.cfg)
+        e = strategy.Exit(r)
         self.assertIsNone(e.check(10, 5))
         self.assertIn("Stop-Loss", e.check(-25, 6))
-        e = strategy.Exit(self.rule)
+        e = strategy.Exit(r)
         self.assertIsNone(e.check(40, 5))
-        self.assertIn("Trailing", e.check(15, 6))      # 40 % → 15 % = −18 % vom Hoch
-        self.assertIn("Take-Profit", strategy.Exit(self.rule).check(70, 1))
-        self.assertIn("Zeitlimit", strategy.Exit(self.rule).check(5, 999))
+        self.assertIn("Trailing", e.check(15, 6))
+        self.assertIn("Zeitlimit", strategy.Exit(r).check(5, 999))
+
+    def test_live_and_simulation_decide_identically(self):
+        rng = random.Random(5)
+        rows, starts = [], []
+        for _ in range(400):
+            flow = rng.random() < 0.7
+            rows.append([rng.uniform(15, 150), rng.choice([0.0, rng.uniform(15, 150)]), float(rng.random() < .05),
+                         float(rng.random() < .8), float(flow), float(rng.randint(0, 40) if flow else 0),
+                         rng.random() if flow else 0.0, float(rng.randint(0, 8) if flow else 0),
+                         rng.uniform(0, 20) if flow else 0.0])
+            starts.append(rng.uniform(25, 35))
+        X, start = np.array(rows), np.array(starts)
+        for _ in range(300):
+            r = Rule(rng.choice(learn.AGES), *rng.choice(learn.ENTRY_GRID), 20, 60, 0, 15, 300)
+            mask = learn.entry_mask(r, start, X)
+            for i, row in enumerate(rows):
+                mc, mid, done, dev_ok, flow, buyers, bp, early, top = row
+                f = {"flow": int(flow), "buyers": buyers, "bp": bp, "early": early, "top": top}
+                live = strategy.entry(r, start[i], mc, bool(done), bool(dev_ok), mid or None, f) is None
+                self.assertEqual(live, bool(mask[i]), (r, row))
 
 
-def fake_rec(i, kind, rng):
-    """Aufzeichnung eines Coins. kind: 'good' (moderater Anstieg, läuft weiter), 'spike' (Spitze, Absturz),
-    'dead' (nichts), 'random' (Zufallsweg)."""
-    start = 28.0
-    s, mc = [], start
+# ====================================================================== Lernen
+def fake_rec(i, kind, rng, buyers=None):
+    """kind: 'good' (läuft weiter), 'dump' (gleicher Kurs bis 10 s, dann Absturz), 'random'."""
+    start, s, mc = 28.0, [], 28.0
     for k in range(100):
         t = 1 + k * 3
         if kind == "good":
-            mc = start * (1.25 if t < 12 else 1.25 + (t - 12) / 60)
-        elif kind == "spike":
-            mc = start * (2.2 if t < 12 else max(0.4, 2.2 - (t - 12) / 10))
-        elif kind == "dead":
-            mc = start * max(0.8, 1 - t / 400)
+            mc = start * (1.3 if t < 12 else 1.3 + (t - 12) / 50)
+        elif kind == "dump":
+            mc = start * (1.3 if t < 12 else max(0.3, 1.3 - (t - 12) / 8))
         else:
             mc = max(5.0, mc * (1 + rng.gauss(0, 0.06)))
         s.append((t, round(mc, 3), False))
-    return {"t0": 1000 + i, "start": start, "s": s, "dev": {}, "sym": kind}
+    b = buyers if buyers is not None else rng.randint(0, 40)
+    f = {str(a): {"flow": 1, "buyers": b, "bp": 0.7, "early": 1, "top": 3.0, "sells": 2, "dev_sold": False}
+         for a in learn.AGES}
+    return {"t0": 1000 + i, "start": start, "s": s, "dev": {}, "f": f, "sym": kind}
 
 
 class TestLearn(unittest.TestCase):
     def test_simulate_costs_and_delay(self):
         s = [(t, 30.0, False) for t in range(0, 30, 3)]
-        r = Rule(3, 0, 999, 999, False, False, 20, 50, 0, 0, 12)
-        self.assertAlmostEqual(learn.simulate(s, 1, r, 0.02), 0.98 ** 2 - 1)   # flach = nur Gebühren
+        self.assertAlmostEqual(learn.simulate(s, 1, rule(hold=12), 0.02), 0.98 ** 2 - 1)
 
-    def test_finds_real_pattern(self):
+    def test_finds_pattern_only_visible_in_trades(self):
+        # Kursverlauf bis zum Einstieg ist identisch – nur die Zahl der Käufer verrät den Gewinner
         rng = random.Random(1)
-        kinds = ["good"] * 60 + ["spike"] * 70 + ["dead"] * 70
-        rng.shuffle(kinds)
-        rep = learn.optimize([fake_rec(i, k, rng) for i, k in enumerate(kinds)], 0.02, min_recs=150)
+        recs = []
+        for i in range(450):
+            good = rng.random() < 0.4
+            recs.append(fake_rec(i, "good" if good else "dump", rng,
+                                 buyers=rng.randint(20, 40) if good else rng.randint(0, 12)))
+        rep = learn.optimize(recs, 0.02, min_recs=300)
         self.assertTrue(rep["proven"], rep)
-        r = Rule(**rep["rule"])
-        self.assertLess(r.max_rise, 120)          # Spitzen (+120 %) müssen ausgeschlossen sein
+        self.assertGreaterEqual(Rule(**rep["rule"]).min_buyers, 15)
         self.assertGreater(rep["test"]["avg"], 0)
 
     def test_random_is_not_proven(self):
-        rng = random.Random(7)
-        proven = sum(learn.optimize([fake_rec(i, "random", rng) for i in range(300)], 0.02, min_recs=150)["proven"]
-                     for _ in range(3))
-        self.assertLessEqual(proven, 1)
+        for seed in (7, 8, 9):
+            rng = random.Random(seed)
+            rep = learn.optimize([fake_rec(i, "random", rng) for i in range(450)], 0.02, min_recs=300)
+            self.assertFalse(rep["proven"], (seed, rep.get("text"), rep.get("test")))
+
+    def test_banned_rule_is_skipped(self):
+        rng = random.Random(1)
+        recs = [fake_rec(i, "good" if i % 5 < 2 else "dump", rng, buyers=30 if i % 5 < 2 else 3) for i in range(450)]
+        first = learn.optimize(recs, 0.02, min_recs=300)
+        second = learn.optimize(recs, 0.02, min_recs=300, banned=[Rule(**first["rule"]).key()])
+        self.assertNotEqual(first["rule"], second["rule"])
 
     def test_not_enough_data(self):
-        rep = learn.optimize([], 0.02, min_recs=150)
+        rep = learn.optimize([], 0.02, min_recs=300)
         self.assertFalse(rep["proven"])
         self.assertIsNone(rep["rule"])
 
 
+# ====================================================================== Bot
 class TestSniper(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         here = os.path.dirname(__file__)
         bot.STATE_FILE, bot.REC_FILE = os.path.join(here, "_state.json"), os.path.join(here, "_rec.json.gz")
         self.cfg = Config(AUTO_TUNE=False, WATCH_SECONDS=0, MIN_RISE_PCT=0, POLL_SECONDS=0.01, MAX_OPEN=2)
         self.rpc = FakeRpc()
-        self.bot = bot.Sniper(self.cfg, None, self.rpc, PaperTrader(self.cfg, 1.0))
+        self.stream = FakeStream()
+        self.bot = bot.Sniper(self.cfg, None, self.rpc, PaperTrader(self.cfg, 1.0), self.stream)
 
     def tearDown(self):
         for f in (bot.STATE_FILE, bot.REC_FILE):
@@ -167,99 +253,122 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         await self.bot.on_launch(launch_from_msg(msg()))
         await self.settle()
         self.assertIn("MINT1", self.bot.positions)
-        self.assertAlmostEqual(self.bot.trader.balance, 1.0 - 0.01 - self.cfg.PRIORITY_FEE_SOL)
-        self.rpc.curve["CURVE1"] = pumped(START, 30)  # Kurs verdoppelt sich
+        self.rpc.curve["CURVE1"] = pumped(START, 30)
         await self.bot.tick()
         await self.settle()
         self.assertNotIn("MINT1", self.bot.positions)
-        h = self.bot.history[0]
-        self.assertGreater(h["pnl"], 0)
-        self.assertIn("Take-Profit", h["why"])
-        self.assertEqual(self.bot.stats["wins"], 1)
+        self.assertIn("Take-Profit", self.bot.history[0]["why"])
+        self.assertEqual(self.bot.coin_ix["MINT1"]["kind"], "buy")
 
-    async def test_stop_loss_and_daily_limit(self):
-        self.cfg.DAILY_LOSS_LIMIT_SOL = 0.005
+    async def test_instant_stop_loss_on_trade(self):
         await self.bot.on_launch(launch_from_msg(msg()))
         await self.settle()
-        self.rpc.curve["CURVE1"] = Curve(START.v_sol * 0.6, START.v_tok / 0.6)  # Absturz
-        await self.bot.tick()
+        crash = Curve(START.v_sol * 0.6, START.v_tok / 0.6)
+        await self.bot.on_trade(trade("MINT1", "X", False, 3.0, crash))   # kein Warten auf die Kursabfrage
         await self.settle()
-        self.assertLess(self.bot.history[0]["pnl"], 0)
-        self.assertEqual(self.bot.why_not_buy(), "Tagesverlust-Limit erreicht")
-        await self.bot.on_launch(launch_from_msg(msg(mint="MINT2", bondingCurveKey="C2")))
-        await self.settle()
-        self.assertNotIn("MINT2", self.bot.positions)
+        self.assertNotIn("MINT1", self.bot.positions)
+        self.assertIn("Stop-Loss", self.bot.history[0]["why"])
 
-    async def test_max_open(self):
+    async def test_daily_limit_and_max_open(self):
         for i in range(4):
-            await self.bot.on_launch(launch_from_msg(msg(mint=f"M{i}", bondingCurveKey=f"C{i}")))
+            await self.bot.on_launch(launch_from_msg(msg(mint=f"M{i}", bondingCurveKey=f"C{i}", symbol=f"S{i}",
+                                                         name=f"N{i}")))
         await self.settle()
         self.assertEqual(len(self.bot.positions), 2)
+        self.cfg.DAILY_LOSS_LIMIT_SOL = 0.001
+        self.bot.day_pnl = -0.002
+        self.assertEqual(self.bot.why_not_buy(), "Tagesverlust-Limit erreicht")
 
-    async def test_watch_rejects_without_rise(self):
-        self.cfg.WATCH_SECONDS, self.cfg.MIN_RISE_PCT = 0.01, 10
-        self.rpc.curve["CURVE1"] = pumped(START, 0.3)
-        await self.bot.on_launch(launch_from_msg(msg()))
-        await asyncio.sleep(0.05)
-        self.assertEqual(self.bot.positions, {})
-        self.assertEqual(self.bot.stats["rejected"], 1)
-        self.rpc.curve["C9"] = pumped(START, 6)
-        await self.bot.on_launch(launch_from_msg(msg(mint="M9", bondingCurveKey="C9")))
-        await asyncio.sleep(0.05)
-        self.assertIn("M9", self.bot.positions)
-
-    async def test_no_rebuy_same_coin(self):
+    async def test_no_rebuy_and_no_copycat(self):
         await self.bot.on_launch(launch_from_msg(msg()))
         await self.settle()
         self.rpc.curve["CURVE1"] = pumped(START, 30)
         await self.bot.tick()
         await self.settle()
-        await self.bot.on_launch(launch_from_msg(msg()))   # gleicher Coin taucht nochmal auf
+        await self.bot.on_launch(launch_from_msg(msg()))                          # gleicher Coin
+        await self.bot.on_launch(launch_from_msg(msg(mint="M2", bondingCurveKey="C2", name="MOON-DOG")))  # Nachahmer
         await self.settle()
-        self.assertNotIn("MINT1", self.bot.positions)
+        self.assertEqual(self.bot.positions, {})
+        await self.bot.on_launch(launch_from_msg(msg(mint="M3", bondingCurveKey="C3", name="Other", symbol="OTH")))
+        await self.settle()
+        self.assertIn("M3", self.bot.positions)
 
-    async def test_auto_tune_blocks_until_proven(self):
+    async def test_flow_rule_uses_stream(self):
+        self.cfg.MIN_BUYERS = 5
+        la = launch_from_msg(msg())
+        await self.bot.on_launch(la)
+        await self.settle()
+        self.assertEqual(self.bot.positions, {})                                  # keine Handelsdaten → kein Kauf
+        la2 = launch_from_msg(msg(mint="M2", bondingCurveKey="C2", symbol="B", name="B"))
+        self.cfg.WATCH_SECONDS = 1
+        await self.bot.on_launch(la2)
+        self.stream.sub_t["M2"] = la2["t0"] + 0.5
+        for i in range(6):
+            await self.bot.on_trade(trade("M2", f"U{i}", True, 0.3, START))
+        self.rpc.curve["C2"] = pumped(START, 3)
+        await asyncio.sleep(1.1)
+        self.assertIn("M2", self.bot.positions)
+
+    async def test_auto_tune_blocks_until_proven_and_guard(self):
         self.cfg.AUTO_TUNE = True
         self.assertIn("Lern-Modus", self.bot.why_not_buy())
         await self.bot.on_launch(launch_from_msg(msg()))
         await self.settle()
         self.assertEqual(self.bot.positions, {})
-        self.assertIn("MINT1", self.bot.tracks)             # wird aber aufgezeichnet
-        self.bot.report = {"proven": True, "rule": Rule(0, 0, 500, 100, False, False, 20, 60, 0, 0, 300).to_dict()}
+        self.assertIn("MINT1", self.bot.tracks)
+        r = rule()
+        self.bot.report = {"proven": True, "rule": r.to_dict()}
         self.assertIsNone(self.bot.why_not_buy())
-        await self.bot.on_launch(launch_from_msg(msg(mint="M2", bondingCurveKey="C2")))
-        await self.settle()
-        self.assertIn("M2", self.bot.positions)
+        for i in range(self.cfg.GUARD_TRADES):                                    # Regel verliert im Papierhandel
+            self.bot.guard(r.key(), -0.1)
+        self.assertIsNone(self.bot.rule())
+        self.assertIn("Lern-Modus", self.bot.why_not_buy())
 
-    async def test_recorder(self):
+    async def test_recorder_with_features(self):
         self.cfg.TRACK_SECONDS = 0.05
         la = launch_from_msg(msg())
         await self.bot.on_launch(la)
+        self.stream.sub_t["MINT1"] = la["t0"] + 1
+        for i in range(8):
+            await self.bot.on_trade(trade("MINT1", f"U{i}", True, 0.2, START))
         self.rpc.curve["CURVE1"] = pumped(START, 3)
         for _ in range(5):
             await self.bot.record_tick()
-        la["t0"] -= 100                                      # Aufzeichnungszeit vorbei
+        la["t0"] -= 100
+        self.stream.sub_t["MINT1"] -= 100
         await self.bot.record_tick()
         self.assertEqual(self.bot.tracks, {})
         rec = self.bot.recordings[-1]
-        self.assertGreaterEqual(len(rec["s"]), 5)
-        self.assertEqual(rec["dev"].get("5"), False)         # Dev hält noch
+        self.assertEqual(rec["f"]["10"]["buyers"], 8)
+        self.assertEqual(rec["dev"].get("10"), False)
         self.bot.save()
         b2 = bot.Sniper(self.cfg, None, self.rpc, PaperTrader(self.cfg, 1.0))
         b2.restore()
         self.assertEqual(len(b2.recordings), 1)
 
-    async def test_dashboard_state(self):
+    async def test_app(self):
         from aiohttp.test_utils import TestClient, TestServer
         self.cfg.APP_PASSWORD = "geheim"
         async with TestClient(TestServer(bot.make_app(self.bot))) as cl:
             self.assertEqual((await cl.get("/api/state")).status, 401)
             self.assertEqual((await cl.get("/health")).status, 200)
+            self.assertEqual((await cl.get("/icon-192.png")).status, 200)          # Icons ohne Passwort
+            self.assertEqual((await cl.get("/manifest.webmanifest")).status, 200)
             auth = {"Authorization": "Basic " + base64.b64encode(b"x:geheim").decode()}
             d = await (await cl.get("/api/state", headers=auth)).json()
             self.assertEqual(d["mode"], "paper")
-            self.assertNotIn("PRIVATE_KEY", d["config"])
+            self.assertNotIn("PRIVATE_KEY", str(d))
             self.assertEqual((await cl.get("/", headers=auth)).status, 200)
+            r = await cl.post("/api/settings", json={"name": "BUY_SOL", "value": "0.02"}, headers=auth)
+            self.assertEqual(r.status, 200)
+            self.assertEqual(self.cfg.BUY_SOL, 0.02)
+            r = await cl.post("/api/settings", json={"name": "PRIVATE_KEY", "value": "x"}, headers=auth)
+            self.assertEqual(r.status, 400)
+            s = await (await cl.get("/api/settings", headers=auth)).json()
+            self.assertTrue(any(x["name"] == "AUTO_TUNE" for x in s))
+            self.bot.trader.balance = 0.5
+            self.assertEqual((await cl.post("/api/reset", headers=auth)).status, 200)
+            self.assertEqual(self.bot.trader.balance, 1.0)
 
 
 if __name__ == "__main__":

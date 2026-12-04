@@ -1,24 +1,80 @@
-"""Die Handelsregeln – reine Funktionen, damit sie sich leicht testen und simulieren lassen."""
-from dataclasses import asdict, dataclass
+"""Handelsregeln und Coin-Merkmale – reine Funktionen, damit sie sich testen und simulieren lassen."""
+import json
+from dataclasses import asdict, dataclass, fields
+
+SUPPLY = 1_000_000_000
+EARLY_S = 2.0          # Käufe in den ersten 2 s = Sniper/Bundles
+CLEAN_EARLY = 3        # „sauber“: höchstens so viele Früh-Käufer …
+CLEAN_TOP = 10.0       # … und kein Halter (außer Dev) mit mehr als 10 % der Tokens
+
+
+class Flow:
+    """Live-Handelsdaten eines Coins (aus dem Handelsstrom)."""
+    __slots__ = ("buys", "sells", "vb", "vs", "buyers", "hold", "early", "dev_sold", "last_mc", "last_t")
+
+    def __init__(self):
+        self.buys = self.sells = 0
+        self.vb = self.vs = 0.0
+        self.buyers = {}
+        self.hold = {}
+        self.early = set()
+        self.dev_sold = False
+        self.last_mc = 0.0
+        self.last_t = 0.0
+
+    def add(self, ev, t0, dev):
+        u = ev["user"]
+        if ev["buy"]:
+            self.buys += 1
+            self.vb += ev["sol"]
+            self.hold[u] = self.hold.get(u, 0.0) + ev["tokens"]
+            if u != dev:
+                self.buyers[u] = self.buyers.get(u, 0.0) + ev["sol"]
+                if ev["t"] - t0 <= EARLY_S:
+                    self.early.add(u)
+        else:
+            self.sells += 1
+            self.vs += ev["sol"]
+            self.hold[u] = max(0.0, self.hold.get(u, 0.0) - ev["tokens"])
+            if u == dev:
+                self.dev_sold = True
+        self.last_mc, self.last_t = ev["mc"], ev["t"]
+
+    def snapshot(self, dev):
+        top = max((v for w, v in self.hold.items() if w != dev), default=0.0) / SUPPLY * 100
+        vol = self.vb + self.vs
+        return {"flow": 1, "buyers": len(self.buyers), "bp": round(self.vb / vol, 3) if vol else 0.0,
+                "early": len(self.early), "top": round(top, 2), "sells": self.sells, "dev_sold": self.dev_sold}
+
+
+NO_FLOW = {"flow": 0, "buyers": 0, "bp": 0.0, "early": 0, "top": 0.0, "sells": 0, "dev_sold": False}
 
 
 @dataclass(frozen=True)
 class Rule:
     age: int            # Einstieg x Sekunden nach dem Launch (0 = sofort)
-    min_rise: float     # Market Cap seit Launch mind. +x %
+    min_rise: float     # Market Cap seit Launch mind. +x % …
     max_rise: float     # … aber höchstens +x % (keine Spitzen kaufen)
     max_mc: float       # Market Cap höchstens x SOL
     dev: bool           # nur wenn der Dev noch hält
-    trend: bool         # Kurs jetzt höher als bei halber Beobachtungszeit (steigt noch)
+    trend: bool         # Kurs jetzt höher als bei halber Beobachtungszeit
+    min_buyers: int     # mind. x verschiedene Käufer (ohne Dev)
+    min_bp: float       # Kaufdruck: Anteil Kauf-Volumen mind. x
+    clean: bool         # keine Bundles/Sniper-Häufung, kein Großhalter
     sl: float           # Stop-Loss −x %
     tp: float           # Take-Profit +x %
-    trail: float        # Trailing-Stop: x % unter dem Hoch (0 = aus) …
+    trail: float        # Trailing-Stop x % unter dem Hoch (0 = aus) …
     trail_start: float  # … aktiv ab +x % Gewinn
     hold: int           # spätestens nach x Sekunden verkaufen
 
     def text(self):
-        p = [f"Einstieg {self.age} s nach Launch", f"Kurs +{self.min_rise:g} % bis +{self.max_rise:g} %",
-             f"MC ≤ {self.max_mc:g} SOL"]
+        p = [f"{self.age} s nach Launch", f"Kurs +{self.min_rise:g} … +{self.max_rise:g} %", f"MC ≤ {self.max_mc:g} SOL"]
+        if self.min_buyers:
+            p.append(f"≥ {self.min_buyers} Käufer")
+        if self.min_bp:
+            p.append(f"Kaufdruck ≥ {round(self.min_bp * 100)} %")
+        if self.clean:
+            p.append("keine Bundles/Großhalter")
         if self.trend:
             p.append("Kurs steigt noch")
         if self.dev:
@@ -33,16 +89,28 @@ class Rule:
     def to_dict(self):
         return asdict(self)
 
+    def key(self):
+        return json.dumps(asdict(self), sort_keys=True)
+
+    @classmethod
+    def from_dict(cls, d):
+        names = {f.name for f in fields(cls)}
+        base = asdict(manual_rule(None))
+        base.update({k: v for k, v in (d or {}).items() if k in names})
+        return cls(**base)
+
 
 def manual_rule(cfg):
     """Regel aus den Einstellungen (wenn AUTO_TUNE aus ist)."""
+    if cfg is None:
+        return Rule(10, 10, 150, 60, True, False, 0, 0.0, False, 20, 60, 15, 25, 300)
     return Rule(cfg.WATCH_SECONDS, cfg.MIN_RISE_PCT, cfg.MAX_RISE_PCT, cfg.MAX_MC_SOL, cfg.CHECK_DEV_HOLDS,
-                False, cfg.STOP_LOSS_PCT, cfg.TAKE_PROFIT_PCT, cfg.TRAIL_PCT, cfg.TRAIL_START_PCT,
-                cfg.MAX_HOLD_SECONDS)
+                False, cfg.MIN_BUYERS, cfg.MIN_BUY_PRESSURE, cfg.CLEAN_ONLY, cfg.STOP_LOSS_PCT,
+                cfg.TAKE_PROFIT_PCT, cfg.TRAIL_PCT, cfg.TRAIL_START_PCT, cfg.MAX_HOLD_SECONDS)
 
 
 def prefilter(cfg, launch):
-    """Sofort beim Launch: Grund zum Ignorieren (str) oder None, wenn der Coin interessant ist."""
+    """Sofort beim Launch: Grund zum Ignorieren (str) oder None."""
     text = f"{launch['name']} {launch['symbol']}".lower()
     for w in cfg.blacklist:
         if w in text:
@@ -56,8 +124,9 @@ def prefilter(cfg, launch):
     return None
 
 
-def entry(rule, start_mc, mc, complete=False, dev_holds=True, mid_mc=None):
-    """Grund gegen einen Kauf (str) oder None = kaufen. Wird live UND in der Simulation benutzt."""
+def entry(rule, start_mc, mc, complete=False, dev_ok=True, mid_mc=None, f=None):
+    """Grund gegen einen Kauf (str) oder None = kaufen. Live UND in der Simulation (siehe learn.entry_mask)."""
+    f = f or NO_FLOW
     if mc is None:
         return "Curve nicht lesbar"
     if complete:
@@ -66,13 +135,21 @@ def entry(rule, start_mc, mc, complete=False, dev_holds=True, mid_mc=None):
         return f"Market Cap {mc:.0f} SOL > {rule.max_mc:g}"
     rise = (mc / start_mc - 1) * 100 if start_mc else 0.0
     if rule.age > 0 and rise < rule.min_rise:
-        return f"nur {rise:+.0f} % gestiegen (< {rule.min_rise:g} %)"
+        return f"nur {rise:+.0f} % gestiegen"
     if rise > rule.max_rise:
-        return f"schon {rise:+.0f} % gestiegen (Spitze, > {rule.max_rise:g} %)"
+        return f"schon {rise:+.0f} % gestiegen (Spitze)"
     if rule.trend and mid_mc and mc <= mid_mc:
         return "Kurs steigt nicht mehr"
-    if rule.dev and not dev_holds:
+    if rule.dev and not dev_ok:
         return "Dev hat verkauft"
+    if (rule.min_buyers or rule.min_bp or rule.clean) and not f["flow"]:
+        return "keine Handelsdaten"
+    if f["buyers"] < rule.min_buyers:
+        return f"nur {f['buyers']} Käufer"
+    if f["bp"] < rule.min_bp:
+        return f"Kaufdruck nur {round(f['bp'] * 100)} %"
+    if rule.clean and (f["early"] > CLEAN_EARLY or f["top"] > CLEAN_TOP):
+        return f"Bundle/Großhalter ({f['early']} Früh-Käufer, Top-Halter {f['top']:.0f} %)"
     return None
 
 
@@ -84,7 +161,6 @@ class Exit:
         self.peak = 0.0
 
     def check(self, pnl_pct, held_s):
-        """pnl_pct: aktueller Gewinn in % (nach Gebühren). → Verkaufsgrund oder None."""
         r = self.r
         self.peak = max(self.peak, pnl_pct)
         if pnl_pct >= r.tp:

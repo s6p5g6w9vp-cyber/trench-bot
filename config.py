@@ -32,6 +32,7 @@ class Config:
     MODE: str = "paper"                # paper = Spielgeld, live = echtes Geld
     PRIVATE_KEY: str = ""              # nur für live: Base58-Private-Key einer EIGENEN Bot-Wallet
     RPC_URL: str = ""                  # leer = Helius (wenn Key) sonst öffentlicher Solana-RPC
+    WSS_URL: str = ""                  # WebSocket für den Handelsstrom (leer = passend zu RPC)
     HELIUS_API_KEY: str = ""           # kostenlos auf helius.dev – deutlich stabiler als der öffentliche RPC
     APP_PASSWORD: str = ""             # Passwort fürs Dashboard (Benutzername egal)
     PORT: int = 8080
@@ -50,18 +51,25 @@ class Config:
 
     # --- Lern-Modus (empfohlen) ---
     AUTO_TUNE: bool = True             # Bot sucht die beste Regel selbst und kauft NUR, wenn sie sich bewährt hat
-    MIN_RECORDINGS: int = 150          # erst ab so vielen aufgezeichneten Coins lernen
+    MIN_RECORDINGS: int = 300          # erst ab so vielen aufgezeichneten Coins lernen
     TUNE_EVERY_MIN: int = 15           # so oft neu lernen
     TRACK_SECONDS: int = 300           # jeden Coin so lange aufzeichnen
     TRACK_EVERY: float = 3.0           # Abstand der Aufzeichnungen (Sekunden)
     MAX_TRACK: int = 400               # max. Coins gleichzeitig aufzeichnen
-    MAX_RECORDINGS: int = 1500         # so viele fertige Aufzeichnungen behalten
+    MAX_RECORDINGS: int = 4000         # so viele fertige Aufzeichnungen behalten
+
+    GUARD_TRADES: int = 6              # Notbremse: nach so vielen Papier-/Live-Trades mit einer Regel …
+    BAN_HOURS: float = 6.0             # … und Verlust wird die Regel so lange gesperrt
+    COPYCAT_HOURS: float = 3.0         # Coin mit gleichem Namen/Symbol so lange nicht nochmal kaufen
 
     # --- Einstieg (nur wenn AUTO_TUNE aus ist) ---
     WATCH_SECONDS: int = 10            # so lange nach dem Launch beobachten (0 = sofort kaufen)
     MIN_RISE_PCT: float = 10.0         # Market Cap muss in dieser Zeit mind. so stark steigen
     MAX_RISE_PCT: float = 150.0        # … aber nicht mehr als x % (sonst kauft man die Spitze)
     MAX_MC_SOL: float = 60.0           # nicht kaufen, wenn Market Cap schon höher ist (SOL)
+    MIN_BUYERS: int = 0                # mind. x verschiedene Käufer
+    MIN_BUY_PRESSURE: float = 0.0      # Anteil Kauf-Volumen mind. (0.6 = 60 %)
+    CLEAN_ONLY: bool = False           # keine Bundles/Sniper-Häufung, kein Großhalter
     DEV_BUY_MIN_SOL: float = 0.0       # Dev-Kauf beim Launch mind. …
     DEV_BUY_MAX_SOL: float = 3.0       # … und höchstens (große Dev-Käufe = oft Rug)
     CHECK_DEV_HOLDS: bool = True       # nicht kaufen, wenn der Dev schon verkauft hat
@@ -90,13 +98,62 @@ class Config:
         return "https://api.mainnet-beta.solana.com"
 
     @property
+    def wss(self):
+        if self.WSS_URL:
+            return self.WSS_URL
+        if self.RPC_URL.startswith("http"):
+            return "ws" + self.RPC_URL[4:]
+        if self.HELIUS_API_KEY:
+            return f"wss://mainnet.helius-rpc.com/?api-key={self.HELIUS_API_KEY}"
+        return "wss://api.mainnet-beta.solana.com"
+
+    @property
     def blacklist(self):
         return [w.strip().lower() for w in self.BLACKLIST.split(",") if w.strip()]
 
     def public(self):
         """Einstellungen ohne Geheimnisse – fürs Dashboard."""
-        hidden = {"PRIVATE_KEY", "HELIUS_API_KEY", "APP_PASSWORD", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID", "RPC_URL"}
+        hidden = {"PRIVATE_KEY", "HELIUS_API_KEY", "APP_PASSWORD", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID", "RPC_URL",
+                  "WSS_URL"}
         return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in hidden}
+
+
+# In der App änderbar (ohne Neustart). Gruppe, Beschriftung, Erklärung
+EDITABLE = {
+    "AUTO_TUNE": ("Strategie", "Lern-Modus", "Bot sucht die Regel selbst und kauft nur, wenn sie sich bewährt hat"),
+    "BUY_SOL": ("Risiko", "Einsatz pro Trade (SOL)", ""),
+    "MAX_OPEN": ("Risiko", "Max. offene Trades", ""),
+    "MAX_BUYS_PER_HOUR": ("Risiko", "Max. Käufe pro Stunde", ""),
+    "DAILY_LOSS_LIMIT_SOL": ("Risiko", "Max. Tagesverlust (SOL)", "danach keine Käufe bis Mitternacht (UTC)"),
+    "PRIORITY_FEE_SOL": ("Risiko", "Priority-Fee (SOL)", ""),
+    "SLIPPAGE_PCT": ("Risiko", "Slippage live (%)", ""),
+    "DEV_BUY_MAX_SOL": ("Filter", "Dev-Kauf max. (SOL)", "größere Dev-Käufe = oft Rug"),
+    "BLACKLIST": ("Filter", "Blacklist-Wörter", "mit Komma getrennt"),
+    "COPYCAT_HOURS": ("Filter", "Nachahmer-Sperre (Std.)", "gleicher Name/Symbol nicht nochmal kaufen"),
+    "WATCH_SECONDS": ("Feste Regel", "Einstieg nach (s)", "gilt nur ohne Lern-Modus"),
+    "MIN_RISE_PCT": ("Feste Regel", "Kurs mind. gestiegen (%)", ""),
+    "MAX_RISE_PCT": ("Feste Regel", "Kurs max. gestiegen (%)", ""),
+    "MAX_MC_SOL": ("Feste Regel", "Max. Market Cap (SOL)", ""),
+    "MIN_BUYERS": ("Feste Regel", "Mind. Käufer", ""),
+    "MIN_BUY_PRESSURE": ("Feste Regel", "Mind. Kaufdruck (0–1)", ""),
+    "CLEAN_ONLY": ("Feste Regel", "Keine Bundles/Großhalter", ""),
+    "CHECK_DEV_HOLDS": ("Feste Regel", "Dev muss noch halten", ""),
+    "STOP_LOSS_PCT": ("Feste Regel", "Stop-Loss (%)", ""),
+    "TAKE_PROFIT_PCT": ("Feste Regel", "Take-Profit (%)", ""),
+    "TRAIL_START_PCT": ("Feste Regel", "Trailing ab Gewinn (%)", ""),
+    "TRAIL_PCT": ("Feste Regel", "Trailing-Abstand (%)", "0 = aus"),
+    "MAX_HOLD_SECONDS": ("Feste Regel", "Max. Haltedauer (s)", ""),
+}
+
+
+def set_value(cfg, name, raw):
+    if name not in EDITABLE:
+        raise KeyError(f"{name} ist nicht änderbar")
+    val = _conv(raw, getattr(cfg, name))
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and val < 0:
+        raise ValueError("darf nicht negativ sein")
+    setattr(cfg, name, val)
+    return val
 
 
 def load_config():
