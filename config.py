@@ -41,7 +41,7 @@ class Config:
     REDIS_URL: str = ""                # dauerhafter Speicher (Render Key Value) – sonst Datei
 
     # --- Einsatz & Risiko ---
-    BUY_SOL: float = 0.01              # Einsatz pro Trade
+    BUY_SOL: float = 0.05              # Einsatz pro Trade (kleiner = Gebühren fressen mehr)
     PAPER_START_SOL: float = 1.0       # Startguthaben im Papier-Modus
     MAX_OPEN: int = 3                  # max. gleichzeitig offene Trades
     MAX_BUYS_PER_HOUR: int = 10

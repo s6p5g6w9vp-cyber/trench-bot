@@ -25,24 +25,43 @@ Der Bot rät keine Einstellungen, er **beweist** sie:
 1. Jeder neue Coin wird 5 Minuten lang aufgezeichnet: Market Cap alle 3 s und über den kostenlosen
    **Handelsstrom** (Solana-Logs) jeder Kauf und Verkauf, also echte Käufer, Kaufdruck, Sniper-/Bundle-Käufe in den
    ersten 2 s, größter Halter und ob der Dev verkauft.
-2. Ab 300 Coins testet er alle 15 Min. **~250.000 Regeln** (Einstiegszeitpunkt, Anstieg, Market Cap, Käufer,
-   Kaufdruck, „keine Bundles“, Dev hält, Trend, Stop-Loss, Take-Profit, Trailing-Stop, Haltedauer), mit
-   Gebühren und Verzögerung.
+2. Ab 300 Coins testet er alle 15 Min. **~750.000 Regeln** (Einstiegszeitpunkt, Anstieg, Market Cap, Käufer,
+   Kaufdruck, Smart Money, „keine Bundles“, Dev hält, Trend, Stop-Loss, Take-Profit, Trailing-Stop, Haltedauer),
+   mit Gebühren und Verzögerung.
 3. **Strenge Prüfung gegen Zufallstreffer:** Ausgewählt wird nur an den älteren 2/3 der Coins, und nur Regeln,
-   die in *beiden* Hälften davon im Plus sind. Geprüft wird an den neuesten 1/3: mind. 25 Trades, und der Gewinn
-   muss größer sein als seine Schwankung.
-4. **Notbremse:** Verliert die aktive Regel danach im Papier- oder Livehandel (6 Trades im Minus), wird sie für
-   6 Std. gesperrt, und der Bot sucht eine andere.
-5. Ohne bewährte Regel kauft der Bot **nichts**, macht also auch keinen Verlust.
+   die in *beiden* Hälften davon im Plus sind.
+   Geprüft wird an den neuesten 1/3: mind. 30 Trades, und der Gewinn muss **doppelt** so groß sein wie seine
+   Schwankung (≈ 98 % sicher).
+4. **Probezeit:** Eine neue Regel handelt zuerst nur **virtuell** an echten, neuen Coins (`PROBE_TRADES`, Standard 8).
+   Erst wenn diese Probe-Trades im Schnitt im Plus sind, kauft der Bot damit (Papier oder echt).
+5. **Notbremse:** Verliert die aktive Regel danach (6 Trades im Minus) oder fällt sie in der Probezeit durch, wird
+   der **ganze Einstieg** für 6 Std. gesperrt (nicht nur eine Ausstiegs-Variante), und der Bot sucht eine andere.
+6. Ohne bewährte Regel kauft der Bot **nichts**, macht also auch keinen Verlust.
+
+### 💎 Smart Money
+
+Nach jeder Aufzeichnung rechnet der Bot für jeden Käufer aus, ob er bei diesem Coin Gewinn gemacht hat. Wallets,
+die bei mind. 3 Coins dabei waren und bei mind. 60 % davon im Plus lagen, gelten als **Smart Money**. Wie viele davon
+bei einem neuen Coin einsteigen, ist ein eigenes Merkmal, das der Lern-Modus mit testet. Bewertet wird dabei nur mit
+Ergebnissen *früherer* Coins, es gibt also keinen Blick in die Zukunft.
+
+### 💾 Dauerhafter Speicher
+
+Mit `REDIS_URL` (kostenloser Render Key Value, im `render.yaml` schon eingerichtet) überleben Aufzeichnungen (bis
+6.000 Coins), Gelerntes, Smart-Money-Wallets, Einstellungen aus der App, Papier-Konto und Telegram-Chat jeden
+Neustart. Ohne `REDIS_URL` speichert der Bot in Dateien.
 
 Weitere Schutzfunktionen: Jeder Coin wird nur einmal gekauft, **Nachahmer** (gleicher Name/Symbol) 3 Std. nicht,
 und Stop-Loss/Take-Profit reagieren **bei jedem einzelnen Trade** sofort statt erst bei der nächsten Kursabfrage.
 
 ### 📱 App
 
-Die App unter deiner Adresse hat fünf Bereiche: **Start** (Guthaben, Gewinn-Verlauf, offene Trades),
-**Coins** (jeder neue Coin live und was der Bot damit macht), **Lernen** (aktive Regel, Training/Test,
-echtes Ergebnis), **Trades** und **Einstellungen**. Die Einstellungen werden sofort und ohne Neustart übernommen.
+Die App unter deiner Adresse hat fünf Bereiche: **Cockpit** (Guthaben, Gewinnkurve, wo der Bot gerade steht:
+Daten → Training → Test → Probezeit → Jagd, offene Trades), **Radar** (jeder neue Coin live mit Market Cap,
+Käufern und Smart Money), **KI** (Regel, Training/Test/Probe, beste Kandidaten, Smart-Money-Wallets),
+**Trades** (echte Trades, Probe-Trades, Protokoll) und **Mehr** (Verbindungen, Einstellungen). Einstellungen
+werden sofort übernommen und bleiben gespeichert. **Anmelden musst du dich nur einmal:** Die App merkt sich das
+Login (Cookie + Gerät, bis zu 400 Tage).
 Installieren aufs Handy: im Browser **Teilen → Zum Home-Bildschirm** (iPhone) bzw. **Menü → App installieren**
 (Android).
 
@@ -86,10 +105,14 @@ pausieren und Trades sofort verkaufen.
 3. Fertig: Die App läuft unter deiner Render-Adresse. Der Bot pingt sich selbst, damit der
    Gratis-Plan nicht einschläft.
 
-Hinweis: Beim Gratis-Plan wird der Speicher bei jedem Neustart oder Deploy gelöscht. Statistik,
-Papier-Guthaben und Aufzeichnungen fangen dann wieder von vorne an, und der Lern-Modus braucht etwa
-1 Stunde, bis er wieder genug Coins hat (300). Gut zu wissen: Mit einem kostenlosen `HELIUS_API_KEY` laufen
-RPC und Handelsstrom deutlich stabiler als über den öffentlichen Solana-RPC.
+Hinweis: Beim Gratis-Plan wird die Festplatte bei jedem Neustart gelöscht, deshalb legt das Blueprint einen
+kostenlosen **Key Value** an (`REDIS_URL`), in dem alles Wichtige überlebt. Gut zu wissen: Mit einem kostenlosen
+`HELIUS_API_KEY` laufen RPC und Handelsstrom deutlich stabiler als über den öffentlichen Solana-RPC.
+
+### 📲 Telegram
+
+`TELEGRAM_TOKEN` (von @BotFather) setzen und deinem Bot einmal `/start` schicken – der Chat wird automatisch
+erkannt und gespeichert. Befehle: `/status`, `/trades`, `/regel`, `/pause`, `/weiter`, `/hilfe`.
 
 ## Live gehen (echtes Geld)
 

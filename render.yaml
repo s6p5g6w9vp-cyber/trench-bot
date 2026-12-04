@@ -21,3 +21,15 @@ services:
         sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
+      - key: BUY_SOL
+        value: "0.05"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: meme-sniper-speicher
+          property: connectionString
+  - type: keyvalue
+    name: meme-sniper-speicher
+    plan: free
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
