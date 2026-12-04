@@ -19,7 +19,9 @@ from config import Config  # noqa: E402
 from pump import Curve, launch_from_msg, trade_from_portal  # noqa: E402
 from strategy import Flow, Rule  # noqa: E402
 from stream import TRADE_DISC, MultiStream, b58, decode_trade, trades_from_logs  # noqa: E402
+from store import MemoryStore  # noqa: E402
 from trader import PaperTrader  # noqa: E402
+from wallets import Wallets  # noqa: E402
 
 START = Curve(30.0, 1_073_000_000.0)   # typischer pump.fun-Start (~28 SOL MC)
 DEV = "DEV"
@@ -45,6 +47,11 @@ def msg(**kw):
 def trade(mint, user, buy, sol, curve, t=None, tokens=None):
     return {"mint": mint, "user": user, "buy": buy, "sol": sol, "tokens": tokens or sol * 30_000_000,
             "mc": curve.mc, "v_sol": curve.v_sol, "v_tok": curve.v_tok, "t": t or time.time()}
+
+
+def json_roundtrip(x):
+    import json
+    return json.loads(json.dumps(x))
 
 
 def rule(**kw):
@@ -188,15 +195,19 @@ class TestStrategy(unittest.TestCase):
             rows.append([rng.uniform(15, 150), rng.choice([0.0, rng.uniform(15, 150)]), float(rng.random() < .05),
                          float(rng.random() < .8), float(flow), float(rng.randint(0, 40) if flow else 0),
                          rng.random() if flow else 0.0, float(rng.randint(0, 8) if flow else 0),
-                         rng.uniform(0, 20) if flow else 0.0])
+                         rng.uniform(0, 20) if flow else 0.0, float(rng.randint(0, 4) if flow else 0)])
             starts.append(rng.uniform(25, 35))
         X, start = np.array(rows), np.array(starts)
+        for a in learn.AGES:                                   # schnelle Vorab-Masken = gleiche Entscheidung
+            pre = learn._Masks(a, start, X)
+            for g in learn.ENTRY_GRID[::11]:
+                self.assertTrue((pre.mask(g) == learn.entry_mask(learn._grid_rule(a, g), start, X)).all())
         for _ in range(300):
-            r = Rule(rng.choice(learn.AGES), *rng.choice(learn.ENTRY_GRID), 20, 60, 0, 15, 300)
+            r = learn._grid_rule(rng.choice(learn.AGES), rng.choice(learn.ENTRY_GRID), learn.EXITS[0])
             mask = learn.entry_mask(r, start, X)
             for i, row in enumerate(rows):
-                mc, mid, done, dev_ok, flow, buyers, bp, early, top = row
-                f = {"flow": int(flow), "buyers": buyers, "bp": bp, "early": early, "top": top}
+                mc, mid, done, dev_ok, flow, buyers, bp, early, top, smart = row
+                f = {"flow": int(flow), "buyers": buyers, "bp": bp, "early": early, "top": top, "smart": smart}
                 live = strategy.entry(r, start[i], mc, bool(done), bool(dev_ok), mid or None, f) is None
                 self.assertEqual(live, bool(mask[i]), (r, row))
 
@@ -248,8 +259,23 @@ class TestLearn(unittest.TestCase):
         rng = random.Random(1)
         recs = [fake_rec(i, "good" if i % 5 < 2 else "dump", rng, buyers=30 if i % 5 < 2 else 3) for i in range(450)]
         first = learn.optimize(recs, 0.02, min_recs=300)
-        second = learn.optimize(recs, 0.02, min_recs=300, banned=[Rule(**first["rule"]).key()])
+        r1 = Rule(**first["rule"])
+        second = learn.optimize(recs, 0.02, min_recs=300, banned=[r1.entry_key()])
         self.assertNotEqual(first["rule"], second["rule"])
+        if second["rule"]:                                     # ganzer Einstieg gesperrt, nicht nur der Ausstieg
+            self.assertNotEqual(Rule(**second["rule"]).entry_key(), r1.entry_key())
+
+    def test_vector_simulation_matches_reference(self):
+        rng = random.Random(3)
+        for _ in range(150):
+            s, mc, t = [], 30.0, 0.0
+            for _i in range(rng.randint(5, 100)):
+                t += 3 + rng.random()
+                mc = max(1.0, mc * (1 + rng.gauss(0, 0.12)))
+                s.append((round(t, 1), round(mc, 3), rng.random() < 0.01))
+            for k in range(len(s) - 2):
+                ref = [learn.simulate(s, k, e, 0.02) for e in learn.EXITS]
+                self.assertTrue(np.allclose(learn.simulate_all(s, k, 0.02), ref, atol=1e-9))
 
     def test_not_enough_data(self):
         rep = learn.optimize([], 0.02, min_recs=300)
@@ -260,17 +286,11 @@ class TestLearn(unittest.TestCase):
 # ====================================================================== Bot
 class TestSniper(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        here = os.path.dirname(__file__)
-        bot.STATE_FILE, bot.REC_FILE = os.path.join(here, "_state.json"), os.path.join(here, "_rec.json.gz")
         self.cfg = Config(AUTO_TUNE=False, WATCH_SECONDS=0, MIN_RISE_PCT=0, POLL_SECONDS=0.01, MAX_OPEN=2)
         self.rpc = FakeRpc()
         self.stream = FakeStream()
-        self.bot = bot.Sniper(self.cfg, None, self.rpc, PaperTrader(self.cfg, 1.0), self.stream)
-
-    def tearDown(self):
-        for f in (bot.STATE_FILE, bot.REC_FILE):
-            if os.path.exists(f):
-                os.remove(f)
+        self.store = MemoryStore()
+        self.bot = bot.Sniper(self.cfg, None, self.rpc, PaperTrader(self.cfg, 1.0), self.stream, store=self.store)
 
     async def settle(self):
         for _ in range(5):
@@ -346,10 +366,71 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         r = rule()
         self.bot.report = {"proven": True, "rule": r.to_dict()}
         self.assertIsNone(self.bot.why_not_buy())
-        for i in range(self.cfg.GUARD_TRADES):                                    # Regel verliert im Papierhandel
-            self.bot.guard(r.key(), -0.1)
+        self.bot.confirmed[r.key()] = time.time()                                 # Probezeit schon bestanden
+        self.assertEqual(self.bot.rule_state()[1], "live")
+        for i in range(self.cfg.GUARD_TRADES + 3):                                # Regel verliert im Papierhandel
+            self.bot.guard(r.key(), r.entry_key(), -0.1)
         self.assertIsNone(self.bot.rule())
         self.assertIn("Lern-Modus", self.bot.why_not_buy())
+        self.assertEqual(sum("Notbremse" in e["text"] for e in self.bot.events), 1)   # nur EINMAL gesperrt
+        # gleicher Einstieg mit anderem Ausstieg bleibt gesperrt
+        self.bot.report = {"proven": True, "rule": rule(tp=120).to_dict()}
+        self.assertIsNone(self.bot.rule())
+
+    async def test_probation_virtual_then_real(self):
+        self.cfg.AUTO_TUNE, self.cfg.PROBE_TRADES = True, 3
+        self.bot.report = {"proven": True, "rule": rule(tp=50).to_dict()}
+        self.assertEqual(self.bot.rule_state()[1], "probe")
+        for i in range(3):
+            m, c = f"P{i}", f"PC{i}"
+            await self.bot.on_launch(launch_from_msg(msg(mint=m, bondingCurveKey=c, symbol=f"P{i}", name=f"P{i}")))
+            await self.settle()
+            self.assertTrue(self.bot.positions[m].virtual)
+            self.assertEqual(self.bot.trader.balance, 1.0)                       # Probe kostet nichts
+            self.rpc.curve[c] = pumped(START, 30)
+            await self.bot.tick()
+            await self.settle()
+        self.assertEqual(self.bot.rule_state()[1], "live")
+        self.assertEqual(self.bot.stats["trades"], 0)
+        self.assertEqual(self.bot.probe_stats["trades"], 3)
+        await self.bot.on_launch(launch_from_msg(msg(mint="R1", bondingCurveKey="RC1", symbol="R", name="R")))
+        await self.settle()
+        self.assertFalse(self.bot.positions["R1"].virtual)
+        self.assertLess(self.bot.trader.balance, 1.0)
+
+    async def test_failed_probation_bans_entry(self):
+        self.cfg.AUTO_TUNE, self.cfg.PROBE_TRADES = True, 2
+        r = rule(sl=20)
+        self.bot.report = {"proven": True, "rule": r.to_dict()}
+        for i in range(2):
+            m, c = f"P{i}", f"PC{i}"
+            await self.bot.on_launch(launch_from_msg(msg(mint=m, bondingCurveKey=c, symbol=f"P{i}", name=f"P{i}")))
+            await self.settle()
+            await self.bot.on_trade(trade(m, "X", False, 3.0, Curve(START.v_sol * 0.6, START.v_tok / 0.6)))
+            await self.settle()
+        self.assertIsNone(self.bot.rule())
+        self.assertIn(r.entry_key(), self.bot.banned)
+        self.assertEqual(self.bot.stats["trades"], 0)
+
+    async def test_smart_money_wallets(self):
+        w = Wallets()
+        for i in range(4):                                       # Wallet "PRO" gewinnt bei 4 Coins
+            f = Flow()
+            f.add(trade("M", "PRO", True, 0.5, START, t=1), 0, DEV)
+            f.add(trade("M", "PRO", False, 0.9, START, t=5, tokens=1), 0, DEV)
+            f.add(trade("M", "NOOB", True, 0.5, START, t=6), 0, DEV)
+            w.learn(f, final_mc=1.0)                             # NOOB-Tokens am Ende fast nichts wert
+        self.assertTrue(w.is_smart("PRO"))
+        self.assertFalse(w.is_smart("NOOB"))
+        f = Flow()
+        f.add(trade("N", "PRO", True, 0.3, START, t=1), 0, DEV)
+        f.add(trade("N", "NOOB", True, 0.3, START, t=1), 0, DEV)
+        self.assertEqual(f.snapshot(DEV, w.is_smart)["smart"], 1)
+        self.assertIn("Smart-Money", strategy.entry(rule(min_smart=2), START.mc, START.mc,
+                                                    f=f.snapshot(DEV, w.is_smart)))
+        w2 = Wallets()
+        w2.load(json_roundtrip(w.dump()))
+        self.assertTrue(w2.is_smart("PRO"))
 
     async def test_same_trade_from_two_sources_counts_once(self):
         la = launch_from_msg(msg())
@@ -377,11 +458,18 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.bot.tracks, {})
         rec = self.bot.recordings[-1]
         self.assertEqual(rec["f"]["10"]["buyers"], 8)
-        self.assertEqual(rec["dev"].get("10"), False)
-        self.bot.save()
-        b2 = bot.Sniper(self.cfg, None, self.rpc, PaperTrader(self.cfg, 1.0))
-        b2.restore()
+        self.assertEqual(rec["dev"], {})                         # Strom deckt ab → keine RPC-Dev-Abfrage nötig
+        self.assertEqual(self.bot.wallets.coins, 1)               # Käufer-Ergebnisse fürs Smart Money verbucht
+        self.bot.change_setting("BUY_SOL", "0.05")
+        self.bot.tg_chat = "777"
+        await self.bot.flush()
+        cfg2 = Config()
+        b2 = bot.Sniper(cfg2, None, self.rpc, PaperTrader(cfg2, 1.0), store=self.store)
+        await b2.restore()
         self.assertEqual(len(b2.recordings), 1)
+        self.assertNotIn("p", b2.recordings[0])                 # Rechen-Cache wird nicht gespeichert
+        self.assertEqual(cfg2.BUY_SOL, 0.05)                    # Einstellung überlebt den Neustart
+        self.assertEqual(b2.tg_chat, "777")                     # Telegram-Chat auch
 
     async def test_telegram_detects_chat_and_answers_status(self):
         sent = []
@@ -404,8 +492,10 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
                     return Resp({"ok": True, "result": []})
                 return Resp(updates.pop(0))
 
-            async def post(self, url, json=None, timeout=None):
-                sent.append(json)
+            def post(self, url, json=None, timeout=None):
+                if url.endswith("/sendMessage"):
+                    sent.append(json)
+                return Resp({"ok": True})
 
         self.cfg.TELEGRAM_TOKEN = "T"
         self.bot.s = Sess()
@@ -420,6 +510,16 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         self.cfg.APP_PASSWORD = "geheim"
         async with TestClient(TestServer(bot.make_app(self.bot))) as cl:
             self.assertEqual((await cl.get("/api/state")).status, 401)
+            self.assertEqual((await cl.get("/")).status, 200)                      # App-Seite lädt, zeigt Login
+            self.assertEqual((await cl.post("/api/login", json={"password": "falsch"})).status, 403)
+            r = await cl.post("/api/login", json={"password": "geheim"})
+            self.assertEqual(r.status, 200)
+            tok = (await r.json())["token"]
+            self.assertIn("Max-Age", r.headers["Set-Cookie"])                      # bleibt angemeldet
+            self.assertEqual((await cl.get("/api/state")).status, 200)             # per Cookie
+            cl.session.cookie_jar.clear()
+            self.assertEqual((await cl.get("/api/state")).status, 401)
+            self.assertEqual((await cl.get("/api/state", headers={"X-Token": tok})).status, 200)
             self.assertEqual((await cl.get("/health")).status, 200)
             self.assertEqual((await cl.get("/icon-192.png")).status, 200)          # Icons ohne Passwort
             self.assertEqual((await cl.get("/manifest.webmanifest")).status, 200)

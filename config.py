@@ -38,6 +38,7 @@ class Config:
     PORT: int = 8080
     TELEGRAM_TOKEN: str = ""
     TELEGRAM_CHAT_ID: str = ""
+    REDIS_URL: str = ""                # dauerhafter Speicher (Render Key Value) – sonst Datei
 
     # --- Einsatz & Risiko ---
     BUY_SOL: float = 0.01              # Einsatz pro Trade
@@ -56,7 +57,8 @@ class Config:
     TRACK_SECONDS: int = 300           # jeden Coin so lange aufzeichnen
     TRACK_EVERY: float = 3.0           # Abstand der Aufzeichnungen (Sekunden)
     MAX_TRACK: int = 400               # max. Coins gleichzeitig aufzeichnen
-    MAX_RECORDINGS: int = 4000         # so viele fertige Aufzeichnungen behalten
+    MAX_RECORDINGS: int = 6000         # so viele fertige Aufzeichnungen behalten
+    PROBE_TRADES: int = 8              # neue Regel muss erst so viele virtuelle Probe-Trades bestehen
 
     GUARD_TRADES: int = 6              # Notbremse: nach so vielen Papier-/Live-Trades mit einer Regel …
     BAN_HOURS: float = 6.0             # … und Verlust wird die Regel so lange gesperrt
@@ -70,6 +72,7 @@ class Config:
     MIN_BUYERS: int = 0                # mind. x verschiedene Käufer
     MIN_BUY_PRESSURE: float = 0.0      # Anteil Kauf-Volumen mind. (0.6 = 60 %)
     CLEAN_ONLY: bool = False           # keine Bundles/Sniper-Häufung, kein Großhalter
+    MIN_SMART: int = 0                 # mind. x Smart-Money-Wallets unter den Käufern
     DEV_BUY_MIN_SOL: float = 0.0       # Dev-Kauf beim Launch mind. …
     DEV_BUY_MAX_SOL: float = 3.0       # … und höchstens (große Dev-Käufe = oft Rug)
     CHECK_DEV_HOLDS: bool = True       # nicht kaufen, wenn der Dev schon verkauft hat
@@ -114,13 +117,14 @@ class Config:
     def public(self):
         """Einstellungen ohne Geheimnisse – fürs Dashboard."""
         hidden = {"PRIVATE_KEY", "HELIUS_API_KEY", "APP_PASSWORD", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID", "RPC_URL",
-                  "WSS_URL"}
+                  "WSS_URL", "REDIS_URL"}
         return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in hidden}
 
 
 # In der App änderbar (ohne Neustart). Gruppe, Beschriftung, Erklärung
 EDITABLE = {
     "AUTO_TUNE": ("Strategie", "Lern-Modus", "Bot sucht die Regel selbst und kauft nur, wenn sie sich bewährt hat"),
+    "PROBE_TRADES": ("Strategie", "Probe-Trades je neuer Regel", "erst virtuell testen, dann echt kaufen (0 = aus)"),
     "BUY_SOL": ("Risiko", "Einsatz pro Trade (SOL)", ""),
     "MAX_OPEN": ("Risiko", "Max. offene Trades", ""),
     "MAX_BUYS_PER_HOUR": ("Risiko", "Max. Käufe pro Stunde", ""),
@@ -137,6 +141,7 @@ EDITABLE = {
     "MIN_BUYERS": ("Feste Regel", "Mind. Käufer", ""),
     "MIN_BUY_PRESSURE": ("Feste Regel", "Mind. Kaufdruck (0–1)", ""),
     "CLEAN_ONLY": ("Feste Regel", "Keine Bundles/Großhalter", ""),
+    "MIN_SMART": ("Feste Regel", "Mind. Smart-Money-Käufer", ""),
     "CHECK_DEV_HOLDS": ("Feste Regel", "Dev muss noch halten", ""),
     "STOP_LOSS_PCT": ("Feste Regel", "Stop-Loss (%)", ""),
     "TAKE_PROFIT_PCT": ("Feste Regel", "Take-Profit (%)", ""),

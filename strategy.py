@@ -10,12 +10,13 @@ CLEAN_TOP = 10.0       # … und kein Halter (außer Dev) mit mehr als 10 % der 
 
 class Flow:
     """Live-Handelsdaten eines Coins (aus dem Handelsstrom)."""
-    __slots__ = ("buys", "sells", "vb", "vs", "buyers", "hold", "early", "dev_sold", "last_mc", "last_t")
+    __slots__ = ("buys", "sells", "vb", "vs", "buyers", "got", "hold", "early", "dev_sold", "last_mc", "last_t")
 
     def __init__(self):
         self.buys = self.sells = 0
         self.vb = self.vs = 0.0
-        self.buyers = {}
+        self.buyers = {}          # Wallet -> ausgegebene SOL (ohne Dev)
+        self.got = {}             # Wallet -> durch Verkäufe erhaltene SOL (ohne Dev)
         self.hold = {}
         self.early = set()
         self.dev_sold = False
@@ -38,16 +39,20 @@ class Flow:
             self.hold[u] = max(0.0, self.hold.get(u, 0.0) - ev["tokens"])
             if u == dev:
                 self.dev_sold = True
+            else:
+                self.got[u] = self.got.get(u, 0.0) + ev["sol"]
         self.last_mc, self.last_t = ev["mc"], ev["t"]
 
-    def snapshot(self, dev):
+    def snapshot(self, dev, is_smart=None):
         top = max((v for w, v in self.hold.items() if w != dev), default=0.0) / SUPPLY * 100
         vol = self.vb + self.vs
+        smart = sum(1 for w in self.buyers if is_smart(w)) if is_smart else 0
         return {"flow": 1, "buyers": len(self.buyers), "bp": round(self.vb / vol, 3) if vol else 0.0,
-                "early": len(self.early), "top": round(top, 2), "sells": self.sells, "dev_sold": self.dev_sold}
+                "early": len(self.early), "top": round(top, 2), "sells": self.sells, "dev_sold": self.dev_sold,
+                "smart": smart}
 
 
-NO_FLOW = {"flow": 0, "buyers": 0, "bp": 0.0, "early": 0, "top": 0.0, "sells": 0, "dev_sold": False}
+NO_FLOW = {"flow": 0, "buyers": 0, "bp": 0.0, "early": 0, "top": 0.0, "sells": 0, "dev_sold": False, "smart": 0}
 
 
 @dataclass(frozen=True)
@@ -66,6 +71,7 @@ class Rule:
     trail: float        # Trailing-Stop x % unter dem Hoch (0 = aus) …
     trail_start: float  # … aktiv ab +x % Gewinn
     hold: int           # spätestens nach x Sekunden verkaufen
+    min_smart: int = 0  # mind. x „Smart-Money“-Wallets (früher oft im Gewinn) haben gekauft
 
     def text(self):
         p = [f"{self.age} s nach Launch", f"Kurs +{self.min_rise:g} … +{self.max_rise:g} %", f"MC ≤ {self.max_mc:g} SOL"]
@@ -73,6 +79,8 @@ class Rule:
             p.append(f"≥ {self.min_buyers} Käufer")
         if self.min_bp:
             p.append(f"Kaufdruck ≥ {round(self.min_bp * 100)} %")
+        if self.min_smart:
+            p.append(f"≥ {self.min_smart} Smart-Money")
         if self.clean:
             p.append("keine Bundles/Großhalter")
         if self.trend:
@@ -92,6 +100,13 @@ class Rule:
     def key(self):
         return json.dumps(asdict(self), sort_keys=True)
 
+    def entry_key(self):
+        """Nur der Einstiegs-Teil – gesperrt wird immer der ganze Einstieg, nicht nur eine Ausstiegs-Variante."""
+        d = asdict(self)
+        for k in ("sl", "tp", "trail", "trail_start", "hold"):
+            d.pop(k)
+        return json.dumps(d, sort_keys=True)
+
     @classmethod
     def from_dict(cls, d):
         names = {f.name for f in fields(cls)}
@@ -103,10 +118,10 @@ class Rule:
 def manual_rule(cfg):
     """Regel aus den Einstellungen (wenn AUTO_TUNE aus ist)."""
     if cfg is None:
-        return Rule(10, 10, 150, 60, True, False, 0, 0.0, False, 20, 60, 15, 25, 300)
+        return Rule(10, 10, 150, 60, True, False, 0, 0.0, False, 20, 60, 15, 25, 300, 0)
     return Rule(cfg.WATCH_SECONDS, cfg.MIN_RISE_PCT, cfg.MAX_RISE_PCT, cfg.MAX_MC_SOL, cfg.CHECK_DEV_HOLDS,
                 False, cfg.MIN_BUYERS, cfg.MIN_BUY_PRESSURE, cfg.CLEAN_ONLY, cfg.STOP_LOSS_PCT,
-                cfg.TAKE_PROFIT_PCT, cfg.TRAIL_PCT, cfg.TRAIL_START_PCT, cfg.MAX_HOLD_SECONDS)
+                cfg.TAKE_PROFIT_PCT, cfg.TRAIL_PCT, cfg.TRAIL_START_PCT, cfg.MAX_HOLD_SECONDS, cfg.MIN_SMART)
 
 
 def prefilter(cfg, launch):
@@ -142,12 +157,14 @@ def entry(rule, start_mc, mc, complete=False, dev_ok=True, mid_mc=None, f=None):
         return "Kurs steigt nicht mehr"
     if rule.dev and not dev_ok:
         return "Dev hat verkauft"
-    if (rule.min_buyers or rule.min_bp or rule.clean) and not f["flow"]:
+    if (rule.min_buyers or rule.min_bp or rule.clean or rule.min_smart) and not f["flow"]:
         return "keine Handelsdaten"
     if f["buyers"] < rule.min_buyers:
         return f"nur {f['buyers']} Käufer"
     if f["bp"] < rule.min_bp:
         return f"Kaufdruck nur {round(f['bp'] * 100)} %"
+    if f.get("smart", 0) < rule.min_smart:
+        return f"nur {f.get('smart', 0)} Smart-Money-Käufer"
     if rule.clean and (f["early"] > CLEAN_EARLY or f["top"] > CLEAN_TOP):
         return f"Bundle/Großhalter ({f['early']} Früh-Käufer, Top-Halter {f['top']:.0f} %)"
     return None
