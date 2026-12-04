@@ -26,8 +26,8 @@ from aiohttp import web
 import learn
 import strategy
 from config import EDITABLE, load_config, set_value
-from pump import Curve, Rpc, fetch_socials, launch_feed
-from stream import TradeStream
+from pump import Curve, PortalFeed, Rpc, fetch_socials
+from stream import MultiStream, TradeStream
 from trader import LiveTrader, PaperTrader
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -68,8 +68,10 @@ class Position:
 
 
 class Sniper:
-    def __init__(self, cfg, session, rpc, trader, stream=None):
+    def __init__(self, cfg, session, rpc, trader, stream=None, portal=None, rpc_stream=None):
         self.cfg, self.s, self.rpc, self.trader, self.stream = cfg, session, rpc, trader, stream
+        self.portal, self.rpc_stream = portal, rpc_stream
+        self.seen_sigs = {}                       # Trades können aus zwei Quellen kommen
         self.watching = {}
         self.positions = {}
         self.traded = set()                       # jeden Coin nur einmal kaufen
@@ -222,6 +224,14 @@ class Sniper:
         return pos + [m for m in newest if m not in self.positions]
 
     async def on_trade(self, ev):
+        sig = ev.get("sig")
+        if sig:
+            if sig in self.seen_sigs:
+                return
+            self.seen_sigs[sig] = 1
+            if len(self.seen_sigs) > 6000:
+                self.seen_sigs = dict(list(self.seen_sigs.items())[-3000:])
+        ev.setdefault("t", time.time())
         tr = self.tracks.get(ev["mint"])
         if tr:
             tr["flow"].add(ev, tr["launch"]["t0"], tr["launch"]["dev"])
@@ -510,11 +520,12 @@ class Sniper:
         async def on_launch(launch):
             self.feed_ok = True
             await self.on_launch(launch)
-        await launch_feed(self.s, on_launch, self.stop)
+        if self.portal:
+            await self.portal.run(on_launch, self.stream_wanted, self.on_trade, self.stop)
 
     async def trade_stream(self):
-        if self.stream:
-            await self.stream.run(self.stream_wanted, self.on_trade, self.stop)
+        if self.rpc_stream:
+            await self.rpc_stream.run(self.stream_wanted, self.on_trade, self.stop)
 
     async def housekeeping(self):
         last_ping = last_save = time.time()
@@ -535,12 +546,12 @@ class Sniper:
             if time.time() - last_save > 600:
                 last_save = time.time()
                 self.save()
-            st = self.stream
-            log.info("Status: %s Coins gesehen, %s in Aufzeichnung, %s aufgezeichnet, %s offen, %s Trades, "
-                     "PnL %+.4f SOL, RPC %s, Strom %s (%s Trades, %s Abos)", self.stats["seen"], len(self.tracks),
-                     len(self.recordings), len(self.positions), self.stats["trades"], self.stats["pnl"],
-                     self.rpc.calls, "an" if st and st.ok else "aus", st.events if st else 0,
-                     len(st.by_mint) if st else 0)
+            src = ", ".join(f"{n} {'an' if ok else 'aus'} {ev}" for n, ok, ev in self.stream.sources()) \
+                if hasattr(self.stream, "sources") else "-"
+            log.info("Status: %s Coins gesehen, %s in Aufzeichnung (%s mit Handelsdaten), %s aufgezeichnet, "
+                     "%s offen, %s Trades, PnL %+.4f SOL, RPC %s, Handelsstrom: %s", self.stats["seen"],
+                     len(self.tracks), sum(1 for m in self.tracks if self.flow_of(m)), len(self.recordings),
+                     len(self.positions), self.stats["trades"], self.stats["pnl"], self.rpc.calls, src)
 
     def view(self):
         st = self.stats
@@ -691,7 +702,8 @@ async def main():
         else:
             trader = PaperTrader(cfg, cfg.PAPER_START_SOL)
             log.info("Papier-Modus (Spielgeld) – Startguthaben %.2f SOL", cfg.PAPER_START_SOL)
-        bot = Sniper(cfg, session, rpc, trader, TradeStream(session, cfg.wss))
+        portal, rpc_stream = PortalFeed(session), TradeStream(session, cfg.wss)
+        bot = Sniper(cfg, session, rpc, trader, MultiStream(portal, rpc_stream), portal, rpc_stream)
         bot.restore()
 
         runner = web.AppRunner(make_app(bot))

@@ -16,9 +16,9 @@ import bot  # noqa: E402
 import learn  # noqa: E402
 import strategy  # noqa: E402
 from config import Config  # noqa: E402
-from pump import Curve, launch_from_msg  # noqa: E402
+from pump import Curve, launch_from_msg, trade_from_portal  # noqa: E402
 from strategy import Flow, Rule  # noqa: E402
-from stream import TRADE_DISC, b58, decode_trade, trades_from_logs  # noqa: E402
+from stream import TRADE_DISC, MultiStream, b58, decode_trade, trades_from_logs  # noqa: E402
 from trader import PaperTrader  # noqa: E402
 
 START = Curve(30.0, 1_073_000_000.0)   # typischer pump.fun-Start (~28 SOL MC)
@@ -104,6 +104,23 @@ class TestCurveAndStream(unittest.TestCase):
                 "Program data: " + base64.b64encode(b"\x01" * 140).decode()]
         self.assertEqual(len(list(trades_from_logs(logs))), 1)
         self.assertEqual(b58(b"\x00\x00\x01"), "112")
+
+    def test_portal_trade(self):
+        ev = trade_from_portal({"signature": "S1", "mint": "M", "traderPublicKey": "U", "txType": "sell",
+                                "tokenAmount": 1000, "solAmount": 0.2, "vTokensInBondingCurve": 900_000_000,
+                                "vSolInBondingCurve": 36, "marketCapSol": 40.0})
+        self.assertEqual((ev["buy"], ev["sol"], ev["mc"], ev["sig"]), (False, 0.2, 40.0, "S1"))
+        self.assertIsNone(trade_from_portal({"txType": "create", "mint": "M"}))
+        self.assertIsNone(trade_from_portal({"txType": "buy", "mint": "M"}))
+
+    def test_multi_stream(self):
+        a, b = FakeStream(), FakeStream()
+        b.ok = False
+        a.sub_t["M"], b.sub_t["M"] = 105.0, 101.0
+        ms = MultiStream(a, b)
+        self.assertTrue(ms.ok)
+        self.assertEqual(ms.covered_since("M"), 101.0)
+        self.assertIsNone(ms.covered_since("X"))
 
     def test_flow_features(self):
         f, t0 = Flow(), 1000.0
@@ -323,6 +340,16 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
             self.bot.guard(r.key(), -0.1)
         self.assertIsNone(self.bot.rule())
         self.assertIn("Lern-Modus", self.bot.why_not_buy())
+
+    async def test_same_trade_from_two_sources_counts_once(self):
+        la = launch_from_msg(msg())
+        await self.bot.on_launch(la)
+        self.stream.sub_t["MINT1"] = la["t0"]
+        t = trade("MINT1", "U1", True, 0.5, START)
+        await self.bot.on_trade(dict(t, sig="A"))
+        await self.bot.on_trade(dict(t, sig="A"))         # gleicher Trade über die zweite Quelle
+        await self.bot.on_trade(dict(t, sig="B"))
+        self.assertEqual(self.bot.tracks["MINT1"]["flow"].buys, 2)
 
     async def test_recorder_with_features(self):
         self.cfg.TRACK_SECONDS = 0.05

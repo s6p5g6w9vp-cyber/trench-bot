@@ -131,6 +131,7 @@ class TradeStream:
                             for ev in trades_from_logs(v.get("logs")):
                                 self.events += 1
                                 ev["t"] = now
+                                ev["sig"] = sig
                                 await on_trade(ev)
                     finally:
                         task.cancel()
@@ -141,3 +142,32 @@ class TradeStream:
             if not stop.is_set():
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 120)
+
+
+class MultiStream:
+    """Mehrere Handelsquellen zusammen (z. B. PumpPortal + Solana-RPC). Doppelte Trades filtert der Bot."""
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    @property
+    def ok(self):
+        return any(s.ok for s in self.streams)
+
+    @property
+    def events(self):
+        return sum(s.events for s in self.streams)
+
+    @property
+    def by_mint(self):
+        out = {}
+        for s in self.streams:
+            out.update(s.by_mint)
+        return out
+
+    def covered_since(self, mint):
+        ts = [t for t in (s.covered_since(mint) for s in self.streams) if t is not None]
+        return min(ts) if ts else None
+
+    def sources(self):
+        return [(type(s).__name__, s.ok, s.events) for s in self.streams]
