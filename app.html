@@ -157,6 +157,8 @@
 
   #login { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:24px;
     background:radial-gradient(600px 400px at 50% 0, rgba(212,255,58,.09), transparent 70%), var(--bg); }
+  body.locked .wrap, body.locked nav { display:none; }
+  body.locked { overflow:hidden; }
   #login .box { width:100%; max-width:360px; text-align:center; }
   #login svg { width:76px; height:76px; }
   #login h2 { margin:14px 0 4px; font-size:26px; letter-spacing:-.5px; }
@@ -320,7 +322,7 @@ async function post(url, body) {
 }
 
 // ---------------- Login (bleibt gespeichert: Cookie 400 Tage + Token im Gerät)
-function showLogin() { $("login").classList.remove("hide"); clearInterval(timer); timer = null; setTimeout(() => $("pw").focus(), 50); }
+function showLogin() { document.body.classList.add("locked"); $("login").classList.remove("hide"); clearInterval(timer); timer = null; setTimeout(() => $("pw").focus(), 50); }
 $("loginForm").addEventListener("submit", async e => {
   e.preventDefault();
   $("loginBtn").disabled = true; $("loginErr").textContent = "";
@@ -330,7 +332,7 @@ $("loginForm").addEventListener("submit", async e => {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || "Anmeldung fehlgeschlagen");
     TOKEN = d.token || ""; localStorage.setItem("sniper_token", TOKEN);
-    $("login").classList.add("hide"); $("pw").value = "";
+    $("login").classList.add("hide"); document.body.classList.remove("locked"); $("pw").value = "";
     settingsLoaded = false;
     start();
   } catch (err) { $("loginErr").textContent = err.message; }
