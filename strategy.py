@@ -10,13 +10,14 @@ CLEAN_TOP = 10.0       # … und kein Halter (außer Dev) mit mehr als 10 % der 
 
 class Flow:
     """Live-Handelsdaten eines Coins (aus dem Handelsstrom)."""
-    __slots__ = ("buys", "sells", "vb", "vs", "buyers", "got", "hold", "early", "dev_sold", "last_mc", "last_t")
+    __slots__ = ("buys", "sells", "vb", "vs", "buyers", "got", "first", "hold", "early", "dev_sold", "last_mc", "last_t")
 
     def __init__(self):
         self.buys = self.sells = 0
         self.vb = self.vs = 0.0
         self.buyers = {}          # Wallet -> ausgegebene SOL (ohne Dev)
         self.got = {}             # Wallet -> durch Verkäufe erhaltene SOL (ohne Dev)
+        self.first = {}           # Wallet -> Sekunden nach Launch beim ersten Kauf (ohne Dev)
         self.hold = {}
         self.early = set()
         self.dev_sold = False
@@ -31,6 +32,7 @@ class Flow:
             self.hold[u] = self.hold.get(u, 0.0) + ev["tokens"]
             if u != dev:
                 self.buyers[u] = self.buyers.get(u, 0.0) + ev["sol"]
+                self.first.setdefault(u, ev["t"] - t0)
                 if ev["t"] - t0 <= EARLY_S:
                     self.early.add(u)
         else:

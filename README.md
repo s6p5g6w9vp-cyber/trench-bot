@@ -45,6 +45,19 @@ die bei mind. 3 Coins dabei waren und bei mind. 60 % davon im Plus lagen, gelten
 bei einem neuen Coin einsteigen, ist ein eigenes Merkmal, das der Lern-Modus mit testet. Bewertet wird dabei nur mit
 Ergebnissen *früherer* Coins, es gibt also keinen Blick in die Zukunft.
 
+### 👥 Copy-Trading
+
+Der Bot wertet nach jedem Coin jede frühe Käufer-Wallet aus. Gerechnet wird nicht ihr eigener Gewinn, sondern was
+**wir** verdient hätten, wenn wir sie kopiert hätten: Kauf eine Kursabfrage nach ihr (3–6 s später), Copy-Ausstieg
+(`COPY_STOP_LOSS`, `COPY_TAKE_PROFIT`, Trailing, `COPY_HOLD`), mit allen Gebühren. Eine Wallet ist **kopierwürdig**,
+wenn das bei mind. `COPY_MIN_TRADES` Coins im Schnitt im Plus war und mind. die Hälfte gewonnen hat.
+
+Kauft eine kopierwürdige Wallet in den ersten `COPY_WINDOW` Sekunden einen neuen Coin, kauft der Bot mit. Zuerst nur
+**virtuell** (`COPY_PROBE_TRADES`, Standard 10). Erst wenn diese Probe-Trades im Plus sind, kauft er echt mit. Verliert
+Copy-Trading danach (6 Trades im Minus), pausiert die Notbremse 6 Std., und es folgt eine neue Probezeit. In der App
+(Bereich **KI**) stehen die besten Wallets mit Auswertung und einem Knopf zum Kopieren der Adresse; in Telegram
+liefert `/copy` dasselbe.
+
 ### 💾 Dauerhafter Speicher
 
 Mit `REDIS_URL` (kostenloser Render Key Value, im `render.yaml` schon eingerichtet) überleben Aufzeichnungen (bis
@@ -112,7 +125,7 @@ kostenlosen **Key Value** an (`REDIS_URL`), in dem alles Wichtige überlebt. Gut
 ### 📲 Telegram
 
 `TELEGRAM_TOKEN` (von @BotFather) setzen und deinem Bot einmal `/start` schicken – der Chat wird automatisch
-erkannt und gespeichert. Befehle: `/status`, `/trades`, `/regel`, `/pause`, `/weiter`, `/hilfe`.
+erkannt und gespeichert. Befehle: `/status`, `/trades`, `/regel`, `/copy`, `/pause`, `/weiter`, `/hilfe`.
 
 ## Live gehen (echtes Geld)
 

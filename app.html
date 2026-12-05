@@ -224,6 +224,12 @@
       <div class="btnrow" style="margin-top:16px"><button id="pauseBtn" class="ghost">⏸ Pausieren</button></div>
     </div>
 
+    <div class="card" id="copyCard" style="padding:14px 18px">
+      <div class="row"><div class="av" style="background:rgba(90,169,255,.12);color:var(--info);font-size:18px">👥</div>
+        <div class="grow"><div style="font-weight:700">Copy-Trading <span id="copyTag" class="tag"></span></div>
+          <div class="meta" id="copyLine" style="white-space:normal"></div></div></div>
+    </div>
+
     <div class="kpis">
       <div class="kpi"><span>Trades</span><b class="num" id="kTrades">–</b></div>
       <div class="kpi"><span>Trefferquote</span><b class="num" id="kWin">–</b></div>
@@ -253,6 +259,13 @@
       <div class="stats3" id="ruleStats"></div>
       <div class="note" id="ruleNote"></div>
       <div class="btnrow" style="margin-top:14px"><button id="learnBtn">🧠 Jetzt neu lernen</button></div>
+    </div>
+    <div class="card"><h2><span class="grow">Copy-Trading</span><span id="copyTag2" class="tag"></span></h2>
+      <div class="small dim" id="copyExplain"></div>
+      <div class="stats3" id="copyStats"></div>
+      <div class="note" id="copyNote"></div>
+      <h2 style="margin-top:18px"><span class="grow">Kopierwürdige Wallets</span><span class="x tiny" id="copyInfo"></span></h2>
+      <div class="list" id="copyWallets"></div>
     </div>
     <div class="card"><h2>Beste Kandidaten</h2><div class="list" id="topRules"></div></div>
     <div class="card"><h2><span class="grow">Smart-Money-Wallets</span><span class="x tiny" id="smartInfo"></span></h2>
@@ -444,7 +457,7 @@ function render(d) {
   $("positions").innerHTML = pos.length ? pos.map(p => {
     const lo = -p.sl, hi = p.tp, span = hi - lo, z = (0 - lo) / span * 100, v = Math.max(0, Math.min(100, (p.pnl - lo) / span * 100));
     const left = Math.min(z, v), width = Math.abs(v - z);
-    return `<div class="pos"><div class="row"><div class="grow"><div class="sym">${esc(p.symbol)} ${p.virtual ? '<span class="tag probe">Probe</span>' : ""}</div>
+    return `<div class="pos"><div class="row"><div class="grow"><div class="sym">${esc(p.symbol)} ${p.kind === "copy" ? '<span class="tag watch">Copy</span>' : ""} ${p.virtual ? '<span class="tag probe">Probe</span>' : ""}</div>
       <div class="meta">${dur(p.age)} · MC ${p.mc.toFixed(0)} SOL · ${p.virtual ? "virtuell, kostet nichts" : sol(p.cost) + " SOL"}</div></div>
       <div class="r"><div class="pnl num ${cls(p.pnl)}">${signed(p.pnl, 1)} %</div>${p.virtual ? "" : `<button class="small danger" data-sell="${esc(p.mint)}">Verkaufen</button>`}</div></div>
       <div class="bar"><i style="left:${left}%;width:${width}%;background:${p.pnl >= 0 ? "var(--up)" : "var(--down)"}"></i><span class="zero" style="left:${z}%"></span></div>
@@ -462,9 +475,38 @@ function render(d) {
         <span class="tag ${kind}">${esc(c.status)}</span></div></a>`;
   }).join("") : `<div class="empty">Warte auf neue Coins …</div>`;
 
+  renderCopy(d.copy);
   renderLearn(d);
   renderTrades(d);
   renderConns(d);
+}
+
+const COPY_MODE = {off: ["aus", ""], banned: ["Pause", "skip"], probe: ["Probezeit", "probe"], live: ["aktiv", "buy"]};
+function renderCopy(c) {
+  const [txt, k] = COPY_MODE[c.mode] || ["?", ""];
+  for (const id of ["copyTag", "copyTag2"]) { $(id).textContent = txt; $(id).className = "tag " + k; }
+  let line;
+  if (c.mode === "off") line = "Ausgeschaltet – in „Mehr“ einschalten.";
+  else if (c.mode === "banned") line = `Notbremse – Pause bis ${clock(c.banned)}, danach neue Probezeit.`;
+  else if (!c.wallets) line = `Wertet Wallets aus … noch keine kopierwürdige (braucht je Wallet mind. ${c.min} Coins).`;
+  else if (c.mode === "probe") line = `${c.wallets} kopierwürdige Wallets · Probe ${c.probe.n}/${c.probe.need}${c.probe.n ? ` (Ø ${signed(c.probe.avg, 1)} %)` : ""} – virtuell, kostet nichts.`;
+  else line = `${c.wallets} kopierwürdige Wallets · kauft mit, sobald eine davon einsteigt${c.live.n ? ` · echt Ø ${signed(c.live.avg, 1)} % (${c.live.n})` : ""}.`;
+  $("copyLine").textContent = line;
+  $("copyExplain").textContent = "Kauft automatisch mit, sobald eine kopierwürdige Wallet in den ersten 2 Minuten einen neuen Coin kauft. "
+    + "Kopierwürdig heißt: Hätten wir diese Wallet früher kopiert – mit Verzögerung und Gebühren – wären wir im Plus gewesen.";
+  $("copyStats").innerHTML = stat({n: c.probe.n, avg: c.probe.avg, win: c.probe.n ? Math.round(c.probe.wins / c.probe.n * 100) : 0}, "PROBE JETZT")
+    + stat({n: c.stats.trades, avg: c.stats.avg, win: c.stats.trades ? Math.round(c.stats.wins / c.stats.trades * 100) : 0}, "PROBE GESAMT")
+    + stat({n: c.live.n, avg: c.live.avg}, "ECHT");
+  $("copyNote").innerHTML = `Ausstieg: ${esc(c.rule.split(" · ").filter(t => /SL|TP|Trailing|max\./.test(t)).join(" · "))}. Erst nach
+    <b>${c.probe.need} virtuellen Copy-Trades</b> im Plus wird echt gekauft; verliert es danach, pausiert die Notbremse.`;
+  $("copyInfo").textContent = `${fmtN(c.wallets)} Wallets`;
+  $("copyWallets").innerHTML = c.top && c.top.length ? c.top.map(w => `<div class="it">
+      <div class="av" style="color:var(--info)">👤</div>
+      <div class="grow"><div class="num small" style="font-weight:700">${esc(w.wallet.slice(0, 4))}…${esc(w.wallet.slice(-4))}</div>
+        <div class="meta">Kopieren: ${w.win} % Gewinner · ${w.n} Coins · eigener Gewinn ${signed(w.pnl, 2)} SOL</div></div>
+      <div class="r"><div class="num ${cls(w.avg)}" style="font-weight:800">${signed(w.avg, 1)} %</div>
+        <button class="small" data-copy="${esc(w.wallet)}">Kopieren</button></div></div>`).join("")
+    : `<div class="empty">Noch keine – der Bot wertet jede Wallet nach jedem Coin aus. Das braucht ein paar Stunden.</div>`;
 }
 
 function stat(x, label) {
@@ -513,7 +555,7 @@ function tradeRow(h, probe) {
   const val = probe ? `${signed(h.pct, 1)} %` : `${signed(h.pnl)} SOL`;
   return `<a class="it" target="_blank" rel="noopener" href="https://pump.fun/coin/${esc(h.mint)}">
     <div class="av" style="color:${h.pnl > 0 ? "var(--up)" : "var(--down)"}">${h.pnl > 0 ? "▲" : "▼"}</div>
-    <div class="grow"><div class="sym" style="font-size:15px">${esc(h.symbol)}</div><div class="meta">${clock(h.t)} · ${esc(h.why)} · ${dur(h.held)}</div></div>
+    <div class="grow"><div class="sym" style="font-size:15px">${esc(h.symbol)} ${h.copy ? '<span class="tag watch">Copy</span>' : ""}</div><div class="meta">${clock(h.t)} · ${esc(h.why)} · ${dur(h.held)}</div></div>
     <div class="r"><div class="num ${cls(h.pnl)}" style="font-weight:800">${val}</div>${probe ? "" : `<div class="tiny dim num">${signed(h.pct, 1)} %</div>`}</div></a>`;
 }
 function renderTrades(d) {
@@ -565,6 +607,13 @@ async function loadSettings() {
 
 // ---------------- Aktionen
 document.addEventListener("click", async e => {
+  const cp = e.target.closest("[data-copy]");
+  if (cp) {
+    e.preventDefault();
+    try { await navigator.clipboard.writeText(cp.dataset.copy); toast("Wallet-Adresse kopiert"); }
+    catch (err) { prompt("Adresse:", cp.dataset.copy); }
+    return;
+  }
   const b = e.target.closest("[data-sell]");
   if (!b) return;
   e.preventDefault();

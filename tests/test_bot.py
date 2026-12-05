@@ -412,6 +412,61 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         self.assertIn(r.entry_key(), self.bot.banned)
         self.assertEqual(self.bot.stats["trades"], 0)
 
+    async def test_copy_trading_evaluation_probe_then_real(self):
+        self.cfg.COPY_PROBE_TRADES, self.cfg.COPY_MIN_TRADES, self.cfg.TRACK_SECONDS = 2, 2, 0.05
+        self.cfg.AUTO_TUNE = True                                # keine Regel → nur Copy-Trading kauft
+        bot.COPY_DELAY = 0
+        # 1) Auswertung: Wallet "PRO" kauft früh, danach steigt der Kurs stark → Kopieren hätte sich gelohnt
+        for i in range(2):
+            la = launch_from_msg(msg(mint=f"H{i}", bondingCurveKey=f"HC{i}", symbol=f"H{i}", name=f"H{i}"))
+            await self.bot.on_launch(la)
+            self.stream.sub_t[la["mint"]] = la["t0"]
+            await self.bot.on_trade(trade(la["mint"], "PRO", True, 0.5, START, t=la["t0"] + 1))
+            tr = self.bot.tracks[la["mint"]]
+            tr["s"] = [(t, 28.0 * (1 + t / 20), False) for t in range(0, 300, 3)]
+            la["t0"] -= 400
+            self.stream.sub_t[la["mint"]] -= 400
+            self.rpc.curve[f"HC{i}"] = pumped(START, 40)
+            await self.bot.record_tick()
+        self.assertTrue(self.bot.wallets.is_copy("PRO", 2))
+        self.assertFalse(self.bot.wallets.is_copy("NOBODY", 2))
+        self.bot.refresh_wallet_info()
+        self.assertEqual(self.bot.copy_view()["wallets"], 1)
+        # 2) Probezeit: PRO kauft neue Coins → virtuelle Copy-Trades
+        self.assertEqual(self.bot.copy_mode(), "probe")
+        for i in range(2):
+            m, c = f"N{i}", f"NC{i}"
+            la = launch_from_msg(msg(mint=m, bondingCurveKey=c, symbol=f"N{i}", name=f"N{i}"))
+            await self.bot.on_launch(la)
+            self.rpc.curve[c] = START
+            await self.bot.on_trade(trade(m, "PRO", True, 0.5, START))
+            for _ in range(10):
+                await asyncio.sleep(0)
+            self.assertTrue(self.bot.positions[m].virtual)
+            self.assertEqual(self.bot.positions[m].kind, "copy")
+            self.rpc.curve[c] = pumped(START, 30)
+            await self.bot.tick()
+            await self.settle()
+        self.assertEqual(self.bot.copy_mode(), "live")
+        self.assertEqual(self.bot.stats["trades"], 0)
+        # 3) bestanden → echter (Papier-)Copy-Kauf
+        la = launch_from_msg(msg(mint="R1", bondingCurveKey="RC1", symbol="R", name="R"))
+        await self.bot.on_launch(la)
+        self.rpc.curve["RC1"] = START
+        await self.bot.on_trade(trade("R1", "PRO", True, 0.5, START))
+        for _ in range(10):
+            await asyncio.sleep(0)
+        self.assertFalse(self.bot.positions["R1"].virtual)
+        self.assertLess(self.bot.trader.balance, 1.0)
+        self.assertIn("Copy", self.bot.copy_text())
+
+    async def test_copy_guard_pauses(self):
+        self.bot.copy["confirmed"] = True
+        for _ in range(self.cfg.GUARD_TRADES):
+            self.bot.copy_done(False, -0.2)
+        self.assertEqual(self.bot.copy_mode(), "banned")
+        self.assertEqual(sum("Notbremse" in e["text"] for e in self.bot.events), 1)
+
     async def test_smart_money_wallets(self):
         w = Wallets()
         for i in range(4):                                       # Wallet "PRO" gewinnt bei 4 Coins

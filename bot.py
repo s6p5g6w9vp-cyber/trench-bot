@@ -35,14 +35,16 @@ from pump import Curve, PortalFeed, Rpc, fetch_socials
 from store import FileStore, open_store
 from stream import MultiStream, TradeStream
 from trader import LiveTrader, PaperTrader
-from wallets import Wallets
+from wallets import MIN_SPENT, Wallets
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("sniper")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLOW_MAX_DELAY = 6.0          # Handelsdaten zählen nur, wenn das Abo spätestens 6 s nach Launch stand
 REC_KEYS = ("t0", "start", "s", "dev", "f", "sym")
+COPY_DELAY = 1.5              # so viel später als die kopierte Wallet kaufen wir (realistisch, eher mehr)
 TG_COMMANDS = [("status", "Aktueller Stand"), ("trades", "Letzte Trades"), ("regel", "Was der Bot gelernt hat"),
+               ("copy", "Copy-Trading & beste Wallets"),
                ("pause", "Keine neuen Käufe"), ("weiter", "Wieder kaufen"), ("hilfe", "Alle Befehle")]
 
 
@@ -52,6 +54,12 @@ def utc_day():
 
 def norm(x):
     return "".join(ch for ch in str(x).lower() if ch.isalnum())
+
+
+def copy_rule(cfg):
+    """Ausstiegsregel der Copy-Trades (Einstieg = Kauf einer kopierwürdigen Wallet)."""
+    return strategy.Rule(0, 0, 1e9, cfg.COPY_MAX_MC, False, False, 0, 0.0, False, cfg.COPY_STOP_LOSS,
+                         cfg.COPY_TAKE_PROFIT, cfg.COPY_TRAIL, 15, cfg.COPY_HOLD)
 
 
 def _pack_recs(recs):
@@ -68,7 +76,7 @@ def _unpack(raw):
 
 
 class Position:
-    def __init__(self, launch, tokens, cost, sig, rule, mc, virtual=False):
+    def __init__(self, launch, tokens, cost, sig, rule, mc, virtual=False, kind="rule", src=""):
         self.mint, self.symbol, self.curve_key = launch["mint"], launch["symbol"], launch["curve"]
         self.tokens, self.cost, self.sig = tokens, cost, sig
         self.opened = time.time()
@@ -82,12 +90,15 @@ class Position:
         self.sell_fails = 0
         self.selling = False
         self.virtual = virtual
+        self.kind = kind              # "rule" = gelernte Regel, "copy" = Copy-Trade
+        self.src = src                # kopierte Wallet
 
     def view(self):
         return {"mint": self.mint, "symbol": self.symbol, "cost": round(self.cost, 4),
                 "value": round(self.value, 4), "pnl": round(self.pnl, 1), "peak": round(self.exit.peak, 1),
                 "age": int(time.time() - self.opened), "mc": round(self.mc, 1), "entry_mc": round(self.entry_mc, 1),
-                "sl": self.exit.r.sl, "tp": self.exit.r.tp, "hold": self.exit.r.hold, "virtual": self.virtual}
+                "sl": self.exit.r.sl, "tp": self.exit.r.tp, "hold": self.exit.r.hold, "virtual": self.virtual,
+                "kind": self.kind, "src": self.src}
 
 
 class Sniper:
@@ -104,13 +115,16 @@ class Sniper:
         self.tracks = {}                          # Coins, die gerade aufgezeichnet werden
         self.recordings = deque(maxlen=cfg.MAX_RECORDINGS)
         self.wallets = Wallets()
-        self.wallet_info = {"smart": 0, "known": 0, "top": []}
+        self.wallet_info = {"smart": 0, "known": 0, "top": [], "copy": 0, "copy_top": []}
         self.report = None                        # letztes Lern-Ergebnis
         self.banned = {}                          # Einstieg (Rule.entry_key) -> gesperrt bis
         self.rule_results = {}                    # Regel -> Ergebnisse (Anteil) im Papier-/Livehandel
         self.probe_results = {}                   # Regel -> Ergebnisse der Probe-Trades
         self.confirmed = {}                       # Regel -> Zeit, seit der sie die Probezeit bestanden hat
         self.probe_stats = {"trades": 0, "wins": 0, "pct": 0.0}
+        self.copy = {"probe": [], "live": [], "confirmed": False, "banned": 0.0,
+                     "stats": {"trades": 0, "wins": 0, "pct": 0.0}}
+        self.copying = set()
         self.history = deque(maxlen=300)
         self.probe_history = deque(maxlen=100)
         self.events = deque(maxlen=150)
@@ -183,6 +197,7 @@ class Sniper:
                 "report": self.report, "banned": self.banned, "rule_results": self.rule_results,
                 "probe_results": self.probe_results, "confirmed": self.confirmed, "probe_stats": self.probe_stats,
                 "settings": self.settings, "bought_names": self.bought_names, "tg_chat": self.tg_chat,
+                "copy": self.copy,
                 "paused": self.paused}
         if not self.trader.live:
             # offene Papier-Trades gehen beim Neustart verloren → Einsatz zurückbuchen
@@ -244,6 +259,9 @@ class Sniper:
         self.probe_results = d.get("probe_results", {})
         self.confirmed = d.get("confirmed", {})
         self.probe_stats.update(d.get("probe_stats", {}))
+        for k, v in (d.get("copy") or {}).items():
+            if k in self.copy:
+                self.copy[k] = v
         self.bought_names = d.get("bought_names", {})
         self.tg_chat = self.tg_chat or d.get("tg_chat", "")
         self.paused = bool(d.get("paused", False))
@@ -307,7 +325,7 @@ class Sniper:
                 self.day, self.day_pnl = utc_day(), 0.0
             if self.day_pnl <= -c.DAILY_LOSS_LIMIT_SOL:
                 return "Tagesverlust-Limit erreicht"
-        if sum(1 for p in self.positions.values() if p.virtual == probe) >= c.MAX_OPEN:
+        if sum(1 for p in self.positions.values() if p.kind == "rule" and p.virtual == probe) >= c.MAX_OPEN:
             return "max. offene Trades"
         times = self.probe_times if probe else self.buy_times
         now = time.time()
@@ -356,6 +374,8 @@ class Sniper:
         tr = self.tracks.get(ev["mint"])
         if tr:
             tr["flow"].add(ev, tr["launch"]["t0"], tr["launch"]["dev"])
+            if ev["buy"]:
+                self.maybe_copy(tr, ev)
         p = self.positions.get(ev["mint"])
         if p and not p.selling:
             self.check_position(p, Curve(ev["v_sol"], ev["v_tok"]))
@@ -465,6 +485,137 @@ class Sniper:
                    f"https://pump.fun/coin/{launch['mint']}", notify=True)
         self.save()
 
+    # ------------------------------------------------------------ Copy-Trading
+    def copy_mode(self):
+        """'off' | 'banned' | 'probe' | 'live'"""
+        c = self.cfg
+        if not c.COPY_TRADING:
+            return "off"
+        if self.copy["banned"] > time.time():
+            return "banned"
+        if c.COPY_PROBE_TRADES > 0 and not self.copy["confirmed"]:
+            return "probe"
+        return "live"
+
+    def copy_block(self):
+        mode = self.copy_mode()
+        if mode in ("off", "banned"):
+            return "Copy-Trading aus" if mode == "off" else "Copy-Trading gesperrt"
+        if self.paused:
+            return "pausiert"
+        c, probe = self.cfg, mode == "probe"
+        if not probe:
+            if self.day != utc_day():
+                self.day, self.day_pnl = utc_day(), 0.0
+            if self.day_pnl <= -c.DAILY_LOSS_LIMIT_SOL:
+                return "Tagesverlust-Limit erreicht"
+            if self.trader.balance < c.BUY_SOL + c.PRIORITY_FEE_SOL:
+                return "Guthaben zu klein"
+        if sum(1 for p in self.positions.values() if p.kind == "copy" and p.virtual == probe) >= c.MAX_OPEN:
+            return "max. offene Copy-Trades"
+        times = self.probe_times if probe else self.buy_times
+        now = time.time()
+        while times and now - times[0] > 3600:
+            times.popleft()
+        if len(times) >= c.MAX_BUYS_PER_HOUR:
+            return "max. Käufe pro Stunde"
+        return None
+
+    def learn_copies(self, tr, now):
+        """Auswertung nach jedem Coin: Was hätte das KOPIEREN jedes frühen Käufers uns gebracht?
+        Kauf eine Aufzeichnung NACH der Wallet (3–6 s später), Copy-Ausstieg, Gebühren – wie in echt."""
+        c, flow, s = self.cfg, tr["flow"], tr["s"]
+        rule, cost = copy_rule(c), self.cost()
+        for addr, t_first in flow.first.items():
+            if t_first > c.COPY_WINDOW or flow.buyers.get(addr, 0.0) < MIN_SPENT:
+                continue
+            k = learn._at(s, t_first + COPY_DELAY)
+            if k is None or k + 2 >= len(s) or s[k][1] > c.COPY_MAX_MC or s[k][2]:
+                continue
+            res = learn.simulate(s, k, rule, cost)
+            if res is not None:
+                self.wallets.learn_copy(addr, res, now)
+
+    def maybe_copy(self, tr, ev):
+        c, la = self.cfg, tr["launch"]
+        mint, user = la["mint"], ev["user"]
+        if not c.COPY_TRADING or user == la["dev"] or ev["sol"] < MIN_SPENT:
+            return
+        if ev["t"] - la["t0"] > c.COPY_WINDOW or mint in self.copying or mint in self.positions or mint in self.traded:
+            return
+        if not self.wallets.is_copy(user, c.COPY_MIN_TRADES) or self.copy_block() or self.copycat(la):
+            return
+        self.copying.add(mint)
+        self._spawn(self.copy_buy(la, user))
+
+    async def copy_buy(self, launch, src):
+        try:
+            await asyncio.sleep(COPY_DELAY)
+            mode = self.copy_mode()
+            cv = (await self.rpc.curves([launch["curve"]])).get(launch["curve"])
+            if cv is None or cv.complete or cv.mc > self.cfg.COPY_MAX_MC:
+                return
+            virtual = mode == "probe"
+            async with self.lock:
+                if self.copy_block() or launch["mint"] in self.positions or launch["mint"] in self.traded:
+                    return
+                self.traded.add(launch["mint"])
+                for k in (norm(launch["symbol"]), norm(launch["name"])):
+                    if k:
+                        self.bought_names[k] = time.time()
+                (self.probe_times if virtual else self.buy_times).append(time.time())
+                trader = self.virtual if virtual else self.trader
+                try:
+                    tokens, cost, sig = await trader.buy(launch["mint"], self.cfg.BUY_SOL, cv)
+                except Exception as e:  # noqa: BLE001
+                    self.event(f"⚠️ Copy-Kauf {launch['symbol']} fehlgeschlagen: {e}", notify=not virtual)
+                    return
+                self.positions[launch["mint"]] = Position(launch, tokens, cost, sig, copy_rule(self.cfg), cv.mc,
+                                                          virtual, "copy", src)
+            short = f"{src[:4]}…{src[-4:]}"
+            if virtual:
+                self.coin_status(launch, "Copy-Probe", "probe")
+                self.event(f"🧪 Copy-Probe {launch['symbol']} (virtuell) · kopiert {short} · MC {cv.mc:.0f} SOL")
+            else:
+                self.coin_status(launch, "Copy-Kauf", "buy")
+                tag = "📄" if not self.trader.live else "💰"
+                self.event(f"{tag} COPY-KAUF {launch['symbol']} für {cost:.4f} SOL · kopiert {short} · "
+                           f"MC {cv.mc:.0f} SOL\nhttps://pump.fun/coin/{launch['mint']}", notify=True)
+                self.save()
+        except Exception as e:  # noqa: BLE001
+            log.warning("Copy-Kauf %s: %s", launch["symbol"], e)
+        finally:
+            self.copying.discard(launch["mint"])
+
+    def copy_done(self, virtual, frac):
+        cp, c = self.copy, self.cfg
+        if virtual:
+            if cp["confirmed"] or cp["banned"] > time.time():
+                return
+            cp["probe"].append(round(frac, 4))
+            need = max(c.COPY_PROBE_TRADES, 1)
+            if len(cp["probe"]) < need:
+                return
+            res, cp["probe"] = cp["probe"][-need:], []
+            avg, wins = sum(res) / need * 100, sum(1 for x in res if x > 0)
+            if avg > 0:
+                cp["confirmed"] = True
+                self.event(f"✅ Copy-Trading: Probezeit bestanden (Ø {avg:+.1f} % pro Trade, {wins}/{need} Gewinner). "
+                           f"Ab jetzt wird mitgekauft ({'ECHTES Geld' if self.trader.live else 'Papier'}).", notify=True)
+            else:
+                cp["banned"] = time.time() + c.BAN_HOURS * 3600
+                self.event(f"🛑 Copy-Trading: Probezeit nicht bestanden (Ø {avg:+.1f} %, {wins}/{need} Gewinner) – "
+                           f"{c.BAN_HOURS:g} Std. Pause, danach neue Probezeit.", notify=True)
+            return
+        cp["live"].append(round(frac, 4))
+        del cp["live"][:-30]
+        n = c.GUARD_TRADES
+        if cp["banned"] <= time.time() and len(cp["live"]) >= n and sum(cp["live"][-n:]) < 0:
+            cp["banned"] = time.time() + c.BAN_HOURS * 3600
+            cp["confirmed"], cp["probe"] = False, []
+            self.event(f"🛑 Copy-Trading Notbremse: {sum(cp['live'][-n:]) / n * 100:+.1f} % pro Trade in den letzten "
+                       f"{n} Trades – {c.BAN_HOURS:g} Std. Pause, danach neue Probezeit.", notify=True)
+
     # ------------------------------------------------------------ Aufzeichnen & Lernen
     async def recorder(self):
         while not self.stop.is_set():
@@ -509,6 +660,7 @@ class Sniper:
             if t >= self.cfg.TRACK_SECONDS or (cv is not None and cv.complete):
                 if f_now and tr["s"]:
                     self.wallets.learn(tr["flow"], tr["s"][-1][1], now)
+                    self.learn_copies(tr, now)
                 self.tracks.pop(mint, None)
                 if len(tr["s"]) >= 5:
                     self.recordings.append({"t0": la["t0"], "start": la["start"].mc, "s": tr["s"],
@@ -527,8 +679,10 @@ class Sniper:
             await asyncio.gather(*(dev_check(tr, a) for tr, a in dev_jobs))
 
     def refresh_wallet_info(self):
+        m = self.cfg.COPY_MIN_TRADES
         self.wallet_info = {"smart": self.wallets.smart_count(), "known": len(self.wallets),
-                            "coins": self.wallets.coins, "top": self.wallets.top(8)}
+                            "coins": self.wallets.coins, "top": self.wallets.top(8),
+                            "copy": self.wallets.copy_count(m), "copy_top": self.wallets.copy_top(10, m)}
 
     async def learn_now(self):
         c = self.cfg
@@ -658,6 +812,20 @@ class Sniper:
         entry = {"t": time.time(), "symbol": p.symbol, "mint": p.mint, "cost": round(p.cost, 4),
                  "out": round(sol, 4), "pnl": round(pnl, 4), "pct": round(pct, 1), "why": why,
                  "held": int(time.time() - p.opened)}
+        if p.kind == "copy":
+            entry["copy"], entry["src"] = True, p.src
+        if p.virtual and p.kind == "copy":
+            self.probe_history.appendleft(entry)
+            st = self.copy["stats"]
+            st["trades"] += 1
+            st["wins"] += pnl > 0
+            st["pct"] = round(st["pct"] + pct, 2)
+            n = len(self.copy["probe"]) + 1
+            self.event(f"🧪 Copy-Probe {p.symbol}: {why} · {pct:+.1f} % "
+                       f"(Probe {min(n, self.cfg.COPY_PROBE_TRADES)}/{self.cfg.COPY_PROBE_TRADES})", notify=True)
+            self.copy_done(True, pnl / p.cost if p.cost else 0)
+            self.save()
+            return
         if p.virtual:
             self.probe_history.appendleft(entry)
             self.probe_stats["trades"] += 1
@@ -674,9 +842,11 @@ class Sniper:
         self.stats["pnl"] = round(self.stats["pnl"] + pnl, 6)
         self.day_pnl += pnl
         self.history.appendleft(entry)
-        self.event(f"{'✅' if pnl > 0 else '❌'} VERKAUF {p.symbol}: {why} · {pnl:+.4f} SOL ({pct:+.1f} %)",
-                   notify=True)
-        if self.cfg.AUTO_TUNE:
+        self.event(f"{'✅' if pnl > 0 else '❌'} {'COPY-' if p.kind == 'copy' else ''}VERKAUF {p.symbol}: {why} · "
+                   f"{pnl:+.4f} SOL ({pct:+.1f} %)", notify=True)
+        if p.kind == "copy":
+            self.copy_done(False, pnl / p.cost if p.cost else 0)
+        elif self.cfg.AUTO_TUNE:
             self.guard(p.rule_key, p.entry_key, pnl / p.cost if p.cost else 0)
         self.save()
 
@@ -723,6 +893,10 @@ class Sniper:
                  f"Trades: {st['trades']} · Trefferquote: {v['winrate']} % · heute {v['day_pnl']:+.4f} SOL",
                  f"Coins: {st['seen']} gesehen, {L['recs']} aufgezeichnet · Smart-Money: {L['smart']}",
                  f"Offen: {sum(1 for p in v['positions'] if not p['virtual'])}"]
+        cp = v["copy"]
+        cmode = {"off": "aus", "banned": "Pause (Notbremse)", "live": "aktiv ✅",
+                 "probe": f"Probezeit {cp['probe']['n']}/{cp['probe']['need']}"}[cp["mode"]]
+        lines.append(f"👥 Copy-Trading: {cmode} · {cp['wallets']} kopierwürdige Wallets")
         if v["blocked"] is not None:
             lines.append(f"⏸ Kauft nicht: {v['blocked']}")
         elif L["mode"] == "probe":
@@ -744,6 +918,18 @@ class Sniper:
             f"{'✅' if h['pnl'] > 0 else '❌'} {h['symbol']}: {h['pnl']:+.4f} SOL ({h['pct']:+.1f} %) · {h['why']}"
             for h in rows)
 
+    def copy_text(self):
+        cv = self.copy_view()
+        head = {"off": "👥 Copy-Trading ist aus.", "banned": "🛑 Copy-Trading pausiert (Notbremse).",
+                "live": "✅ Copy-Trading aktiv – der Bot kauft mit.",
+                "probe": f"🧪 Copy-Trading in Probezeit: {cv['probe']['n']}/{cv['probe']['need']} virtuelle Trades"
+                         + (f" (Ø {cv['probe']['avg']:+.1f} %)" if cv["probe"]["n"] else "")}[cv["mode"]]
+        if not cv["top"]:
+            return head + f"\nNoch keine kopierwürdige Wallet (braucht mind. {cv['min']} ausgewertete Coins je Wallet)."
+        rows = [f"{w['wallet'][:4]}…{w['wallet'][-4:]}: Kopieren brachte Ø {w['avg']:+.1f} % "
+                f"({w['win']} % Gewinner, {w['n']} Coins)" for w in cv["top"][:5]]
+        return head + f"\n{cv['wallets']} kopierwürdige Wallets, die besten:\n" + "\n".join(rows)
+
     def rule_text(self):
         rep = self.report or {}
         rule, mode = self.rule_state()
@@ -763,6 +949,8 @@ class Sniper:
             return self.trades_text()
         if cmd in ("regel", "lernen"):
             return self.rule_text()
+        if cmd in ("copy", "wallets"):
+            return self.copy_text()
         if cmd == "pause":
             self.set_paused(True)
             return "⏸ Pausiert – der Bot kauft nichts Neues. Offene Trades werden normal verkauft. /weiter startet wieder."
@@ -896,6 +1084,7 @@ class Sniper:
                           "banned": sum(1 for v in self.banned.values() if v > now),
                           "smart": self.wallet_info["smart"], "wallets": self.wallet_info["known"],
                           "top_wallets": self.wallet_info["top"]},
+                "copy": self.copy_view(),
                 "probe_stats": {"trades": ps["trades"], "wins": ps["wins"],
                                 "avg": round(ps["pct"] / ps["trades"], 1) if ps["trades"] else 0.0},
                 "positions": [p.view() for p in self.positions.values()], "history": hist[:100],
@@ -905,6 +1094,19 @@ class Sniper:
                           "last": self.last_save or None},
                 "telegram": {"token": bool(self.cfg.TELEGRAM_TOKEN), "chat": bool(self.tg_chat), "ok": self.tg_ok},
                 "rpc_calls": self.rpc.calls}
+
+    def copy_view(self):
+        cp, c = self.copy, self.cfg
+        pr, lv, st = cp["probe"], cp["live"], cp["stats"]
+        return {"mode": self.copy_mode(), "blocked": self.copy_block(),
+                "probe": {"n": len(pr), "need": c.COPY_PROBE_TRADES, "wins": sum(1 for x in pr if x > 0),
+                          "avg": round(sum(pr) / len(pr) * 100, 1) if pr else 0.0},
+                "live": {"n": len(lv), "avg": round(sum(lv) / len(lv) * 100, 1) if lv else 0.0},
+                "stats": {"trades": st["trades"], "wins": st["wins"],
+                          "avg": round(st["pct"] / st["trades"], 1) if st["trades"] else 0.0},
+                "banned": cp["banned"] if cp["banned"] > time.time() else None,
+                "wallets": self.wallet_info.get("copy", 0), "top": self.wallet_info.get("copy_top", []),
+                "min": c.COPY_MIN_TRADES, "rule": copy_rule(c).text()}
 
     def settings_view(self):
         return [{"name": k, "group": g, "label": lab, "help": h, "value": getattr(self.cfg, k),
