@@ -235,6 +235,18 @@ class TestLearn(unittest.TestCase):
     def test_simulate_costs_and_delay(self):
         s = [(t, 30.0, False) for t in range(0, 30, 3)]
         self.assertAlmostEqual(learn.simulate(s, 1, rule(hold=12), 0.02), 0.98 ** 2 - 1)
+        # Verzögerung: Kauf erst 2 s nach der Entscheidung → der Sprung bei 4 s ist schon eingepreist
+        s = [(0, 30.0, False), (2, 30.0, False), (4, 60.0, False), (6, 60.0, False), (8, 30.0, False)]
+        self.assertAlmostEqual(learn.simulate(s, 0, rule(tp=50, sl=40, hold=100), 0.0, lat=0), 1.0)   # ohne Verzögerung: +100 %
+        self.assertAlmostEqual(learn.simulate(s, 0, rule(tp=50, sl=40, hold=100), 0.0, lat=3), -0.5)  # mit: Kauf 60, Verkauf 30
+
+    def test_trade_path_packing(self):
+        pts = [(0.5, 30.123), (1.25, 31.5), (2.0, 29.0)]
+        back = learn.unpack_path(learn.pack_path(pts))
+        self.assertEqual([x[0] for x in back], [0.5, 1.25, 2.0])
+        self.assertTrue(np.allclose([x[1] for x in back], [30.123, 31.5, 29.0], rtol=1e-3))
+        path = learn.path_of({"s": [(1.0, 30.0, False), (3.0, 29.0, True)], "tp": learn.pack_path(pts)})
+        self.assertEqual([x[0] for x in path], [0.5, 1.0, 1.25, 2.0, 3.0])
 
     def test_finds_pattern_only_visible_in_trades(self):
         # Kursverlauf bis zum Einstieg ist identisch – nur die Zahl der Käufer verrät den Gewinner
@@ -273,9 +285,17 @@ class TestLearn(unittest.TestCase):
                 t += 3 + rng.random()
                 mc = max(1.0, mc * (1 + rng.gauss(0, 0.12)))
                 s.append((round(t, 1), round(mc, 3), rng.random() < 0.01))
-            for k in range(len(s) - 2):
-                ref = [learn.simulate(s, k, e, 0.02) for e in learn.EXITS]
-                self.assertTrue(np.allclose(learn.simulate_all(s, k, 0.02), ref, atol=1e-9))
+            T = np.array([x[0] for x in s]); M = np.array([x[1] for x in s])
+            D = np.array([1.0 if x[2] else 0.0 for x in s])
+            for lat in (0.0, 2.0):
+                for k in range(len(s) - 2):
+                    t_dec = s[k][0] - 0.5
+                    ref = [learn.simulate(s, t_dec, e, 0.02, lat) for e in learn.EXITS]
+                    got = learn.simulate_all(T, M, D, t_dec, 0.02, lat)
+                    if ref[0] is None:
+                        self.assertIsNone(got)
+                    else:
+                        self.assertTrue(np.allclose(got, ref, atol=1e-9))
 
     def test_not_enough_data(self):
         rep = learn.optimize([], 0.02, min_recs=300)
@@ -286,7 +306,7 @@ class TestLearn(unittest.TestCase):
 # ====================================================================== Bot
 class TestSniper(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.cfg = Config(AUTO_TUNE=False, WATCH_SECONDS=0, MIN_RISE_PCT=0, POLL_SECONDS=0.01, MAX_OPEN=2)
+        self.cfg = Config(AUTO_TUNE=False, WATCH_SECONDS=0, MIN_RISE_PCT=0, POLL_SECONDS=0.01, MAX_OPEN=2, LATENCY_S=0)
         self.rpc = FakeRpc()
         self.stream = FakeStream()
         self.store = MemoryStore()
@@ -415,7 +435,6 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
     async def test_copy_trading_evaluation_probe_then_real(self):
         self.cfg.COPY_PROBE_TRADES, self.cfg.COPY_MIN_TRADES, self.cfg.TRACK_SECONDS = 2, 2, 0.05
         self.cfg.AUTO_TUNE = True                                # keine Regel → nur Copy-Trading kauft
-        bot.COPY_DELAY = 0
         # 1) Auswertung: Wallet "PRO" kauft früh, danach steigt der Kurs stark → Kopieren hätte sich gelohnt
         for i in range(2):
             la = launch_from_msg(msg(mint=f"H{i}", bondingCurveKey=f"HC{i}", symbol=f"H{i}", name=f"H{i}"))
@@ -509,10 +528,13 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
             await self.bot.record_tick()
         la["t0"] -= 100
         self.stream.sub_t["MINT1"] -= 100
+        await self.bot.snapshots("MINT1")                       # alle Zeitpunkte vorbei → Daten sofort eingefroren
         await self.bot.record_tick()
         self.assertEqual(self.bot.tracks, {})
         rec = self.bot.recordings[-1]
         self.assertEqual(rec["f"]["10"]["buyers"], 8)
+        self.assertEqual(rec["f"]["2"]["buyers"], 8)
+        self.assertTrue(learn.unpack_path(rec["tp"]))           # trade-genauer Kursverlauf gespeichert
         self.assertEqual(rec["dev"], {})                         # Strom deckt ab → keine RPC-Dev-Abfrage nötig
         self.assertEqual(self.bot.wallets.coins, 1)               # Käufer-Ergebnisse fürs Smart Money verbucht
         self.bot.change_setting("BUY_SOL", "0.05")

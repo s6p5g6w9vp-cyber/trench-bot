@@ -92,7 +92,7 @@ class TradeStream:
                                     await ws.send_str(json.dumps({
                                         "jsonrpc": "2.0", "id": nid, "method": "logsSubscribe",
                                         "params": [{"mentions": [m]}, {"commitment": "processed"}]}))
-                                    await asyncio.sleep(0.05)
+                                    await asyncio.sleep(0.01)
                             for m, sid in list(self.by_mint.items()):
                                 if m not in want_set:
                                     nid += 1
@@ -101,7 +101,7 @@ class TradeStream:
                                     subs.pop(sid, None)
                                     await ws.send_str(json.dumps({"jsonrpc": "2.0", "id": nid,
                                                                   "method": "logsUnsubscribe", "params": [sid]}))
-                            await asyncio.sleep(0.5)
+                            await asyncio.sleep(0.15)   # neue Coins schnell abonnieren → Trades ab der 1. Sekunde
 
                     task = asyncio.create_task(sync())
                     try:

@@ -41,8 +41,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("sniper")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLOW_MAX_DELAY = 6.0          # Handelsdaten zählen nur, wenn das Abo spätestens 6 s nach Launch stand
-REC_KEYS = ("t0", "start", "s", "dev", "f", "sym")
-COPY_DELAY = 1.5              # so viel später als die kopierte Wallet kaufen wir (realistisch, eher mehr)
+REC_KEYS = ("t0", "start", "s", "tp", "dev", "f", "sym")
 TG_COMMANDS = [("status", "Aktueller Stand"), ("trades", "Letzte Trades"), ("regel", "Was der Bot gelernt hat"),
                ("copy", "Copy-Trading & beste Wallets"),
                ("pause", "Keine neuen Käufe"), ("weiter", "Wieder kaufen"), ("hilfe", "Alle Befehle")]
@@ -391,7 +390,8 @@ class Sniper:
             return
         if len(self.tracks) < self.cfg.MAX_TRACK:
             self.tracks[launch["mint"]] = {"launch": launch, "s": [], "dev": {}, "dev_next": 0,
-                                           "flow": strategy.Flow(), "f": {}, "f_next": 0}
+                                           "flow": strategy.Flow(), "f": {}}
+            self._spawn(self.snapshots(launch["mint"]))
         rule, mode = self.rule_state()
         block = self.why_not_buy()
         if block is None and launch["mint"] in self.traded:
@@ -407,6 +407,31 @@ class Sniper:
         self.watching[launch["mint"]] = launch
         self.coin_status(launch, f"{'Probe-' if mode == 'probe' else ''}Prüfung ({rule.age} s)", "watch")
         self._spawn(self.watch(launch, rule, mode == "probe"))
+
+    async def snapshots(self, mint):
+        """Handelsdaten GENAU zu jedem Einstiegszeitpunkt (2, 5, 10 … s) einfrieren – so wie der Bot sie
+        in dem Moment sieht. Damit lernt er mit denselben Zahlen, mit denen er später entscheidet."""
+        tr = self.tracks.get(mint)
+        if tr is None:
+            return
+        t0 = tr["launch"]["t0"]
+        for age in learn.AGES:
+            wait = t0 + age - time.time()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            if self.tracks.get(mint) is not tr:
+                return
+            f_now = self.flow_of(mint)
+            if f_now:
+                tr["f"][str(age)] = f_now
+
+    def paper_delay(self, virtual):
+        """Papier/Probe: so lange warten, wie ein echter Kauf/Verkauf braucht (sonst wäre Papier zu schön)."""
+        return self.cfg.LATENCY_S if (virtual or not self.trader.live) else 0.0
+
+    async def fresh_curve(self, launch_or_key):
+        key = launch_or_key if isinstance(launch_or_key, str) else launch_or_key["curve"]
+        return (await self.rpc.curves([key])).get(key)
 
     async def watch(self, launch, rule, virtual=False):
         try:
@@ -459,6 +484,14 @@ class Sniper:
         await self.buy(launch, now, rule, virtual)
 
     async def buy(self, launch, curve, rule, virtual=False):
+        delay = self.paper_delay(virtual)
+        if delay > 0:
+            await asyncio.sleep(delay)
+            cv = await self.fresh_curve(launch)
+            if cv is None or cv.complete:
+                self.coin_status(launch, "Kurs nach Verzögerung nicht lesbar", "skip")
+                return
+            curve = cv
         async with self.lock:                      # verhindert, dass parallel MAX_OPEN überschritten wird
             if not self._still_ok(launch, rule, virtual):
                 return
@@ -523,16 +556,18 @@ class Sniper:
 
     def learn_copies(self, tr, now):
         """Auswertung nach jedem Coin: Was hätte das KOPIEREN jedes frühen Käufers uns gebracht?
-        Kauf eine Aufzeichnung NACH der Wallet (3–6 s später), Copy-Ausstieg, Gebühren – wie in echt."""
-        c, flow, s = self.cfg, tr["flow"], tr["s"]
-        rule, cost = copy_rule(c), self.cost()
+        Trade-genau: Kauf zum ersten Kurs LATENCY_S nach der Wallet, Ausstieg bei jedem Trade geprüft,
+        Verkauf ebenfalls LATENCY_S später, Gebühren – wie in echt."""
+        c, flow = self.cfg, tr["flow"]
+        rule, cost, lat = copy_rule(c), self.cost(), c.LATENCY_S
+        path = learn.path_of({"s": tr["s"], "tp": flow.path})
         for addr, t_first in flow.first.items():
             if t_first > c.COPY_WINDOW or flow.buyers.get(addr, 0.0) < MIN_SPENT:
                 continue
-            k = learn._at(s, t_first + COPY_DELAY)
-            if k is None or k + 2 >= len(s) or s[k][1] > c.COPY_MAX_MC or s[k][2]:
+            k = learn._first_at(path, t_first + lat)
+            if k is None or k + 2 >= len(path) or path[k][1] > c.COPY_MAX_MC or path[k][2]:
                 continue
-            res = learn.simulate(s, k, rule, cost)
+            res = learn.simulate(path, t_first, rule, cost, lat)
             if res is not None:
                 self.wallets.learn_copy(addr, res, now)
 
@@ -550,9 +585,11 @@ class Sniper:
 
     async def copy_buy(self, launch, src):
         try:
-            await asyncio.sleep(COPY_DELAY)
             mode = self.copy_mode()
-            cv = (await self.rpc.curves([launch["curve"]])).get(launch["curve"])
+            delay = self.paper_delay(mode == "probe")
+            if delay > 0:
+                await asyncio.sleep(delay)
+            cv = await self.fresh_curve(launch)
             if cv is None or cv.complete or cv.mc > self.cfg.COPY_MAX_MC:
                 return
             virtual = mode == "probe"
@@ -645,11 +682,6 @@ class Sniper:
                 c["rise"] = round((cv.mc / la["start"].mc - 1) * 100, 1) if la["start"].mc else 0.0
                 if f_now:
                     c["buyers"], c["smart"] = f_now["buyers"], f_now["smart"]
-            # Handelsdaten zu den Einstiegszeitpunkten einfrieren
-            while tr["f_next"] < len(learn.AGES) and learn.AGES[tr["f_next"]] <= t:
-                if f_now:
-                    tr["f"][str(learn.AGES[tr["f_next"]])] = f_now
-                tr["f_next"] += 1
             # Dev-Bestand per RPC nur prüfen, wenn der Handelsstrom den Coin nicht abdeckt
             # (sonst sieht der Bot einen Dev-Verkauf direkt im Strom – spart viele RPC-Aufrufe)
             while tr["dev_next"] < len(learn.AGES) and learn.AGES[tr["dev_next"]] <= t:
@@ -663,8 +695,11 @@ class Sniper:
                     self.learn_copies(tr, now)
                 self.tracks.pop(mint, None)
                 if len(tr["s"]) >= 5:
-                    self.recordings.append({"t0": la["t0"], "start": la["start"].mc, "s": tr["s"],
-                                            "dev": tr["dev"], "f": tr["f"], "sym": la["symbol"]})
+                    rec = {"t0": la["t0"], "start": la["start"].mc, "s": tr["s"],
+                           "dev": tr["dev"], "f": tr["f"], "sym": la["symbol"]}
+                    if tr["flow"].path:
+                        rec["tp"] = learn.pack_path(tr["flow"].path)
+                    self.recordings.append(rec)
                 if c and c.get("kind") == "rec":
                     c["status"], c["kind"] = "aufgezeichnet", "done"
 
@@ -691,7 +726,8 @@ class Sniper:
         try:
             now = time.time()
             banned = [k for k, v in self.banned.items() if v > now]
-            rep = await asyncio.to_thread(learn.optimize, list(self.recordings), self.cost(), c.MIN_RECORDINGS, banned)
+            rep = await asyncio.to_thread(learn.optimize, list(self.recordings), self.cost(), c.MIN_RECORDINGS, banned,
+                                          lat=c.LATENCY_S)
         finally:
             self.tuning = False
         self.report = rep
@@ -797,6 +833,10 @@ class Sniper:
         p.selling = True
         trader = self.virtual if p.virtual else self.trader
         try:
+            delay = self.paper_delay(p.virtual)
+            if delay > 0 and why != "manuell":
+                await asyncio.sleep(delay)
+                curve = await self.fresh_curve(p.curve_key) or curve
             if curve is None and p.virtual:
                 raise RuntimeError("Kurs nicht lesbar")
             sol, _sig = await trader.sell(p.mint, p.tokens, curve)

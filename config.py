@@ -58,6 +58,8 @@ class Config:
     TRACK_EVERY: float = 3.0           # Abstand der Aufzeichnungen (Sekunden)
     MAX_TRACK: int = 400               # max. Coins gleichzeitig aufzeichnen
     MAX_RECORDINGS: int = 6000         # so viele fertige Aufzeichnungen behalten
+    LATENCY_S: float = 2.0             # Kauf/Verkauf landen so viele Sekunden nach der Entscheidung
+                                       # (Simulation + Papier/Probe – so langsam ist ein Gratis-Bot wirklich)
     PROBE_TRADES: int = 8              # neue Regel muss erst so viele virtuelle Probe-Trades bestehen
 
     # --- Copy-Trading (Smart-Money-Wallets automatisch mitkaufen) ---
@@ -135,6 +137,7 @@ class Config:
 # In der App änderbar (ohne Neustart). Gruppe, Beschriftung, Erklärung
 EDITABLE = {
     "AUTO_TUNE": ("Strategie", "Lern-Modus", "Bot sucht die Regel selbst und kauft nur, wenn sie sich bewährt hat"),
+    "LATENCY_S": ("Strategie", "Verzögerung Kauf/Verkauf (s)", "realistisch für Gratis-Server: 2 s"),
     "PROBE_TRADES": ("Strategie", "Probe-Trades je neuer Regel", "erst virtuell testen, dann echt kaufen (0 = aus)"),
     "COPY_TRADING": ("Copy-Trading", "Copy-Trading an", "beste Smart-Money-Wallets automatisch mitkaufen"),
     "COPY_PROBE_TRADES": ("Copy-Trading", "Probe-Trades vorher", "erst virtuell testen, dann echt kaufen"),

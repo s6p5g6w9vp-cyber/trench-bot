@@ -12,6 +12,7 @@ Strenge, ehrliche Prüfung gegen Zufallstreffer:
   * danach muss sie im Bot noch eine Probezeit mit virtuellen Trades an echten, neuen Coins
     bestehen, bevor sie mit (Papier- oder echtem) Geld handeln darf.
 """
+import base64
 import itertools
 import math
 import time
@@ -20,7 +21,8 @@ import numpy as np
 
 from strategy import CLEAN_EARLY, CLEAN_TOP, NO_FLOW, Exit, Rule
 
-AGES = (10, 20, 30, 60)
+AGES = (2, 5, 10, 20, 30, 60)       # 2 und 5 s = Sofort-Snipe (so schnell, wie der Bot wirklich ist)
+LATENCY = 2.0                        # Kauf/Verkauf landen so viele Sekunden nach der Entscheidung
 ENTRY_GRID = list(itertools.product(
     (0, 20, 50),            # min_rise
     (100, 300),             # max_rise
@@ -45,7 +47,7 @@ MIN_TRAIN, MIN_TEST = 40, 30
 Z_TEST = 2.0
 COLS = ("mc", "mid", "done", "dev_ok", "flow", "buyers", "bp", "early", "top", "smart")
 NF = len(COLS)
-PREP_VERSION = 2
+PREP_VERSION = 3
 
 _SL = np.array([e.sl for e in EXITS], dtype=float)[:, None]
 _TP = np.array([e.tp for e in EXITS], dtype=float)[:, None]
@@ -54,20 +56,67 @@ _TS = np.array([e.trail_start for e in EXITS], dtype=float)[:, None]
 _HOLD = np.array([e.hold for e in EXITS], dtype=float)[:, None]
 
 
-def _at(s, t):
-    for i, x in enumerate(s):
+def pack_path(pts):
+    """Trade-Kurse kompakt: Zeit in 1/100 s (uint16) + Market Cap relativ zum ersten Kurs (float16, ±0,05 %),
+    base64 – so passen 6000 Aufzeichnungen in RAM und in den Gratis-Key-Value."""
+    if not pts:
+        return ""
+    base = pts[0][1] or 1.0
+    t = np.clip(np.round(np.array([p[0] for p in pts]) * 100), 0, 65535).astype("<u2")
+    m = (np.array([p[1] for p in pts]) / base).astype("<f2")
+    return "h%r|" % round(base, 4) + base64.b64encode(t.tobytes() + m.tobytes()).decode()
+
+
+def unpack_path(tp):
+    if not tp:
+        return []
+    if isinstance(tp, str):
+        head, data = tp[1:].split("|", 1)
+        base, raw = float(head), base64.b64decode(data)
+        n = len(raw) // 4
+        t = np.frombuffer(raw[:2 * n], "<u2") / 100.0
+        m = np.frombuffer(raw[2 * n:], "<f2").astype(float) * base
+        return list(zip(t.tolist(), m.tolist()))
+    return tp
+
+
+def path_of(rec):
+    """Kursverlauf: RPC-Abfragen (alle 3 s) + jeder einzelne Trade aus dem Handelsstrom, nach Zeit sortiert."""
+    s = rec["s"]
+    tp = unpack_path(rec.get("tp"))
+    if not tp:
+        return [(x[0], x[1], bool(x[2])) for x in s]
+    pts = [(x[0], x[1], bool(x[2])) for x in s] + [(x[0], x[1], False) for x in tp]
+    pts.sort(key=lambda x: x[0])
+    return pts
+
+
+def _first_at(path, t):
+    """Index des ersten Punkts mit Zeit ≥ t (oder None)."""
+    for i, x in enumerate(path):
         if x[0] >= t:
             return i
     return None
 
 
-def simulate(s, k, rule, cost):
-    """Trade, entschieden bei Aufzeichnung k. Kauf und Verkauf je eine Aufzeichnung später
-    (Verzögerung wie in echt). → Ergebnis als Anteil (0.1 = +10 %) oder None.
+def _last_before(path, t):
+    """Index des letzten Punkts mit Zeit ≤ t (oder None) – was der Bot zu diesem Zeitpunkt wissen KANN."""
+    k = None
+    for i, x in enumerate(path):
+        if x[0] > t:
+            break
+        k = i
+    return k
+
+
+def simulate(path, t_dec, rule, cost, lat=LATENCY):
+    """Trade, entschieden zum Zeitpunkt t_dec. Kauf zum ersten Kurs ≥ t_dec + lat, Ausstieg wird bei JEDEM Punkt
+    geprüft, Verkauf zum ersten Kurs ≥ Auslösung + lat (Verzögerung wie in echt). → Anteil (0.1 = +10 %) oder None.
     (Referenz-Version – simulate_all rechnet dasselbe für alle Ausstiege auf einmal.)"""
-    if k + 1 >= len(s):
+    i = _first_at(path, t_dec + lat)
+    if i is None or i + 1 >= len(path):
         return None
-    t_in, mc_in = s[k + 1][0], s[k + 1][1]
+    t_in, mc_in = path[i][0], path[i][1]
     if mc_in <= 0:
         return None
     ex = Exit(rule)
@@ -75,66 +124,66 @@ def simulate(s, k, rule, cost):
     def pnl(mc):
         return mc / mc_in * (1 - cost) ** 2 - 1
 
-    for j in range(k + 2, len(s)):
-        t, mc, done = s[j]
+    for j in range(i + 1, len(path)):
+        t, mc, done = path[j]
         if done:
             return pnl(mc)
         if ex.check(pnl(mc) * 100, t - t_in):
-            return pnl(s[min(j + 1, len(s) - 1)][1])
-    return pnl(s[-1][1])
+            k = _first_at(path, t + lat)
+            return pnl(path[k if k is not None else len(path) - 1][1])
+    return pnl(path[-1][1])
 
 
-def simulate_all(s, k, cost):
-    """Ergebnis jeder Regel aus EXITS (Liste von Anteilen) oder None – identisch zu simulate()."""
-    n = len(s)
-    if k + 2 >= n:
+def simulate_all(T, M, D, t_dec, cost, lat=LATENCY):
+    """Ergebnis jeder Regel aus EXITS (Array von Anteilen) oder None – identisch zu simulate()."""
+    n = len(T)
+    i = int(np.searchsorted(T, t_dec + lat, "left"))
+    if i + 1 >= n or M[i] <= 0:
         return None
-    mc_in = s[k + 1][1]
-    if mc_in <= 0:
-        return None
-    t_in = s[k + 1][0]
-    arr = np.asarray([(x[0], x[1], 1.0 if x[2] else 0.0) for x in s[k + 2:]], dtype=float)
-    T, M, D = arr[:, 0], arr[:, 1], arr[:, 2]
+    t_in, mc_in = T[i], M[i]
     f = (1 - cost) ** 2
-    pnl = M / mc_in * f - 1
+    Tj, Mj, Dj = T[i + 1:], M[i + 1:], D[i + 1:]
+    pnl = Mj / mc_in * f - 1
     pct = pnl * 100
     peak = np.maximum.accumulate(np.maximum(pct, 0.0))
     drop = (1 - (1 + pct / 100) / (1 + peak / 100)) * 100
-    hit = (pct >= _TP) | (pct <= -_SL) | ((T - t_in) >= _HOLD) | ((_TR > 0) & (peak >= _TS) & (drop >= _TR))
-    L = len(T)
-    done_idx = int(np.argmax(D > 0)) if D.any() else L
+    hit = (pct >= _TP) | (pct <= -_SL) | ((Tj - t_in) >= _HOLD) | ((_TR > 0) & (peak >= _TS) & (drop >= _TR))
+    L = len(Tj)
+    done_idx = int(np.argmax(Dj > 0)) if Dj.any() else L
     first = np.where(hit.any(1), hit.argmax(1), L)
-    all_m = np.asarray([x[1] for x in s], dtype=float)
-    out = np.empty(len(EXITS))
-    for i, j in enumerate(first):
-        if done_idx <= j and done_idx < L:
-            out[i] = pnl[done_idx]
-        elif j < L:
-            out[i] = all_m[min(k + 2 + j + 1, n - 1)] / mc_in * f - 1
-        else:
-            out[i] = all_m[-1] / mc_in * f - 1
+    sell = np.minimum(np.searchsorted(T, Tj[np.minimum(first, L - 1)] + lat, "left"), n - 1)
+    out = np.where(first < L, M[sell] / mc_in * f - 1, M[-1] / mc_in * f - 1)
+    if done_idx < L:
+        out = np.where(first >= done_idx, pnl[done_idx], out)
     return out
 
 
-def prepare(rec, cost):
+def prepare(rec, cost, lat=LATENCY):
     """Merkmale + Ergebnis jeder Ausstiegsregel pro Einstiegszeitpunkt (einmal je Aufzeichnung)."""
-    if rec.get("pc") == round(cost, 6) and rec.get("pv") == PREP_VERSION and "p" in rec:
+    key = (round(cost, 6), round(lat, 3))
+    if rec.get("pc") == list(key) and rec.get("pv") == PREP_VERSION and "p" in rec:
         return
-    s, out = rec["s"], {}
-    for a in AGES:
-        k = _at(s, a)
-        if k is None or k + 2 >= len(s):
-            continue
-        res = simulate_all(s, k, cost)
-        if res is None:
-            continue
-        mid = _at(s, a / 2)
-        f = (rec.get("f") or {}).get(str(a)) or NO_FLOW
-        dev_ok = not (f.get("dev_sold") or any(v for x, v in (rec.get("dev") or {}).items() if float(x) <= s[k][0]))
-        out[str(a)] = [s[k][1], s[mid][1] if mid is not None else 0.0, 1.0 if s[k][2] else 0.0, 1.0 if dev_ok else 0.0,
-                       float(f["flow"]), float(f["buyers"]), float(f["bp"]), float(f["early"]), float(f["top"]),
-                       float(f.get("smart", 0))] + [round(float(r), 4) for r in res]
-    rec["p"], rec["pc"], rec["pv"] = out, round(cost, 6), PREP_VERSION
+    path = path_of(rec)
+    out = {}
+    if path:
+        T = np.array([x[0] for x in path], dtype=float)
+        M = np.array([x[1] for x in path], dtype=float)
+        D = np.array([1.0 if x[2] else 0.0 for x in path])
+        for a in AGES:
+            k = int(np.searchsorted(T, a, "right")) - 1        # letzter bekannter Kurs bei der Entscheidung
+            if k < 0 or T[-1] < a:
+                continue
+            res = simulate_all(T, M, D, float(a), cost, lat)
+            if res is None:
+                continue
+            mid = int(np.searchsorted(T, a / 2, "right")) - 1
+            f = (rec.get("f") or {}).get(str(a)) or NO_FLOW
+            dev_ok = not (f.get("dev_sold") or any(v for x, v in (rec.get("dev") or {}).items() if float(x) <= a))
+            out[str(a)] = [float(M[k]), float(M[mid]) if mid >= 0 else 0.0, 1.0 if D[:k + 1].any() else 0.0,
+                           1.0 if dev_ok else 0.0, float(f["flow"]), float(f["buyers"]), float(f["bp"]),
+                           float(f["early"]), float(f["top"]), float(f.get("smart", 0))] \
+                + [round(float(r), 4) for r in res]
+    rec["p"], rec["pc"], rec["pv"] = out, list(key), PREP_VERSION
 
 
 def entry_mask(r, start, X):
@@ -211,7 +260,7 @@ def _grid_rule(a, g, e=None):
     return Rule(a, *head, e.sl, e.tp, e.trail, e.trail_start, e.hold, smart)
 
 
-def optimize(recs, cost, min_recs=300, banned=(), min_train=MIN_TRAIN, min_test=MIN_TEST, z=Z_TEST):
+def optimize(recs, cost, min_recs=300, banned=(), min_train=MIN_TRAIN, min_test=MIN_TEST, z=Z_TEST, lat=LATENCY):
     """banned: gesperrte Einstiege (Rule.entry_key()) – auch alte volle Schlüssel werden erkannt."""
     t_start = time.time()
     recs = sorted((r for r in recs if len(r.get("s", ())) >= 5), key=lambda r: r["t0"])
@@ -221,7 +270,7 @@ def optimize(recs, cost, min_recs=300, banned=(), min_train=MIN_TRAIN, min_test=
         rep["why"] = f"sammle Daten ({len(recs)}/{min_recs})"
         return rep
     for r in recs:
-        prepare(r, cost)
+        prepare(r, cost, lat)
     n = len(recs)
     cut, half = int(n * 2 / 3), int(n / 3)
     banned = set(banned)

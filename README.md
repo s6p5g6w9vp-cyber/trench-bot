@@ -99,6 +99,27 @@ Mit `AUTO_TUNE=false` nutzt der Bot stattdessen deine festen Werte (`WATCH_SECON
 
 Alle Einstellungen mit Erklärung stehen in [`.env.example`](.env.example) und [`config.py`](config.py).
 
+## Ehrliche Simulation: trade-genau und mit Verzögerung
+
+* **Trade-genaue Kurse:** Zusätzlich zur RPC-Abfrage alle 3 s speichert der Bot den Kurs nach **jedem Trade**
+  aus dem Handelsstrom (kompakt, bis 300 Punkte je Coin). Stop-Loss, Take-Profit und Trailing werden in der
+  Simulation bei jedem dieser Punkte geprüft, nicht nur alle 3 s.
+* **Echte Verzögerung (`LATENCY_S`, Standard 2 s):** Ein Gratis-Bot ist nicht im ersten Block. Deshalb kauft und
+  verkauft die Simulation erst 2 s nach der Entscheidung, zum dann gültigen Kurs. Papierhandel, Probezeit und
+  Copy-Probe warten genauso lange. Ein Ergebnis aus dem Lernen ist so viel näher an dem, was echt passieren würde.
+* **Sofort-Snipe:** Einstiegszeitpunkte jetzt 2, 5, 10, 20, 30 und 60 s nach dem Start. Die Handelsdaten werden
+  per Timer genau zu diesen Zeitpunkten eingefroren.
+* **Copy-Auswertung trade-genau:** Für jede frühe Wallet wird simuliert: Kauf 2 s nach ihr, Ausstieg bei jedem
+  Trade geprüft, Verkauf 2 s später.
+
+### Schneller werden – kostenlos
+* **Helius Sender** (für Live-Modus): kostenlos auf allen Plänen, keine Credits; braucht einen Tip
+  (ab 0,000005 SOL für den SWQOS-Weg) plus Priority Fee. https://www.helius.dev/docs/sending-transactions/sender
+* **Oracle Cloud Always Free:** 4 ARM-Kerne / 24 GB RAM dauerhaft gratis (statt 0,1 CPU bei Render) – den Account
+  muss man selbst anlegen. https://docs.oracle.com/iaas/Content/FreeTier/freetier.htm
+* **Erster Block** geht nur mit Co-Location, Jito-Bundles und eigenem Node – das kostet Geld und ist nicht gratis
+  zu haben. https://rpcfast.com/blog/how-to-launches-snipe-pump
+
 ## Start auf dem eigenen PC
 
 ```bash

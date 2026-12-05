@@ -5,12 +5,13 @@ from dataclasses import asdict, dataclass, fields
 SUPPLY = 1_000_000_000
 EARLY_S = 2.0          # Käufe in den ersten 2 s = Sniper/Bundles
 CLEAN_EARLY = 3        # „sauber“: höchstens so viele Früh-Käufer …
+PATH_MAX = 300         # so viele Trades je Coin für die Simulation merken
 CLEAN_TOP = 10.0       # … und kein Halter (außer Dev) mit mehr als 10 % der Tokens
 
 
 class Flow:
     """Live-Handelsdaten eines Coins (aus dem Handelsstrom)."""
-    __slots__ = ("buys", "sells", "vb", "vs", "buyers", "got", "first", "hold", "early", "dev_sold", "last_mc", "last_t")
+    __slots__ = ("buys", "sells", "vb", "vs", "buyers", "got", "first", "path", "hold", "early", "dev_sold", "last_mc", "last_t")
 
     def __init__(self):
         self.buys = self.sells = 0
@@ -18,6 +19,7 @@ class Flow:
         self.buyers = {}          # Wallet -> ausgegebene SOL (ohne Dev)
         self.got = {}             # Wallet -> durch Verkäufe erhaltene SOL (ohne Dev)
         self.first = {}           # Wallet -> Sekunden nach Launch beim ersten Kauf (ohne Dev)
+        self.path = []            # [Sekunden nach Launch, Market Cap] jedes Trades (für trade-genaue Simulation)
         self.hold = {}
         self.early = set()
         self.dev_sold = False
@@ -44,6 +46,11 @@ class Flow:
             else:
                 self.got[u] = self.got.get(u, 0.0) + ev["sol"]
         self.last_mc, self.last_t = ev["mc"], ev["t"]
+        pt = (round(ev["t"] - t0, 2), round(ev["mc"], 3))
+        if self.path and pt[0] - self.path[-1][0] < 0.25:
+            self.path[-1] = pt                      # mehrere Trades im selben Moment → letzter Kurs zählt
+        elif len(self.path) < PATH_MAX:
+            self.path.append(pt)
 
     def snapshot(self, dev, is_smart=None):
         top = max((v for w, v in self.hold.items() if w != dev), default=0.0) / SUPPLY * 100
