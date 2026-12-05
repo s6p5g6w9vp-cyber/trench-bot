@@ -82,6 +82,40 @@
   .step.now i { background:var(--acc); box-shadow:0 0 12px rgba(212,255,58,.5); } .step.now { color:var(--text); }
   .step.now.probe i { background:var(--probe); box-shadow:0 0 12px rgba(255,181,71,.5); }
 
+  .now { border-color:#2f3a12; background:linear-gradient(160deg, rgba(212,255,58,.07), transparent 55%), var(--s1); }
+  .now.probe { border-color:#4a3510; background:linear-gradient(160deg, rgba(255,181,71,.09), transparent 55%), var(--s1); }
+  .now.go { border-color:#1d4a30; background:linear-gradient(160deg, rgba(61,220,132,.10), transparent 55%), var(--s1); }
+  .now.pause { border-color:var(--line); background:var(--s1); }
+  .nowic { width:48px; height:48px; border-radius:15px; background:var(--s3); display:grid; place-items:center; font-size:24px; flex:none; }
+  .nowk { font-size:11px; font-weight:800; letter-spacing:1px; color:var(--acc); }
+  .now.probe .nowk { color:var(--probe); } .now.go .nowk { color:var(--up); } .now.pause .nowk { color:var(--dim); }
+  .now h3 { margin:1px 0 0; font-size:19px; letter-spacing:-.3px; line-height:1.25; }
+  .now p { margin:10px 0 0; color:var(--dim); font-size:14px; }
+  .strat { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line); cursor:pointer; }
+  .strat:first-of-type { border-top:0; padding-top:0; }
+  .sic { width:40px; height:40px; border-radius:13px; background:var(--s3); display:grid; place-items:center; font-size:19px; flex:none; }
+  .sn { font-weight:700; font-size:15.5px; margin-bottom:2px; }
+  .chev { color:var(--faint); font-size:22px; }
+  .strat .meta { white-space:normal; }
+  .money .lbl { color:var(--dim); font-size:12.5px; }
+  .money .big { font-size:30px; font-weight:800; letter-spacing:-1px; line-height:1.1; }
+  .money .big span { font-size:15px; color:var(--dim); margin-left:5px; font-weight:700; letter-spacing:0; }
+  .money .r > div { font-size:13.5px; font-weight:700; }
+  .money .chart { height:120px; margin-top:12px; }
+  .kpis4 { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:14px; }
+  .kpis4 > div { background:var(--s1); border:1px solid var(--line); border-radius:15px; padding:11px 6px; text-align:center; min-width:0; }
+  .kpis4 b { display:block; font-size:18px; letter-spacing:-.3px; }
+  .kpis4 span { display:block; font-size:11px; color:var(--dim); font-weight:600; }
+  details.info { margin-top:12px; }
+  details.info summary, details.fold summary { cursor:pointer; list-style:none; color:var(--dim); font-size:13.5px; font-weight:600; }
+  details.info summary::-webkit-details-marker, details.fold summary::-webkit-details-marker { display:none; }
+  details.info[open] summary { color:var(--text); }
+  details.info .note { margin-top:8px; }
+  details.fold summary h2 { margin:0; }
+  details.fold summary h2::after { content:"›"; margin-left:auto; font-size:20px; transition:transform .2s; }
+  details.fold[open] summary h2::after { transform:rotate(90deg); }
+  details.fold[open] summary { margin-bottom:12px; }
+  .more { width:100%; margin-top:10px; }
   .kpis { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:14px; }
   @media (min-width:600px) { .kpis { grid-template-columns:repeat(4,1fr); } }
   .kpi { background:var(--s1); border:1px solid var(--line); border-radius:16px; padding:13px 14px; }
@@ -205,40 +239,42 @@
 
   <!-- ============ Cockpit ============ -->
   <section id="t-home" class="on">
-    <div class="card hero">
-      <div class="lbl" id="balLbl">Guthaben</div>
-      <div class="big num" id="bal">–<span>SOL</span></div>
-      <div class="sub num"><span id="pnlAll">–</span><span id="pnlDay" class="dim">–</span></div>
-      <div class="chart" id="chart"><svg id="chartSvg"></svg><div class="tip" id="tip"></div></div>
-    </div>
-
-    <div class="card">
-      <div class="state">
-        <div class="ring"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" stroke="#1d212a" stroke-width="4"/>
-          <circle id="ringArc" cx="20" cy="20" r="17" fill="none" stroke="#d4ff3a" stroke-width="4" stroke-linecap="round"
-            stroke-dasharray="106.8" stroke-dashoffset="106.8" style="transition:stroke-dashoffset .6s"/></svg>
-          <div class="ic" id="stateIc">⏳</div></div>
-        <div class="grow"><h3 id="stateH">Lade …</h3><p id="stateP"></p></div>
-      </div>
+    <div class="card now" id="nowCard">
+      <div class="row"><div class="nowic" id="nowIc">⏳</div>
+        <div class="grow"><div class="nowk" id="nowK">LADE …</div><h3 id="nowH"></h3></div></div>
+      <p id="nowP"></p>
       <div class="steps" id="steps"></div>
-      <div class="btnrow" style="margin-top:16px"><button id="pauseBtn" class="ghost">⏸ Pausieren</button></div>
     </div>
 
-    <div class="card" id="copyCard" style="padding:14px 18px">
-      <div class="row"><div class="av" style="background:rgba(90,169,255,.12);color:var(--info);font-size:18px">👥</div>
-        <div class="grow"><div style="font-weight:700">Copy-Trading <span id="copyTag" class="tag"></span></div>
-          <div class="meta" id="copyLine" style="white-space:normal"></div></div></div>
+    <div class="card"><h2>Strategien</h2>
+      <div class="strat" data-go="ai"><div class="sic">🎯</div>
+        <div class="grow"><div class="sn">Regel-Sniper <span id="ruleTag" class="tag"></span></div><div class="meta" id="ruleLine"></div></div><span class="chev">›</span></div>
+      <div class="strat" data-go="ai"><div class="sic">👥</div>
+        <div class="grow"><div class="sn">Copy-Trading <span id="copyTag" class="tag"></span></div><div class="meta" id="copyLine"></div></div><span class="chev">›</span></div>
     </div>
 
-    <div class="kpis">
-      <div class="kpi"><span>Trades</span><b class="num" id="kTrades">–</b></div>
-      <div class="kpi"><span>Trefferquote</span><b class="num" id="kWin">–</b></div>
-      <div class="kpi"><span>Coins gesehen</span><b class="num" id="kSeen">–</b></div>
-      <div class="kpi"><span>Smart-Money-Wallets</span><b class="num" id="kSmart">–</b></div>
+    <div class="card money">
+      <div class="row" style="align-items:flex-end">
+        <div class="grow"><div class="lbl" id="balLbl">Guthaben</div><div class="big num" id="bal">–<span>SOL</span></div></div>
+        <div class="r"><div class="num" id="pnlAll">–</div><div class="num" id="pnlDay">–</div></div>
+      </div>
+      <div class="chart hide" id="chart"><svg id="chartSvg"></svg><div class="tip" id="tip"></div></div>
     </div>
 
-    <div class="card"><h2><span class="grow">Offene Trades</span><span id="posCount" class="x tiny"></span></h2>
+    <div class="kpis4">
+      <div><b class="num" id="kTrades">–</b><span>Trades</span></div>
+      <div><b class="num" id="kWin">–</b><span>Treffer</span></div>
+      <div><b class="num" id="kSeen">–</b><span>Coins</span></div>
+      <div><b class="num" id="kSmart">–</b><span>Smart $</span></div>
+    </div>
+
+    <div class="card hide" id="posCard"><h2><span class="grow">Offene Trades</span><span id="posCount" class="x tiny"></span></h2>
       <div id="positions"></div></div>
+
+    <div class="card"><h2><span class="grow">Zuletzt passiert</span><a class="x tiny" href="#" id="allLog">alle ›</a></h2>
+      <div class="list" id="feedMini"></div></div>
+
+    <div class="btnrow"><button id="pauseBtn" class="ghost">⏸ Pausieren</button></div>
   </section>
 
   <!-- ============ Radar ============ -->
@@ -257,21 +293,22 @@
     <div class="card"><h2><span class="grow">Regel</span><span id="ruleState" class="tag"></span></h2>
       <div id="ruleBox"></div>
       <div class="stats3" id="ruleStats"></div>
-      <div class="note" id="ruleNote"></div>
+      <details class="info"><summary>ⓘ Wie entscheidet der Bot?</summary><div class="note" id="ruleNote"></div></details>
       <div class="btnrow" style="margin-top:14px"><button id="learnBtn">🧠 Jetzt neu lernen</button></div>
     </div>
     <div class="card"><h2><span class="grow">Copy-Trading</span><span id="copyTag2" class="tag"></span></h2>
-      <div class="small dim" id="copyExplain"></div>
-      <div class="stats3" id="copyStats"></div>
-      <div class="note" id="copyNote"></div>
+      <div class="stats3" id="copyStats" style="margin-top:0"></div>
+      <details class="info"><summary>ⓘ Wie funktioniert Copy-Trading?</summary>
+        <div class="note"><span id="copyExplain"></span><br><br><span id="copyNote"></span></div></details>
       <h2 style="margin-top:18px"><span class="grow">Kopierwürdige Wallets</span><span class="x tiny" id="copyInfo"></span></h2>
       <div class="list" id="copyWallets"></div>
     </div>
-    <div class="card"><h2>Beste Kandidaten</h2><div class="list" id="topRules"></div></div>
+    <details class="card fold"><summary><h2>Beste Kandidaten <span class="x tiny">noch nicht bestanden</span></h2></summary>
+      <div class="list" id="topRules"></div></details>
     <div class="card"><h2><span class="grow">Smart-Money-Wallets</span><span class="x tiny" id="smartInfo"></span></h2>
-      <div class="small dim" style="margin-bottom:12px">Wallets, die bei mind. 3 Coins dabei waren und bei mind. 60 % davon
-        Gewinn gemacht haben. Der Bot lernt, ob ihr Einstieg ein gutes Zeichen ist.</div>
-      <div class="list" id="wallets"></div></div>
+      <div class="list" id="wallets"></div>
+      <details class="info"><summary>ⓘ Was ist Smart Money?</summary><div class="note">Wallets, die bei mind. 3 Coins dabei
+        waren und bei mind. 60 % davon Gewinn gemacht haben. Der Bot lernt, ob ihr Einstieg ein gutes Zeichen ist.</div></details></div>
   </section>
 
   <!-- ============ Trades ============ -->
@@ -408,15 +445,45 @@ function drawChart(eq) {
 
 // ---------------- Anzeige
 const STEPS = ["Daten", "Training", "Test", "Probezeit", "Jagd"];
-function phase(d) {
+function shortWhy(w) {
+  if (!w) return "erste Auswertung läuft bald";
+  const m = /nur (\d+) Trades \(mind\. (\d+)\)/.exec(w);
+  if (m) return `beste Regel hat erst ${m[1]} von ${m[2]} nötigen Test-Trades`;
+  return w;
+}
+function ruleStatus(d) {
   const L = d.learn;
-  if (!L.auto) return {i: 4, ic: "🎯", h: "Feste Regel aktiv", p: d.blocked ? `Kauft gerade nicht: ${d.blocked}` : "Lern-Modus ist aus – der Bot nutzt deine eigenen Werte.", pct: 1};
-  if (L.recs < L.need) return {i: 0, ic: "📡", h: "Sammle Daten", p: `${fmtN(L.recs)} von ${fmtN(L.need)} Coins aufgezeichnet. Danach testet der Bot ${fmtN(L.tested)} Regeln.`, pct: L.recs / L.need};
-  if (L.mode === "probe") return {i: 3, ic: "🧪", h: "Probezeit läuft", probe: true, p: `Regel gefunden! ${L.probe.n} von ${L.probe.need} virtuellen Trades${L.probe.n ? ` (Ø ${signed(L.probe.avg, 1)} %)` : ""}. Besteht sie, kauft der Bot.`, pct: L.probe.n / Math.max(L.probe.need, 1)};
-  if (L.mode === "live") return {i: 4, ic: "🎯", h: "Auf der Jagd", p: d.blocked ? `Kauft gerade nicht: ${d.blocked}` : "Bewährte Regel aktiv – jeder neue Coin wird geprüft.", pct: 1};
-  const why = L.why || "noch keine Auswertung";
-  return {i: /Test/.test(why) ? 2 : 1, ic: "🧠", h: L.tuning ? "Lernt gerade …" : "Sucht sichere Regel",
-    p: `${fmtN(L.recs)} Coins gelernt. ${why}. Kein Kauf = kein Verlust.`, pct: Math.min(1, L.recs / Math.max(L.max, 1))};
+  if (!L.auto) return {tag: ["feste Regel", "watch"], line: d.blocked ? `kauft nicht: ${d.blocked}` : "nutzt deine eigenen Werte", step: 4};
+  if (L.recs < L.need) return {tag: ["sammelt", ""], line: `${fmtN(L.recs)} / ${fmtN(L.need)} Coins aufgezeichnet`, step: 0};
+  if (L.mode === "probe") return {tag: [`Probe ${L.probe.n}/${L.probe.need}`, "probe"], probe: true, step: 3,
+    line: `Regel gefunden – übt virtuell${L.probe.n ? ` · Ø ${signed(L.probe.avg, 1)} %` : ""}`};
+  if (L.mode === "live") return {tag: ["aktiv", "buy"], step: 4, go: !d.blocked,
+    line: d.blocked ? `kauft gerade nicht: ${d.blocked}` : `prüft jeden neuen Coin${L.live.n ? ` · Ø ${signed(L.live.avg, 1)} % (${L.live.n})` : ""}`};
+  const why = L.why || "";
+  return {tag: [L.tuning ? "lernt …" : "lernt", ""], line: shortWhy(why), step: /Test/.test(why) ? 2 : 1};
+}
+function copyStatus(c) {
+  const probeTxt = c.stats.trades ? ` (Ø ${signed(c.stats.avg, 1)} %)` : "";
+  if (c.mode === "off") return {tag: ["aus", ""], line: "ausgeschaltet – in „Mehr“ einschalten"};
+  if (c.mode === "banned") return {tag: [`Pause bis ${clock(c.banned)}`, "skip"], line: `Probezeit nicht bestanden${probeTxt} – danach neuer Versuch`};
+  if (!c.wallets) return {tag: ["sucht", ""], line: "noch keine Wallet, die sich zu kopieren lohnt"};
+  if (c.mode === "probe") return {tag: [`Probe ${c.probe.n}/${c.probe.need}`, "probe"], probe: true,
+    line: `${fmtN(c.wallets)} gute Wallets · übt virtuell${c.probe.n ? ` · Ø ${signed(c.probe.avg, 1)} %` : ""}`};
+  return {tag: ["aktiv", "buy"], go: !c.blocked, line: c.blocked ? `kauft gerade nicht: ${c.blocked}`
+    : `${fmtN(c.wallets)} gute Wallets · kauft mit${c.live.n ? ` · Ø ${signed(c.live.avg, 1)} %` : ""}`};
+}
+function setTag(id, [txt, k]) { $(id).textContent = txt; $(id).className = "tag " + k; }
+
+function overview(d, rs, cs) {
+  const real = d.mode === "live" ? "echtem Geld" : "Spielgeld";
+  if (d.paused) return {cls: "pause", ic: "⏸", k: "PAUSIERT", h: "Kauft nichts Neues",
+    p: "Offene Trades werden normal verkauft. Der Bot lernt im Hintergrund weiter."};
+  if (rs.go || cs.go) return {cls: "go", ic: "🎯", k: "AUF DER JAGD", h: `Kauft automatisch mit ${real}`,
+    p: [rs.go && "Regel-Sniper aktiv", cs.go && "Copy-Trading aktiv"].filter(Boolean).join(" · ") + ` · Einsatz ${dec(d.buy_sol, 2)} SOL pro Trade`};
+  if (rs.probe || cs.probe) return {cls: "probe", ic: "🧪", k: "PROBEZEIT", h: "Übt mit virtuellen Trades",
+    p: "Eine Strategie sah gut aus und muss sich jetzt an echten neuen Coins beweisen. Kostet nichts."};
+  return {cls: "", ic: "🧠", k: "KAUFT NOCH NICHT", h: "Sucht eine Strategie, die sicher Gewinn bringt",
+    p: `${fmtN(d.learn.recs)} Coins ausgewertet. Kein Kauf = kein Verlust.`};
 }
 
 function render(d) {
@@ -427,34 +494,35 @@ function render(d) {
   $("modePill").classList.toggle("live", live);
   $("liveDot").className = "dot " + (d.feed && d.stream ? "on" : d.feed ? "warn" : "off");
   $("hdrSub").textContent = `läuft seit ${dur(d.uptime)} · Einsatz ${dec(d.buy_sol, 2)} SOL`;
-  $("balLbl").textContent = live ? "Wallet-Guthaben" : "Papier-Guthaben (Spielgeld)";
+  $("balLbl").textContent = live ? "Wallet-Guthaben" : "Spielgeld-Guthaben";
   $("bal").innerHTML = `${sol(d.balance)}<span>SOL</span>`;
   const st = d.stats;
-  $("pnlAll").innerHTML = `<span class="${cls(st.pnl)}">${signed(st.pnl)} SOL</span> <span class="dim small">gesamt</span>`;
-  $("pnlDay").innerHTML = `<span class="${cls(d.day_pnl)}">${signed(d.day_pnl)}</span> <span class="small">heute</span>`;
-  if ($("t-home").classList.contains("on")) drawChart(d.equity);
+  $("pnlAll").innerHTML = `<span class="${cls(st.pnl)}">${signed(st.pnl)}</span> <span class="dim small">gesamt</span>`;
+  $("pnlDay").innerHTML = `<span class="${cls(d.day_pnl)}">${signed(d.day_pnl)}</span> <span class="dim small">heute</span>`;
+  const hasEq = d.equity && d.equity.length >= 2;
+  $("chart").classList.toggle("hide", !hasEq);
+  if (hasEq && $("t-home").classList.contains("on")) drawChart(d.equity);
 
-  const ph = phase(d);
-  $("stateIc").textContent = d.paused ? "⏸" : ph.ic;
-  $("stateH").textContent = d.paused ? "Pausiert" : ph.h;
-  $("stateP").textContent = d.paused ? "Keine neuen Käufe. Offene Trades werden normal verkauft. Der Bot lernt weiter." : ph.p;
-  const arc = $("ringArc");
-  arc.style.strokeDashoffset = (106.8 * (1 - Math.max(0, Math.min(1, ph.pct)))).toFixed(1);
-  arc.setAttribute("stroke", ph.probe ? "#ffb547" : "#d4ff3a");
-  $("steps").innerHTML = STEPS.map((s, i) => `<div class="step ${i < ph.i ? "done" : i === ph.i ? "now" + (ph.probe ? " probe" : "") : ""}"><i></i>${s}</div>`).join("");
+  const rs = ruleStatus(d), cs = copyStatus(d.copy), ov = overview(d, rs, cs);
+  $("nowCard").className = "card now " + ov.cls;
+  $("nowIc").textContent = ov.ic; $("nowK").textContent = ov.k; $("nowH").textContent = ov.h; $("nowP").textContent = ov.p;
+  $("steps").innerHTML = STEPS.map((s, i) => `<div class="step ${i < rs.step ? "done" : i === rs.step ? "now" + (rs.probe ? " probe" : "") : ""}"><i></i>${s}</div>`).join("");
+  setTag("ruleTag", rs.tag); $("ruleLine").textContent = rs.line;
+  setTag("copyTag", cs.tag); $("copyLine").textContent = cs.line;
   $("pauseBtn").textContent = d.paused ? "▶️ Weiter jagen" : "⏸ Pausieren";
   $("pauseBtn").className = d.paused ? "acc" : "ghost";
   $("aiBadge").querySelector("b")?.remove();
-  if (d.learn.mode === "probe") { const b = document.createElement("b"); b.textContent = "🧪"; $("aiBadge").appendChild(b); }
+  if (rs.probe || cs.probe) { const b = document.createElement("b"); b.textContent = "🧪"; $("aiBadge").appendChild(b); }
 
   $("kTrades").textContent = fmtN(st.trades);
   $("kWin").textContent = st.trades ? d.winrate + " %" : "–";
-  $("kSeen").textContent = fmtN(st.seen);
+  $("kSeen").textContent = st.seen >= 10000 ? dec(st.seen / 1000, 0) + "k" : fmtN(st.seen);
   $("kSmart").textContent = fmtN(d.learn.smart);
 
   const pos = d.positions;
+  $("posCard").classList.toggle("hide", !pos.length);
   $("posCount").textContent = pos.length ? `${pos.length} offen` : "";
-  $("positions").innerHTML = pos.length ? pos.map(p => {
+  $("positions").innerHTML = pos.map(p => {
     const lo = -p.sl, hi = p.tp, span = hi - lo, z = (0 - lo) / span * 100, v = Math.max(0, Math.min(100, (p.pnl - lo) / span * 100));
     const left = Math.min(z, v), width = Math.abs(v - z);
     return `<div class="pos"><div class="row"><div class="grow"><div class="sym">${esc(p.symbol)} ${p.kind === "copy" ? '<span class="tag watch">Copy</span>' : ""} ${p.virtual ? '<span class="tag probe">Probe</span>' : ""}</div>
@@ -462,7 +530,13 @@ function render(d) {
       <div class="r"><div class="pnl num ${cls(p.pnl)}">${signed(p.pnl, 1)} %</div>${p.virtual ? "" : `<button class="small danger" data-sell="${esc(p.mint)}">Verkaufen</button>`}</div></div>
       <div class="bar"><i style="left:${left}%;width:${width}%;background:${p.pnl >= 0 ? "var(--up)" : "var(--down)"}"></i><span class="zero" style="left:${z}%"></span></div>
       <div class="scale"><span>SL −${p.sl} %</span><span>Hoch ${signed(p.peak, 0)} %</span><span>TP +${p.tp} %</span></div></div>`;
-  }).join("") : `<div class="empty">Keine offenen Trades${d.blocked ? " · " + esc(d.blocked) : " – der Bot wartet auf den nächsten passenden Coin."}</div>`;
+  }).join("");
+
+  // Zuletzt passiert: gleiche Meldungen zusammenfassen, nur die wichtigsten 4
+  const seen = new Set(), ev = [];
+  for (const e of d.events) { const k = e.text.replace(/[\d.,]+/g, "#"); if (seen.has(k)) continue; seen.add(k); ev.push(e); if (ev.length >= 4) break; }
+  $("feedMini").innerHTML = ev.length ? ev.map(e => `<div class="it" style="align-items:flex-start"><div class="tiny dim num" style="width:40px;flex:none;padding-top:2px">${clock(e.t)}</div>
+      <div class="grow small" style="word-break:break-word">${esc(e.text.split("\n")[0])}</div></div>`).join("") : `<div class="empty">Noch nichts passiert.</div>`;
 
   $("radarInfo").textContent = `${d.learn.tracking} live · ${d.learn.flowing} mit Handelsdaten`;
   $("coins").innerHTML = d.coins.length ? d.coins.map(c => {
@@ -481,17 +555,17 @@ function render(d) {
   renderConns(d);
 }
 
+// lange Listen: erst 5 zeigen, Rest per Knopf
+const OPEN = {};
+function capped(id, rows, n = 5) {
+  if (rows.length <= n) return rows.join("");
+  return (OPEN[id] ? rows : rows.slice(0, n)).join("")
+    + `<button class="small more" data-more="${id}">${OPEN[id] ? "weniger" : `alle ${rows.length} zeigen`}</button>`;
+}
+
 const COPY_MODE = {off: ["aus", ""], banned: ["Pause", "skip"], probe: ["Probezeit", "probe"], live: ["aktiv", "buy"]};
 function renderCopy(c) {
-  const [txt, k] = COPY_MODE[c.mode] || ["?", ""];
-  for (const id of ["copyTag", "copyTag2"]) { $(id).textContent = txt; $(id).className = "tag " + k; }
-  let line;
-  if (c.mode === "off") line = "Ausgeschaltet – in „Mehr“ einschalten.";
-  else if (c.mode === "banned") line = `Notbremse – Pause bis ${clock(c.banned)}, danach neue Probezeit.`;
-  else if (!c.wallets) line = `Wertet Wallets aus … noch keine kopierwürdige (braucht je Wallet mind. ${c.min} Coins).`;
-  else if (c.mode === "probe") line = `${c.wallets} kopierwürdige Wallets · Probe ${c.probe.n}/${c.probe.need}${c.probe.n ? ` (Ø ${signed(c.probe.avg, 1)} %)` : ""} – virtuell, kostet nichts.`;
-  else line = `${c.wallets} kopierwürdige Wallets · kauft mit, sobald eine davon einsteigt${c.live.n ? ` · echt Ø ${signed(c.live.avg, 1)} % (${c.live.n})` : ""}.`;
-  $("copyLine").textContent = line;
+  setTag("copyTag2", copyStatus(c).tag);
   $("copyExplain").textContent = "Kauft automatisch mit, sobald eine kopierwürdige Wallet in den ersten 2 Minuten einen neuen Coin kauft. "
     + "Kopierwürdig heißt: Hätten wir diese Wallet früher kopiert – mit Verzögerung und Gebühren – wären wir im Plus gewesen.";
   $("copyStats").innerHTML = stat({n: c.probe.n, avg: c.probe.avg, win: c.probe.n ? Math.round(c.probe.wins / c.probe.n * 100) : 0}, "PROBE JETZT")
@@ -500,12 +574,11 @@ function renderCopy(c) {
   $("copyNote").innerHTML = `Ausstieg: ${esc(c.rule.split(" · ").filter(t => /SL|TP|Trailing|max\./.test(t)).join(" · "))}. Erst nach
     <b>${c.probe.need} virtuellen Copy-Trades</b> im Plus wird echt gekauft; verliert es danach, pausiert die Notbremse.`;
   $("copyInfo").textContent = `${fmtN(c.wallets)} Wallets`;
-  $("copyWallets").innerHTML = c.top && c.top.length ? c.top.map(w => `<div class="it">
-      <div class="av" style="color:var(--info)">👤</div>
-      <div class="grow"><div class="num small" style="font-weight:700">${esc(w.wallet.slice(0, 4))}…${esc(w.wallet.slice(-4))}</div>
-        <div class="meta">Kopieren: ${w.win} % Gewinner · ${w.n} Coins · eigener Gewinn ${signed(w.pnl, 2)} SOL</div></div>
-      <div class="r"><div class="num ${cls(w.avg)}" style="font-weight:800">${signed(w.avg, 1)} %</div>
-        <button class="small" data-copy="${esc(w.wallet)}">Kopieren</button></div></div>`).join("")
+  $("copyWallets").innerHTML = c.top && c.top.length ? capped("copyWallets", c.top.map(w => `<div class="it">
+      <div class="grow"><div class="num small" style="font-weight:700">${esc(w.wallet.slice(0, 4))}…${esc(w.wallet.slice(-4))}
+        <span class="num ${cls(w.avg)}" style="margin-left:6px">${signed(w.avg, 1)} %</span></div>
+        <div class="meta">${w.win} % Gewinner · ${w.n} Coins</div></div>
+      <button class="small" data-copy="${esc(w.wallet)}">📋</button></div>`))
     : `<div class="empty">Noch keine – der Bot wertet jede Wallet nach jedem Coin aus. Das braucht ein paar Stunden.</div>`;
 }
 
@@ -528,7 +601,7 @@ function renderLearn(d) {
   else if (L.mode === "probe") { st.textContent = "Probezeit"; st.className = "tag probe"; }
   else { st.textContent = L.tuning ? "lernt …" : "keine"; st.className = "tag"; }
   $("ruleBox").innerHTML = L.rule ? `<div class="rule">${ruleTags(L.rule)}</div>`
-    : L.text ? `<div class="small dim" style="margin-bottom:8px">Bester Kandidat – hat den Test nicht bestanden:</div><div class="rule" style="opacity:.6">${ruleTags(L.text)}</div>`
+    : L.text && L.text.includes("·") ? `<div class="small dim" style="margin-bottom:8px">Bester Kandidat – hat den Test nicht bestanden:</div><div class="rule" style="opacity:.6">${ruleTags(L.text)}</div>`
     : `<div class="empty">Noch keine Regel – ${L.recs < L.need ? "sammle Daten." : esc(L.why || "erste Auswertung läuft bald.")}</div>`;
   const third = L.mode === "probe" ? stat({n: L.probe.n, avg: L.probe.avg, win: L.probe.n ? Math.round(L.probe.wins / L.probe.n * 100) : 0}, "PROBE")
     : stat({n: L.live.n, avg: L.live.avg}, "ECHT");
@@ -539,15 +612,15 @@ function renderLearn(d) {
     ${L.banned ? `<br>🛑 ${L.banned} Einstieg(e) wegen Verlusten gerade gesperrt.` : ""}`;
   $("learnBtn").disabled = L.tuning || L.recs < L.need;
   $("learnBtn").textContent = L.tuning ? "🧠 Lernt gerade …" : "🧠 Jetzt neu lernen";
-  $("topRules").innerHTML = L.top && L.top.length ? L.top.map((t, i) => `<div class="it" style="display:block">
+  $("topRules").innerHTML = L.top && L.top.length ? L.top.slice(0, 5).map((t, i) => `<div class="it" style="display:block">
       <div class="row small"><b class="grow">#${i + 1}</b><span class="dim">Training ${t.train.n ? signed(t.train.avg, 1) + " %" : "–"}</span>
       <span class="${cls(t.test.avg)}" style="font-weight:700">Test ${t.test.n ? signed(t.test.avg, 1) + " % (" + t.test.n + ")" : "–"}</span></div>
       <div class="rule" style="margin-top:6px">${ruleTags(t.rule)}</div></div>`).join("")
     : `<div class="empty">Noch keine Kandidaten.</div>`;
   $("smartInfo").textContent = `${fmtN(L.smart)} smart · ${fmtN(L.wallets)} bekannt`;
-  $("wallets").innerHTML = L.top_wallets && L.top_wallets.length ? L.top_wallets.map(w => `<a class="it" target="_blank" rel="noopener" href="https://solscan.io/account/${esc(w.wallet)}">
-      <div class="av" style="color:var(--up)">$</div><div class="grow"><div class="num small" style="font-weight:700">${esc(w.wallet.slice(0, 4))}…${esc(w.wallet.slice(-4))}</div>
-      <div class="meta">${w.wins} von ${w.coins} Coins im Plus</div></div><div class="r num up" style="font-weight:700">${signed(w.pnl, 2)} SOL</div></a>`).join("")
+  $("wallets").innerHTML = L.top_wallets && L.top_wallets.length ? capped("wallets", L.top_wallets.map(w => `<a class="it" target="_blank" rel="noopener" href="https://solscan.io/account/${esc(w.wallet)}">
+      <div class="grow"><div class="num small" style="font-weight:700">${esc(w.wallet.slice(0, 4))}…${esc(w.wallet.slice(-4))}</div>
+      <div class="meta">${w.wins} von ${w.coins} Coins im Plus</div></div><div class="r num up" style="font-weight:700">${signed(w.pnl, 2)} SOL</div></a>`))
     : `<div class="empty">Noch keine – das braucht ein paar Stunden Daten.</div>`;
 }
 
@@ -606,7 +679,12 @@ async function loadSettings() {
 }
 
 // ---------------- Aktionen
+function goTab(t) { document.querySelector(`nav button[data-t="${t}"]`).click(); }
 document.addEventListener("click", async e => {
+  const mo = e.target.closest("[data-more]");
+  if (mo) { OPEN[mo.dataset.more] = !OPEN[mo.dataset.more]; if (D) render(D); return; }
+  const go = e.target.closest("[data-go]");
+  if (go) { goTab(go.dataset.go); return; }
   const cp = e.target.closest("[data-copy]");
   if (cp) {
     e.preventDefault();
@@ -622,6 +700,7 @@ document.addEventListener("click", async e => {
   try { const r = await post("/api/sell/" + encodeURIComponent(b.dataset.sell)); toast(r.ok ? "Verkauft" : "Nicht möglich"); load(); }
   catch (err) { toast(err.message); b.disabled = false; }
 });
+$("allLog").onclick = e => { e.preventDefault(); goTab("trades"); document.querySelector('#tradeSeg button[data-k="log"]').click(); };
 $("pauseBtn").onclick = async () => { try { await post(D && D.paused ? "/api/resume" : "/api/pause"); load(); } catch (e) { toast(e.message); } };
 $("learnBtn").onclick = async () => { try { await post("/api/learn"); toast("Lernt jetzt – dauert etwas"); load(); } catch (e) { toast(e.message); } };
 $("tgTest").onclick = async () => { try { await post("/api/telegram/test"); toast("Testnachricht gesendet"); } catch (e) { toast(e.message); } };
