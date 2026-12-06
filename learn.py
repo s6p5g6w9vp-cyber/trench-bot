@@ -19,9 +19,11 @@ import time
 
 import numpy as np
 
-from strategy import CLEAN_EARLY, CLEAN_TOP, NO_FLOW, Exit, Rule
+from strategy import CLEAN_EARLY, CLEAN_TOP, LATE_AGE, LATE_MIN_MC, NO_FLOW, Exit, Rule
 
-AGES = (2, 5, 10, 20, 30, 60)       # 2 und 5 s = Sofort-Snipe (so schnell, wie der Bot wirklich ist)
+EARLY_AGES = (2, 5, 10, 20, 30, 60)  # 2 und 5 s = Sofort-Snipe (so schnell, wie der Bot wirklich ist)
+LATE_AGES = (120, 300, 600)          # später Einstieg: Geschwindigkeit egal – hier ist ein Gratis-Bot nicht im Nachteil
+AGES = EARLY_AGES + LATE_AGES
 LATENCY = 2.0                        # Kauf/Verkauf landen so viele Sekunden nach der Entscheidung
 ENTRY_GRID = list(itertools.product(
     (0, 20, 50),            # min_rise
@@ -34,20 +36,39 @@ ENTRY_GRID = list(itertools.product(
     (False, True),          # clean
     (0, 1, 3),              # min_smart
 ))
+# Späte Einstiege: Coins sind dann schon größer → andere Grenzen
+ENTRY_GRID_LATE = list(itertools.product(
+    (0, 100, 200),          # min_rise (seit Start)
+    (500, 1500),            # max_rise
+    (150, 400),             # max_mc
+    (False, True),          # dev
+    (False, True),          # trend
+    (0, 30, 60),            # min_buyers
+    (0.0, 0.55, 0.65),      # min_bp
+    (False, True),          # clean
+    (0, 1, 3),              # min_smart
+))
+
+
+def grid_for(a):
+    return ENTRY_GRID_LATE if a >= 120 else ENTRY_GRID
+
+
 EXIT_GRID = list(itertools.product(
     (15, 25, 40),           # sl
     (30, 60, 120),          # tp
     (0, 10, 20),            # trail
-    (60, 180),              # hold
+    (60, 180, 600),         # hold (600 s nur bei späten Einstiegen – frühe Coins werden nur 5 Min. aufgezeichnet)
 ))
 TRAIL_START = 15
 EXITS = [Rule(0, 0, 0, 0, False, False, 0, 0.0, False, sl, tp, tr, TRAIL_START, h) for sl, tp, tr, h in EXIT_GRID]
-N_RULES = len(AGES) * len(ENTRY_GRID) * len(EXIT_GRID)
+MAX_HOLD = {a: (180 if a < 120 else 600) for a in AGES}
+N_RULES = sum(len(grid_for(a)) * sum(1 for e in EXITS if e.hold <= MAX_HOLD[a]) for a in AGES)
 MIN_TRAIN, MIN_TEST = 40, 30
 Z_TEST = 2.0
 COLS = ("mc", "mid", "done", "dev_ok", "flow", "buyers", "bp", "early", "top", "smart")
 NF = len(COLS)
-PREP_VERSION = 3
+PREP_VERSION = 4
 
 _SL = np.array([e.sl for e in EXITS], dtype=float)[:, None]
 _TP = np.array([e.tp for e in EXITS], dtype=float)[:, None]
@@ -62,9 +83,9 @@ def pack_path(pts):
     if not pts:
         return ""
     base = pts[0][1] or 1.0
-    t = np.clip(np.round(np.array([p[0] for p in pts]) * 100), 0, 65535).astype("<u2")
+    t = np.clip(np.round(np.array([p[0] for p in pts]) * 20), 0, 65535).astype("<u2")
     m = (np.array([p[1] for p in pts]) / base).astype("<f2")
-    return "h%r|" % round(base, 4) + base64.b64encode(t.tobytes() + m.tobytes()).decode()
+    return "g%r|" % round(base, 4) + base64.b64encode(t.tobytes() + m.tobytes()).decode()
 
 
 def unpack_path(tp):
@@ -74,7 +95,7 @@ def unpack_path(tp):
         head, data = tp[1:].split("|", 1)
         base, raw = float(head), base64.b64decode(data)
         n = len(raw) // 4
-        t = np.frombuffer(raw[:2 * n], "<u2") / 100.0
+        t = np.frombuffer(raw[:2 * n], "<u2") / (20.0 if tp[0] == "g" else 100.0)
         m = np.frombuffer(raw[2 * n:], "<f2").astype(float) * base
         return list(zip(t.tolist(), m.tolist()))
     return tp
@@ -191,6 +212,8 @@ def entry_mask(r, start, X):
     mc, mid, done, dev_ok, flow, buyers, bp, early, top, smart = (X[:, i] for i in range(NF))
     rise = (mc / start - 1) * 100
     ok = (done == 0) & (mc <= r.max_mc) & (rise <= r.max_rise)
+    if r.age >= LATE_AGE:
+        ok &= mc >= LATE_MIN_MC
     if r.age > 0:
         ok &= rise >= r.min_rise
     if r.trend:
@@ -211,17 +234,18 @@ class _Masks:
     def __init__(self, a, start, X):
         mc, mid, done, dev_ok, flow, buyers, bp, early, top, smart = (np.ascontiguousarray(X[:, i]) for i in range(NF))
         rise = (mc / start - 1) * 100
-        self.base = done == 0
-        self.mc = {v: mc <= v for v in {g[2] for g in ENTRY_GRID}}
-        self.max_rise = {v: rise <= v for v in {g[1] for g in ENTRY_GRID}}
+        G = grid_for(a)
+        self.base = (done == 0) & ((mc >= LATE_MIN_MC) if a >= LATE_AGE else True)
+        self.mc = {v: mc <= v for v in {g[2] for g in G}}
+        self.max_rise = {v: rise <= v for v in {g[1] for g in G}}
         ones = np.ones(len(mc), dtype=bool)
-        self.min_rise = {v: (rise >= v) if a > 0 else ones for v in {g[0] for g in ENTRY_GRID}}
+        self.min_rise = {v: (rise >= v) if a > 0 else ones for v in {g[0] for g in G}}
         self.trend = ~((mid > 0) & (mc <= mid))
         self.dev = dev_ok == 1
         self.flow = flow == 1
-        self.buyers = {v: buyers >= v for v in {g[5] for g in ENTRY_GRID}}
-        self.bp = {v: bp >= v for v in {g[6] for g in ENTRY_GRID}}
-        self.smart = {v: smart >= v for v in {g[8] for g in ENTRY_GRID}}
+        self.buyers = {v: buyers >= v for v in {g[5] for g in G}}
+        self.bp = {v: bp >= v for v in {g[6] for g in G}}
+        self.smart = {v: smart >= v for v in {g[8] for g in G}}
         self.clean = (early <= CLEAN_EARLY) & (top <= CLEAN_TOP)
 
     def mask(self, g):
@@ -289,7 +313,8 @@ def optimize(recs, cost, min_recs=300, banned=(), min_train=MIN_TRAIN, min_test=
         second = train & ~first
         R2 = R * R
         masks = _Masks(a, start, X)
-        for g in ENTRY_GRID:
+        hold_ok = _HOLD[:, 0] <= MAX_HOLD[a]
+        for g in grid_for(a):
             m = masks.mask(g)
             tm = m & train
             nt = int(tm.sum())
@@ -306,7 +331,7 @@ def optimize(recs, cost, min_recs=300, banned=(), min_train=MIN_TRAIN, min_test=
             var = np.maximum((w @ R2 - nt * mean * mean) / (nt - 1), 0.0)
             se = np.sqrt(var / nt)
             # Stabilität: in beiden Hälften des Trainings im Plus
-            ok = (s1 > 0) & (s2 > 0) & (mean > 0)
+            ok = (s1 > 0) & (s2 > 0) & (mean > 0) & hold_ok
             if not ok.any():
                 continue
             sc = mean - se

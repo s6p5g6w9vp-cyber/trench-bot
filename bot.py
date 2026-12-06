@@ -55,6 +55,10 @@ def norm(x):
     return "".join(ch for ch in str(x).lower() if ch.isalnum())
 
 
+def dur_s(sec):
+    return f"{sec} s" if sec < 120 else f"{sec // 60} Min"
+
+
 def copy_rule(cfg):
     """Ausstiegsregel der Copy-Trades (Einstieg = Kauf einer kopierwürdigen Wallet)."""
     return strategy.Rule(0, 0, 1e9, cfg.COPY_MAX_MC, False, False, 0, 0.0, False, cfg.COPY_STOP_LOSS,
@@ -298,11 +302,24 @@ class Sniper:
                 return r
         return None
 
+    def hunt_rule(self):
+        """Papier-Jagd: im Papier-Modus mit der besten, noch NICHT bewiesenen Regel Spielgeld-Trades machen,
+        damit man sieht, was passiert. Mit echtem Geld nie."""
+        c, rep = self.cfg, self.report or {}
+        if not (c.PAPER_HUNT and c.AUTO_TUNE) or self.trader.live or not rep.get("rule"):
+            return None
+        r = strategy.Rule.from_dict(rep["rule"])
+        now = time.time()
+        if self.banned.get(r.entry_key(), 0) >= now or self.banned.get(r.key(), 0) >= now:
+            return None
+        return r
+
     def rule_state(self):
-        """(Regel, 'live' | 'probe') oder (None, None)."""
+        """(Regel, 'live' | 'probe' | 'hunt') oder (None, None). 'hunt' = Papier-Jagd mit unbewiesener Regel."""
         r = self.rule()
         if r is None:
-            return None, None
+            h = self.hunt_rule()
+            return (h, "hunt") if h else (None, None)
         if not self.cfg.AUTO_TUNE or self.cfg.PROBE_TRADES <= 0 or r.key() in self.confirmed:
             return r, "live"
         return r, "probe"
@@ -405,7 +422,7 @@ class Sniper:
             return
         self.stats["watched"] += 1
         self.watching[launch["mint"]] = launch
-        self.coin_status(launch, f"{'Probe-' if mode == 'probe' else ''}Prüfung ({rule.age} s)", "watch")
+        self.coin_status(launch, f"{'Probe-' if mode == 'probe' else ''}Prüfung ({dur_s(rule.age)})", "watch")
         self._spawn(self.watch(launch, rule, mode == "probe"))
 
     async def snapshots(self, mint):
@@ -466,6 +483,9 @@ class Sniper:
         if not self._still_ok(launch, rule, virtual):
             return
         start = launch["start"]
+        if rule.age >= strategy.LATE_AGE and launch["mint"] not in self.tracks:
+            self.coin_status(launch, "nicht lange genug überlebt", "skip")
+            return
         now = (await self.rpc.curves([launch["curve"]])).get(launch["curve"]) if rule.age > 0 else start
         f = self.flow_of(launch["mint"])
         dev_ok = not (f and f["dev_sold"])
@@ -514,6 +534,8 @@ class Sniper:
             return
         self.coin_status(launch, "gekauft", "buy")
         tag = "📄" if not self.trader.live else "💰"
+        if self.rule() is None:
+            tag = "📄 Papier-Jagd ·"
         self.event(f"{tag} KAUF {launch['symbol']} für {cost:.4f} SOL · MC {curve.mc:.0f} SOL\n"
                    f"https://pump.fun/coin/{launch['mint']}", notify=True)
         self.save()
@@ -666,7 +688,11 @@ class Sniper:
 
     async def record_tick(self):
         now = time.time()
-        items = list(self.tracks.items())
+        c_ = self.cfg
+        items = [(m, tr) for m, tr in self.tracks.items()
+                 if not tr.get("late") or now - tr.get("ls", 0) >= c_.LATE_EVERY]
+        if not items:
+            return
         curves = await self.rpc.curves([tr["launch"]["curve"] for _m, tr in items])
         dev_jobs = []
         for mint, tr in items:
@@ -675,6 +701,7 @@ class Sniper:
             cv = curves.get(la["curve"])
             if cv is not None:
                 tr["s"].append((round(t, 1), round(cv.mc, 3), cv.complete))
+                tr["ls"] = now
             f_now = self.flow_of(mint)
             c = self.coin_ix.get(mint)
             if c is not None and cv is not None:
@@ -689,7 +716,13 @@ class Sniper:
                 tr["dev_next"] += 1
                 if not f_now and la["dev_tokens"] > 0 and la["dev"] and not any(tr["dev"].values()):
                     dev_jobs.append((tr, age))
-            if t >= self.cfg.TRACK_SECONDS or (cv is not None and cv.complete):
+            done = cv is not None and cv.complete
+            if t >= c_.TRACK_SECONDS and not done and not tr.get("late") and t < c_.LATE_SECONDS \
+                    and cv is not None and cv.mc >= strategy.LATE_MIN_MC:
+                tr["late"] = True                  # überlebt → weiter aufzeichnen für späte Einstiege
+                if c and c.get("kind") == "rec":
+                    c["status"] = "überlebt – weiter beobachtet"
+            if (t >= c_.TRACK_SECONDS and not tr.get("late")) or t >= c_.LATE_SECONDS or done:
                 if f_now and tr["s"]:
                     self.wallets.learn(tr["flow"], tr["s"][-1][1], now)
                     self.learn_copies(tr, now)
@@ -942,6 +975,8 @@ class Sniper:
         elif L["mode"] == "probe":
             pr = L["probe"]
             lines.append(f"🧪 Probezeit: {pr['n']}/{pr['need']} virtuelle Trades (Ø {pr['avg']:+.1f} %)")
+        elif L["mode"] == "hunt":
+            lines.append(f"📄 Papier-Jagd (Regel noch unbewiesen, nur Spielgeld): {L['rule']}")
         else:
             lines.append(f"✅ Aktive Regel: {L['rule']}")
         return "\n".join(lines)
@@ -974,7 +1009,8 @@ class Sniper:
         rep = self.report or {}
         rule, mode = self.rule_state()
         if rule is not None:
-            head = "🧪 Probezeit läuft" if mode == "probe" else "✅ Aktive Regel"
+            head = {"probe": "🧪 Probezeit läuft", "hunt": "📄 Papier-Jagd (noch unbewiesen, nur Spielgeld)"}.get(
+                mode, "✅ Aktive Regel")
             return f"{head}:\n{rule.text()}"
         n = len(self.recordings)
         if n < self.cfg.MIN_RECORDINGS:
@@ -1112,7 +1148,7 @@ class Sniper:
                           "max": self.cfg.MAX_RECORDINGS, "tracking": len(self.tracks), "flowing": flowing,
                           "tuning": self.tuning, "mode": mode,
                           "rule": rule.text() if rule else None, "last": rep.get("t"),
-                          "proven": bool(rule) and self.cfg.AUTO_TUNE, "text": rep.get("text"),
+                          "proven": mode in ("live", "probe") and self.cfg.AUTO_TUNE, "text": rep.get("text"),
                           "why": rep.get("why"), "train": rep.get("train"), "test": rep.get("test"),
                           "top": rep.get("top", []), "tested": learn.N_RULES, "secs": rep.get("secs"),
                           "candidates": rep.get("candidates", 0),

@@ -200,10 +200,10 @@ class TestStrategy(unittest.TestCase):
         X, start = np.array(rows), np.array(starts)
         for a in learn.AGES:                                   # schnelle Vorab-Masken = gleiche Entscheidung
             pre = learn._Masks(a, start, X)
-            for g in learn.ENTRY_GRID[::11]:
+            for g in learn.grid_for(a)[::11]:
                 self.assertTrue((pre.mask(g) == learn.entry_mask(learn._grid_rule(a, g), start, X)).all())
         for _ in range(300):
-            r = learn._grid_rule(rng.choice(learn.AGES), rng.choice(learn.ENTRY_GRID), learn.EXITS[0])
+            a_ = rng.choice(learn.AGES); r = learn._grid_rule(a_, rng.choice(learn.grid_for(a_)), learn.EXITS[0])
             mask = learn.entry_mask(r, start, X)
             for i, row in enumerate(rows):
                 mc, mid, done, dev_ok, flow, buyers, bp, early, top, smart = row
@@ -443,8 +443,8 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
             await self.bot.on_trade(trade(la["mint"], "PRO", True, 0.5, START, t=la["t0"] + 1))
             tr = self.bot.tracks[la["mint"]]
             tr["s"] = [(t, 28.0 * (1 + t / 20), False) for t in range(0, 300, 3)]
-            la["t0"] -= 400
-            self.stream.sub_t[la["mint"]] -= 400
+            la["t0"] -= 1300
+            self.stream.sub_t[la["mint"]] -= 1300
             self.rpc.curve[f"HC{i}"] = pumped(START, 40)
             await self.bot.record_tick()
         self.assertTrue(self.bot.wallets.is_copy("PRO", 2))
@@ -506,6 +506,43 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         w2.load(json_roundtrip(w.dump()))
         self.assertTrue(w2.is_smart("PRO"))
 
+    async def test_survivors_tracked_longer_for_late_entries(self):
+        self.cfg.TRACK_SECONDS, self.cfg.LATE_SECONDS, self.cfg.LATE_EVERY = 300, 1200, 0
+        big, small = launch_from_msg(msg()), launch_from_msg(msg(mint="M2", bondingCurveKey="C2", symbol="S", name="S"))
+        for la in (big, small):
+            await self.bot.on_launch(la)
+            la["t0"] -= 310
+        self.rpc.curve["CURVE1"] = pumped(START, 60)            # überlebt mit hoher Market Cap
+        self.rpc.curve["C2"] = START                            # klein geblieben
+        for _ in range(5):
+            await self.bot.record_tick()
+        self.assertIn("MINT1", self.bot.tracks)                 # wird weiter beobachtet
+        self.assertNotIn("M2", self.bot.tracks)                 # fertig nach 5 Min.
+        self.assertTrue(self.bot.tracks["MINT1"].get("late"))
+        big["t0"] -= 1000
+        await self.bot.record_tick()
+        self.assertNotIn("MINT1", self.bot.tracks)
+        self.assertGreater(self.bot.recordings[-1]["s"][-1][0], 1000)   # Aufzeichnung reicht bis über 15 Min.
+        # später Einstieg nur für Coins, die noch beobachtet werden
+        r = rule(age=600, max_rise=5000, max_mc=500)
+        self.assertIn("zu klein", strategy.entry(r, 28.0, 40.0))
+        self.assertIsNone(strategy.entry(r, 28.0, 90.0))
+
+    async def test_paper_hunt_trades_unproven_rule_on_paper_only(self):
+        self.cfg.AUTO_TUNE = True
+        self.bot.report = {"proven": False, "rule": rule().to_dict(), "why": "Test: nur 6 Trades (mind. 30)"}
+        self.assertEqual(self.bot.rule_state()[1], "hunt")
+        await self.bot.on_launch(launch_from_msg(msg()))
+        await self.settle()
+        self.assertFalse(self.bot.positions["MINT1"].virtual)   # echter Papier-Trade mit Spielgeld
+        self.assertLess(self.bot.trader.balance, 1.0)
+        self.cfg.PAPER_HUNT = False
+        self.assertEqual(self.bot.rule_state(), (None, None))
+        self.cfg.PAPER_HUNT = True
+        self.bot.trader.live = True                             # mit echtem Geld: nie unbewiesen kaufen
+        self.assertEqual(self.bot.rule_state(), (None, None))
+        self.bot.trader.live = False
+
     async def test_same_trade_from_two_sources_counts_once(self):
         la = launch_from_msg(msg())
         await self.bot.on_launch(la)
@@ -526,8 +563,8 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         self.rpc.curve["CURVE1"] = pumped(START, 3)
         for _ in range(5):
             await self.bot.record_tick()
-        la["t0"] -= 100
-        self.stream.sub_t["MINT1"] -= 100
+        la["t0"] -= 1300
+        self.stream.sub_t["MINT1"] -= 1300
         await self.bot.snapshots("MINT1")                       # alle Zeitpunkte vorbei → Daten sofort eingefroren
         await self.bot.record_tick()
         self.assertEqual(self.bot.tracks, {})

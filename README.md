@@ -99,6 +99,16 @@ Mit `AUTO_TUNE=false` nutzt der Bot stattdessen deine festen Werte (`WATCH_SECON
 
 Alle Einstellungen mit Erklärung stehen in [`.env.example`](.env.example) und [`config.py`](config.py).
 
+## Papier-Jagd und späte Einstiege
+
+* **Papier-Jagd (`PAPER_HUNT`, an):** Solange keine Regel bewiesen ist, handelt der Bot im Papier-Modus mit der
+  besten Regel aus dem Training – nur mit Spielgeld. So siehst du sofort echte Trades und wie sie ausgehen.
+  Im Live-Modus kauft er nie mit einer unbewiesenen Regel.
+* **Späte Einstiege (2, 5 und 10 Min. nach Start):** Nach 6.000 Coins war klar: In den ersten Sekunden verliert ein
+  Gratis-Bot mit 2 s Verzögerung im Schnitt 2–8 % pro Trade – die Profi-Sniper sind schneller. Deshalb zeichnet der
+  Bot Coins, die 5 Min. überleben und dann mind. 60 SOL Market Cap haben, bis 20 Min. weiter auf und testet
+  dort Einstiege. Bei diesen Einstiegen spielt Geschwindigkeit kaum eine Rolle.
+
 ## Ehrliche Simulation: trade-genau und mit Verzögerung
 
 * **Trade-genaue Kurse:** Zusätzlich zur RPC-Abfrage alle 3 s speichert der Bot den Kurs nach **jedem Trade**

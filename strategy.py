@@ -5,7 +5,9 @@ from dataclasses import asdict, dataclass, fields
 SUPPLY = 1_000_000_000
 EARLY_S = 2.0          # Käufe in den ersten 2 s = Sniper/Bundles
 CLEAN_EARLY = 3        # „sauber“: höchstens so viele Früh-Käufer …
-PATH_MAX = 300         # so viele Trades je Coin für die Simulation merken
+LATE_AGE = 300          # ab hier: „später Einstieg“ – nur Coins, die so lange überlebt haben
+LATE_MIN_MC = 60.0     # …und dann mind. diese Market Cap (SOL) haben (sonst nicht weiter aufgezeichnet)
+PATH_MAX = 600         # so viele Trades je Coin für die Simulation merken
 CLEAN_TOP = 10.0       # … und kein Halter (außer Dev) mit mehr als 10 % der Tokens
 
 
@@ -47,7 +49,7 @@ class Flow:
                 self.got[u] = self.got.get(u, 0.0) + ev["sol"]
         self.last_mc, self.last_t = ev["mc"], ev["t"]
         pt = (round(ev["t"] - t0, 2), round(ev["mc"], 3))
-        if self.path and pt[0] - self.path[-1][0] < 0.25:
+        if self.path and pt[0] - self.path[-1][0] < (0.25 if pt[0] < LATE_AGE else 2.0):
             self.path[-1] = pt                      # mehrere Trades im selben Moment → letzter Kurs zählt
         elif len(self.path) < PATH_MAX:
             self.path.append(pt)
@@ -83,7 +85,7 @@ class Rule:
     min_smart: int = 0  # mind. x „Smart-Money“-Wallets (früher oft im Gewinn) haben gekauft
 
     def text(self):
-        p = [f"{self.age} s nach Launch", f"Kurs +{self.min_rise:g} … +{self.max_rise:g} %", f"MC ≤ {self.max_mc:g} SOL"]
+        p = [f"{self.age} s nach Launch" if self.age < 120 else f"{self.age // 60} Min nach Launch", f"Kurs +{self.min_rise:g} … +{self.max_rise:g} %", f"MC ≤ {self.max_mc:g} SOL"]
         if self.min_buyers:
             p.append(f"≥ {self.min_buyers} Käufer")
         if self.min_bp:
@@ -157,6 +159,8 @@ def entry(rule, start_mc, mc, complete=False, dev_ok=True, mid_mc=None, f=None):
         return "Curve schon abgeschlossen"
     if mc > rule.max_mc:
         return f"Market Cap {mc:.0f} SOL > {rule.max_mc:g}"
+    if rule.age >= LATE_AGE and mc < LATE_MIN_MC:
+        return f"Market Cap {mc:.0f} SOL zu klein für späten Einstieg"
     rise = (mc / start_mc - 1) * 100 if start_mc else 0.0
     if rule.age > 0 and rise < rule.min_rise:
         return f"nur {rise:+.0f} % gestiegen"

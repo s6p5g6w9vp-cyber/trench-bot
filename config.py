@@ -56,6 +56,9 @@ class Config:
     TUNE_EVERY_MIN: int = 15           # so oft neu lernen
     TRACK_SECONDS: int = 300           # jeden Coin so lange aufzeichnen
     TRACK_EVERY: float = 3.0           # Abstand der Aufzeichnungen (Sekunden)
+    LATE_SECONDS: int = 1200           # Coins, die 5 Min. überleben (MC ≥ 60 SOL), so lange weiter aufzeichnen
+    LATE_EVERY: float = 10.0           # …dann nur noch alle 10 s per RPC (Trades kommen weiter aus dem Strom)
+    PAPER_HUNT: bool = True            # Papier-Modus: mit der besten (noch unbewiesenen) Regel Spielgeld-Trades machen
     MAX_TRACK: int = 400               # max. Coins gleichzeitig aufzeichnen
     MAX_RECORDINGS: int = 6000         # so viele fertige Aufzeichnungen behalten
     LATENCY_S: float = 2.0             # Kauf/Verkauf landen so viele Sekunden nach der Entscheidung
@@ -91,7 +94,7 @@ class Config:
     CHECK_DEV_HOLDS: bool = True       # nicht kaufen, wenn der Dev schon verkauft hat
     REQUIRE_SOCIALS: bool = False      # nur Coins mit Twitter/Telegram/Website
     BLACKLIST: str = "test,rug,scam"   # Wörter im Namen/Symbol, die ignoriert werden
-    MAX_WATCH: int = 25                # max. Kauf-Prüfungen gleichzeitig
+    MAX_WATCH: int = 300                # max. Kauf-Prüfungen gleichzeitig
 
     # --- Ausstieg (nur wenn AUTO_TUNE aus ist) ---
     TAKE_PROFIT_PCT: float = 60.0      # Verkauf bei +x %
@@ -137,6 +140,7 @@ class Config:
 # In der App änderbar (ohne Neustart). Gruppe, Beschriftung, Erklärung
 EDITABLE = {
     "AUTO_TUNE": ("Strategie", "Lern-Modus", "Bot sucht die Regel selbst und kauft nur, wenn sie sich bewährt hat"),
+    "PAPER_HUNT": ("Strategie", "Papier-Jagd", "im Papier-Modus mit der besten Regel handeln, auch wenn sie noch nicht bewiesen ist (nur Spielgeld)"),
     "LATENCY_S": ("Strategie", "Verzögerung Kauf/Verkauf (s)", "realistisch für Gratis-Server: 2 s"),
     "PROBE_TRADES": ("Strategie", "Probe-Trades je neuer Regel", "erst virtuell testen, dann echt kaufen (0 = aus)"),
     "COPY_TRADING": ("Copy-Trading", "Copy-Trading an", "beste Smart-Money-Wallets automatisch mitkaufen"),

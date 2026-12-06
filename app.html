@@ -457,6 +457,8 @@ function ruleStatus(d) {
   if (L.recs < L.need) return {tag: ["sammelt", ""], line: `${fmtN(L.recs)} / ${fmtN(L.need)} Coins aufgezeichnet`, step: 0};
   if (L.mode === "probe") return {tag: [`Probe ${L.probe.n}/${L.probe.need}`, "probe"], probe: true, step: 3,
     line: `Regel gefunden – übt virtuell${L.probe.n ? ` · Ø ${signed(L.probe.avg, 1)} %` : ""}`};
+  if (L.mode === "hunt") return {tag: ["Papier-Jagd", "watch"], step: 2, go: !d.blocked, hunt: true,
+    line: d.blocked ? `kauft gerade nicht: ${d.blocked}` : "handelt mit Spielgeld – Regel noch nicht bewiesen"};
   if (L.mode === "live") return {tag: ["aktiv", "buy"], step: 4, go: !d.blocked,
     line: d.blocked ? `kauft gerade nicht: ${d.blocked}` : `prüft jeden neuen Coin${L.live.n ? ` · Ø ${signed(L.live.avg, 1)} % (${L.live.n})` : ""}`};
   const why = L.why || "";
@@ -478,6 +480,8 @@ function overview(d, rs, cs) {
   const real = d.mode === "live" ? "echtem Geld" : "Spielgeld";
   if (d.paused) return {cls: "pause", ic: "⏸", k: "PAUSIERT", h: "Kauft nichts Neues",
     p: "Offene Trades werden normal verkauft. Der Bot lernt im Hintergrund weiter."};
+  if (rs.hunt && !cs.go) return {cls: "probe", ic: "📄", k: "PAPIER-JAGD", h: "Handelt mit Spielgeld",
+    p: "Mit der besten Regel, die noch nicht bewiesen ist – du siehst, was passieren würde. Echtes Geld erst, wenn sie sich bewährt."};
   if (rs.go || cs.go) return {cls: "go", ic: "🎯", k: "AUF DER JAGD", h: `Kauft automatisch mit ${real}`,
     p: [rs.go && "Regel-Sniper aktiv", cs.go && "Copy-Trading aktiv"].filter(Boolean).join(" · ") + ` · Einsatz ${dec(d.buy_sol, 2)} SOL pro Trade`};
   if (rs.probe || cs.probe) return {cls: "probe", ic: "🧪", k: "PROBEZEIT", h: "Übt mit virtuellen Trades",
@@ -599,6 +603,7 @@ function renderLearn(d) {
   const st = $("ruleState");
   if (L.mode === "live") { st.textContent = "aktiv"; st.className = "tag buy"; }
   else if (L.mode === "probe") { st.textContent = "Probezeit"; st.className = "tag probe"; }
+  else if (L.mode === "hunt") { st.textContent = "Papier-Jagd"; st.className = "tag watch"; }
   else { st.textContent = L.tuning ? "lernt …" : "keine"; st.className = "tag"; }
   $("ruleBox").innerHTML = L.rule ? `<div class="rule">${ruleTags(L.rule)}</div>`
     : L.text && L.text.includes("·") ? `<div class="small dim" style="margin-bottom:8px">Bester Kandidat – hat den Test nicht bestanden:</div><div class="rule" style="opacity:.6">${ruleTags(L.text)}</div>`
