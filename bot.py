@@ -1316,6 +1316,16 @@ def make_app(bot: Sniper):
         bot._spawn(bot.learn_now())
         return web.json_response({"ok": True})
 
+    async def export(_r):
+        """Umzug auf einen anderen Server: alles Gelernte als Paket (nur angemeldet)."""
+        await bot.flush()
+        out = {}
+        for k in STORE_KEYS:
+            raw = await bot.store.get(k)
+            if raw:
+                out[k] = base64.b64encode(raw).decode()
+        return web.json_response(out)
+
     async def tg_test(_r):
         if not (bot.cfg.TELEGRAM_TOKEN and bot.tg_chat):
             return web.json_response({"ok": False, "error": "Telegram noch nicht verbunden – schick deinem Bot /start"},
@@ -1329,9 +1339,35 @@ def make_app(bot: Sniper):
                     web.post("/api/pause", pause), web.post("/api/resume", resume),
                     web.post("/api/sell/{mint}", sell), web.get("/api/settings", get_settings),
                     web.post("/api/settings", post_settings), web.post("/api/reset", reset),
-                    web.post("/api/learn", learn_now), web.post("/api/telegram/test", tg_test)]
+                    web.post("/api/learn", learn_now), web.post("/api/telegram/test", tg_test),
+                    web.get("/api/export", export)]
                    + [web.get(k, static(*v)) for k, v in STATIC.items()])
     return app
+
+
+STORE_KEYS = ("state", "recordings", "wallets")
+
+
+async def migrate(session, cfg, store):
+    """Neuer Server: Aufzeichnungen, Wallets, Einstellungen und Telegram-Chat vom alten Bot übernehmen."""
+    url = cfg.MIGRATE_FROM.rstrip("/") + "/api/export"
+    headers = {"X-Token": login_token(cfg.APP_PASSWORD)} if cfg.APP_PASSWORD else {}
+    for attempt in range(5):
+        try:
+            async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=180)) as r:
+                if r.status == 401:
+                    log.warning("Umzug: altes Passwort passt nicht – starte ohne alte Daten")
+                    return
+                r.raise_for_status()
+                data = await r.json()
+            for k in STORE_KEYS:
+                if data.get(k):
+                    await store.set(k, base64.b64decode(data[k]))
+            log.info("Umzug: alle Daten von %s übernommen", cfg.MIGRATE_FROM)
+            return
+        except Exception as e:  # noqa: BLE001
+            log.warning("Umzug: Versuch %d fehlgeschlagen (%s)", attempt + 1, e)
+            await asyncio.sleep(20)       # Render-Gratis schläft evtl. → aufwecken lassen
 
 
 async def main():
@@ -1348,6 +1384,8 @@ async def main():
         store = await open_store(cfg.REDIS_URL or os.getenv("REDIS_URL", ""), HERE)
         portal, rpc_stream = PortalFeed(session), TradeStream(session, cfg.wss)
         bot = Sniper(cfg, session, rpc, trader, MultiStream(portal, rpc_stream), portal, rpc_stream, store)
+        if cfg.MIGRATE_FROM and not await store.get("state"):
+            await migrate(session, cfg, store)
         await bot.restore()
 
         runner = web.AppRunner(make_app(bot))

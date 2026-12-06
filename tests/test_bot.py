@@ -654,5 +654,27 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.bot.trader.balance, 1.0)
 
 
+    async def test_move_to_new_server(self):
+        import aiohttp
+        from aiohttp.test_utils import TestServer
+        self.cfg.APP_PASSWORD = "geheim"
+        self.bot.recordings.append({"t0": 1.0, "start": 28.0, "s": [(1, 28.0, False)] * 5, "dev": {}, "f": {}, "sym": "A"})
+        self.bot.tg_chat = "555"
+        srv = TestServer(bot.make_app(self.bot))
+        await srv.start_server()
+        try:
+            new_store = MemoryStore()
+            cfg2 = Config(APP_PASSWORD="geheim", MIGRATE_FROM=str(srv.make_url("/")))
+            async with aiohttp.ClientSession() as s:
+                async with s.get(srv.make_url("/api/export")) as r:
+                    self.assertEqual(r.status, 401)                   # ohne Passwort gibt es nichts
+                await bot.migrate(s, cfg2, new_store)
+            b2 = bot.Sniper(cfg2, None, self.rpc, PaperTrader(cfg2, 1.0), store=new_store)
+            await b2.restore()
+            self.assertEqual(len(b2.recordings), 1)
+            self.assertEqual(b2.tg_chat, "555")
+        finally:
+            await srv.close()
+
 if __name__ == "__main__":
     unittest.main()

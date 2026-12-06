@@ -39,6 +39,7 @@ class Config:
     TELEGRAM_TOKEN: str = ""
     TELEGRAM_CHAT_ID: str = ""
     REDIS_URL: str = ""                # dauerhafter Speicher (Render Key Value) – sonst Datei
+    MIGRATE_FROM: str = ""             # Umzug: beim ersten Start alles Gelernte von diesem alten Bot holen (gleiches Passwort)
 
     # --- Einsatz & Risiko ---
     BUY_SOL: float = 0.05              # Einsatz pro Trade (kleiner = Gebühren fressen mehr)
@@ -133,7 +134,7 @@ class Config:
     def public(self):
         """Einstellungen ohne Geheimnisse – fürs Dashboard."""
         hidden = {"PRIVATE_KEY", "HELIUS_API_KEY", "APP_PASSWORD", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID", "RPC_URL",
-                  "WSS_URL", "REDIS_URL"}
+                  "WSS_URL", "REDIS_URL", "MIGRATE_FROM"}
         return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in hidden}
 
 

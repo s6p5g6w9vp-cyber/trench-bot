@@ -99,6 +99,11 @@ Mit `AUTO_TUNE=false` nutzt der Bot stattdessen deine festen Werte (`WATCH_SECON
 
 Alle Einstellungen mit Erklärung stehen in [`.env.example`](.env.example) und [`config.py`](config.py).
 
+## Eigener Gratis-Server (40× mehr Leistung)
+
+Oracle Cloud „Always Free“ (4 Kerne, 24 GB RAM, dauerhaft 0 €) statt Render-Gratis (0,1 Kerne): Anleitung in
+[SERVER.md](SERVER.md). Ein Befehl installiert alles; der neue Server holt alles Gelernte automatisch vom alten Bot.
+
 ## Papier-Jagd und späte Einstiege
 
 * **Papier-Jagd (`PAPER_HUNT`, an):** Solange keine Regel bewiesen ist, handelt der Bot im Papier-Modus mit der
