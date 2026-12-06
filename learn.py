@@ -65,6 +65,7 @@ EXITS = [Rule(0, 0, 0, 0, False, False, 0, 0.0, False, sl, tp, tr, TRAIL_START, 
 MAX_HOLD = {a: (180 if a < 120 else 600) for a in AGES}
 N_RULES = sum(len(grid_for(a)) * sum(1 for e in EXITS if e.hold <= MAX_HOLD[a]) for a in AGES)
 MIN_TRAIN, MIN_TEST = 40, 30
+HUNT_SHARE = 0.03                    # Papier-Jagd-Regel muss bei mind. 3 % der Coins kaufen
 Z_TEST = 2.0
 COLS = ("mc", "mid", "done", "dev_ok", "flow", "buyers", "bp", "early", "top", "smart")
 NF = len(COLS)
@@ -336,7 +337,7 @@ def optimize(recs, cost, min_recs=300, banned=(), min_train=MIN_TRAIN, min_test=
                 continue
             sc = mean - se
             for ei in np.nonzero(ok)[0]:
-                cands.append((float(sc[ei]), a, g, int(ei)))
+                cands.append((float(sc[ei]), a, g, int(ei), nt))
     rep["candidates"] = len(cands)
     if not cands:
         rep["why"] = "keine Regel ist im Training stabil im Plus"
@@ -344,7 +345,7 @@ def optimize(recs, cost, min_recs=300, banned=(), min_train=MIN_TRAIN, min_test=
         return rep
     cands.sort(key=lambda x: -x[0])
     picked = []
-    for _sc, a, g, ei in cands:
+    for _sc, a, g, ei, _nt in cands:
         rule = _grid_rule(a, g, EXITS[ei])
         if rule.entry_key() not in banned and rule.key() not in banned:
             picked.append((rule, a, ei))
@@ -369,6 +370,17 @@ def optimize(recs, cost, min_recs=300, banned=(), min_train=MIN_TRAIN, min_test=
     proven = te["n"] >= min_test and te["avg"] > 0 and te["avg"] > z * te["se"]
     why = "" if proven else (f"Test: nur {te['n']} Trades (mind. {min_test})" if te["n"] < min_test
                              else f"Test an neuen Coins: Ø {te['avg']:+.1f} % ± {te['se']:.1f} – nicht sicher im Plus")
-    rep.update(rule=best[0].to_dict(), text=best[0].text(), train=tr, test=te, proven=proven, why=why,
-               secs=round(time.time() - t_start, 1))
+    rep.update(rule=best[0].to_dict(), text=best[0].text(), train=tr, test=te, proven=proven, why=why)
+    # Für die Papier-Jagd: beste Regel, die auch OFT kauft (mind. 3 % der Coins), damit man etwas sieht
+    need = max(min_train, int(cut * HUNT_SHARE))
+    for _sc, a, g, ei, nt in cands:
+        if nt < need:
+            continue
+        rule = _grid_rule(a, g, EXITS[ei])
+        if rule.entry_key() in banned or rule.key() in banned:
+            continue
+        htr, hte = evaluate((rule, a, ei))
+        rep["hunt"] = {"rule": rule.to_dict(), "text": rule.text(), "train": htr, "test": hte}
+        break
+    rep["secs"] = round(time.time() - t_start, 1)
     return rep

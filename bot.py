@@ -306,9 +306,10 @@ class Sniper:
         """Papier-Jagd: im Papier-Modus mit der besten, noch NICHT bewiesenen Regel Spielgeld-Trades machen,
         damit man sieht, was passiert. Mit echtem Geld nie."""
         c, rep = self.cfg, self.report or {}
-        if not (c.PAPER_HUNT and c.AUTO_TUNE) or self.trader.live or not rep.get("rule"):
+        src = (rep.get("hunt") or {}).get("rule") or rep.get("rule")
+        if not (c.PAPER_HUNT and c.AUTO_TUNE) or self.trader.live or not src:
             return None
-        r = strategy.Rule.from_dict(rep["rule"])
+        r = strategy.Rule.from_dict(src)
         now = time.time()
         if self.banned.get(r.entry_key(), 0) >= now or self.banned.get(r.key(), 0) >= now:
             return None
@@ -1123,6 +1124,7 @@ class Sniper:
         st = self.stats
         rule, mode = self.rule_state()
         rep = self.report or {}
+        src = rep.get("hunt") if mode == "hunt" and rep.get("hunt") else rep       # Zahlen der Regel, die gerade handelt
         hist = list(self.history)
         base = st["pnl"] - sum(h["pnl"] for h in hist)
         equity, run = [], base
@@ -1149,7 +1151,7 @@ class Sniper:
                           "tuning": self.tuning, "mode": mode,
                           "rule": rule.text() if rule else None, "last": rep.get("t"),
                           "proven": mode in ("live", "probe") and self.cfg.AUTO_TUNE, "text": rep.get("text"),
-                          "why": rep.get("why"), "train": rep.get("train"), "test": rep.get("test"),
+                          "why": rep.get("why"), "train": src.get("train"), "test": src.get("test"),
                           "top": rep.get("top", []), "tested": learn.N_RULES, "secs": rep.get("secs"),
                           "candidates": rep.get("candidates", 0),
                           "live": {"n": len(live_res), "avg": round(sum(live_res) / len(live_res) * 100, 1)
