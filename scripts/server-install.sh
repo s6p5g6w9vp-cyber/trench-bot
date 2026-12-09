@@ -29,6 +29,18 @@ if ! command -v apt-get >/dev/null; then
   exit 1
 fi
 
+MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
+if [ "${MEM_MB:-0}" -gt 0 ] && [ "$MEM_MB" -lt 3000 ] && ! swapon --show 2>/dev/null | grep -q .; then
+  say "Wenig RAM (${MEM_MB} MB): 2 GB Auslagerungsspeicher anlegen"
+  if [ ! -f /swapfile ]; then
+    sudo fallocate -l 2G /swapfile 2>/dev/null || sudo dd if=/dev/zero of=/swapfile bs=1M count=2048
+    sudo chmod 600 /swapfile
+    sudo mkswap /swapfile >/dev/null
+  fi
+  sudo swapon /swapfile || true
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+fi
+
 say "Pakete installieren (Python, Redis, Git)"
 sudo apt-get -o DPkg::Lock::Timeout=900 update -y
 sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=900 install -y python3 python3-venv python3-pip git redis-server curl iptables-persistent
