@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#07080b">
+<meta name="theme-color" content="#06070a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,25 +14,28 @@
 <title>Meme Sniper</title>
 <style>
   :root {
-    --bg:#07080b; --s1:#0f1116; --s2:#161920; --s3:#1d212a; --line:#242833; --text:#eef0f4; --dim:#8d94a3; --faint:#5d6473;
-    --acc:#d4ff3a; --acc-ink:#11140a; --up:#3ddc84; --down:#ff5f5f; --probe:#ffb547; --info:#5aa9ff;
-    --r:20px; --sb:env(safe-area-inset-bottom,0px); --st:env(safe-area-inset-top,0px);
+    --bg:#06070a; --glass:rgba(255,255,255,.04); --glass2:rgba(255,255,255,.07); --line:rgba(255,255,255,.08);
+    --text:#f2f4f8; --dim:#9098a8; --faint:#5c6372;
+    --acc:#c8ff2e; --acc2:#2ee6c8; --acc-ink:#0c1004; --up:#38e08a; --down:#ff5a6a; --probe:#ffb340; --info:#6aa8ff; --vio:#9b7bff;
+    --r:26px; --sb:env(safe-area-inset-bottom,0px); --st:env(safe-area-inset-top,0px);
   }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; background:var(--bg); color:var(--text);
-    font:15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
-  body { padding:calc(var(--st) + 6px) 0 calc(86px + var(--sb)); min-height:100vh;
-    background:radial-gradient(900px 420px at 85% -120px, rgba(212,255,58,.07), transparent 60%), var(--bg); }
+    font:15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif; }
+  body { padding:calc(var(--st) + 8px) 0 calc(96px + var(--sb)); min-height:100vh;
+    background:
+      radial-gradient(700px 380px at 100% -80px, rgba(200,255,46,.10), transparent 65%),
+      radial-gradient(600px 420px at -10% 40%, rgba(155,123,255,.08), transparent 65%),
+      var(--bg); background-attachment:fixed; }
   a { color:var(--info); text-decoration:none; }
-  button { font:inherit; color:var(--text); background:var(--s3); border:1px solid var(--line); border-radius:14px;
-    padding:11px 16px; cursor:pointer; font-weight:600; }
-  button:active { transform:scale(.97); }
-  button.acc { background:var(--acc); color:var(--acc-ink); border-color:var(--acc); }
-  button.ghost { background:transparent; }
+  button { font:inherit; color:var(--text); background:var(--glass2); border:1px solid var(--line); border-radius:16px;
+    padding:12px 16px; cursor:pointer; font-weight:650; transition:transform .12s, background .2s; }
+  button:active { transform:scale(.96); }
+  button.acc { background:linear-gradient(135deg, var(--acc), var(--acc2)); color:var(--acc-ink); border:0; }
   button.danger { color:var(--down); }
-  button.small { padding:7px 12px; font-size:13px; border-radius:11px; }
+  button.small { padding:8px 13px; font-size:13px; border-radius:12px; }
   button:disabled { opacity:.45; }
-  .wrap { max-width:720px; margin:0 auto; padding:0 16px; }
+  .wrap { max-width:640px; margin:0 auto; padding:0 16px; }
   .num { font-variant-numeric:tabular-nums; }
   .up { color:var(--up); } .down { color:var(--down); } .dim { color:var(--dim); } .faint { color:var(--faint); }
   .small { font-size:13px; } .tiny { font-size:11.5px; }
@@ -40,181 +43,191 @@
   .row { display:flex; align-items:center; gap:10px; }
   .hide { display:none !important; }
 
-  header { display:flex; align-items:center; gap:10px; padding:8px 0 14px; }
-  header svg { width:34px; height:34px; flex:none; }
-  header h1 { margin:0; font-size:19px; letter-spacing:-.3px; flex:1; min-width:0; }
-  header h1 small { display:block; font-size:11.5px; color:var(--dim); font-weight:500; letter-spacing:0;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .pill { display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:99px; font-size:12px;
-    font-weight:700; background:var(--s2); border:1px solid var(--line); white-space:nowrap; }
-  .pill.live { color:#ffb4b4; border-color:#5b2626; background:#1d1012; }
+  /* ---------- Kopf */
+  header { display:flex; align-items:center; gap:10px; padding:6px 0 10px; }
+  header svg { width:30px; height:30px; flex:none; }
+  header h1 { margin:0; font-size:17px; letter-spacing:-.3px; flex:1; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:99px; font-size:12px;
+    font-weight:750; background:var(--glass); border:1px solid var(--line); white-space:nowrap; }
+  .pill.live { color:#ffb4bc; border-color:rgba(255,90,106,.35); background:rgba(255,90,106,.08); }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--faint); flex:none; }
   .dot.on { background:var(--up); animation:pulse 2s infinite; }
-  .dot.warn { background:var(--probe); }
-  .dot.off { background:var(--down); }
-  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(61,220,132,.45); } 70% { box-shadow:0 0 0 7px rgba(61,220,132,0); } 100% { box-shadow:0 0 0 0 rgba(61,220,132,0); } }
+  .dot.warn { background:var(--probe); } .dot.off { background:var(--down); }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(56,224,138,.5); } 70% { box-shadow:0 0 0 8px rgba(56,224,138,0); } 100% { box-shadow:0 0 0 0 rgba(56,224,138,0); } }
 
-  .card { background:var(--s1); border:1px solid var(--line); border-radius:var(--r); padding:18px; margin-bottom:14px; }
-  .card h2 { font-size:12px; margin:0 0 12px; color:var(--dim); font-weight:700; text-transform:uppercase; letter-spacing:.8px;
-    display:flex; align-items:center; gap:8px; }
-  .card h2 .x { text-transform:none; letter-spacing:0; font-weight:500; }
-  .hero { padding:20px 18px 12px; overflow:hidden; }
-  .hero .lbl { color:var(--dim); font-size:13px; }
-  .hero .big { font-size:44px; font-weight:800; letter-spacing:-1.5px; line-height:1.05; margin-top:4px; }
-  .hero .big span { font-size:20px; color:var(--dim); font-weight:700; letter-spacing:0; margin-left:6px; }
-  .hero .sub { margin-top:6px; display:flex; gap:14px; flex-wrap:wrap; font-size:14px; font-weight:600; }
-  .chart { position:relative; height:150px; margin:14px -4px 0; touch-action:pan-y; }
+  /* ---------- Kacheln */
+  .tile, .card { background:var(--glass); border:1px solid var(--line); border-radius:var(--r); padding:18px;
+    margin-bottom:12px; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+  .th, .card h2 { display:flex; align-items:center; gap:8px; margin:0 0 12px; font-size:13px; font-weight:750;
+    color:var(--dim); letter-spacing:.2px; text-transform:none; }
+  .th a, .card h2 .x { margin-left:auto; font-weight:600; font-size:12.5px; color:var(--dim); }
+  .th a { color:var(--info); }
+
+  /* ---------- Status (Hero) */
+  .hero { text-align:center; padding:22px 18px 18px; position:relative; overflow:hidden; }
+  .orb { width:112px; height:112px; margin:4px auto 14px; border-radius:50%; position:relative; display:grid; place-items:center; }
+  .orb::before { content:""; position:absolute; inset:0; border-radius:50%; padding:3px;
+    background:conic-gradient(from 0deg, var(--c1), var(--c2), transparent 70%, var(--c1));
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude;
+    animation:spin 2.6s linear infinite; }
+  .orb::after { content:""; position:absolute; inset:14px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c1) 35%, transparent), transparent 70%), rgba(255,255,255,.03);
+    box-shadow:0 0 50px color-mix(in srgb, var(--c1) 30%, transparent); }
+  .orb span { position:relative; z-index:1; font-size:40px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .hero { --c1:var(--info); --c2:var(--vio); }
+  .hero.go { --c1:var(--up); --c2:var(--acc2); }
+  .hero.hunt { --c1:var(--acc); --c2:var(--acc2); }
+  .hero.probe { --c1:var(--probe); --c2:#ff7a3d; }
+  .hero.pause { --c1:var(--faint); --c2:var(--faint); }
+  .hero.pause .orb::before { animation:none; }
+  .hk { font-size:11.5px; font-weight:850; letter-spacing:1.6px; color:var(--c1); }
+  .hh { margin:4px 0 0; font-size:24px; font-weight:800; letter-spacing:-.6px; line-height:1.2; }
+  .hp { margin:8px auto 0; color:var(--dim); font-size:14px; max-width:420px; }
+  .chips { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px; }
+  .chip { display:flex; flex-direction:column; align-items:flex-start; gap:1px; padding:10px 12px; border-radius:16px; font-size:12px;
+    font-weight:700; background:var(--glass2); border:1px solid var(--line); color:var(--dim); text-align:left; min-width:0; }
+  .chip i { font-style:normal; color:var(--text); font-weight:750; font-size:13.5px; max-width:100%;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hbtn { margin-top:16px; width:100%; padding:14px; font-size:15px; border-radius:18px; }
+
+  /* ---------- Tempo */
+  .speed .big { display:flex; align-items:baseline; gap:8px; margin:2px 0 12px; }
+  .speed .big b { font-size:46px; font-weight:850; letter-spacing:-2px; line-height:1;
+    background:linear-gradient(135deg, var(--acc), var(--acc2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .speed .big span { color:var(--dim); font-size:14px; font-weight:600; }
+  .sbar { height:12px; border-radius:99px; background:rgba(255,255,255,.06); display:flex; overflow:hidden; position:relative; }
+  .sbar i { display:block; height:100%; transition:width .6s; }
+  .sbar .d { background:linear-gradient(90deg, var(--vio), var(--info)); }
+  .sbar .e { background:linear-gradient(90deg, var(--acc2), var(--acc)); }
+  .sbar .pro { position:absolute; top:-3px; bottom:-3px; width:2px; background:#fff; opacity:.7; }
+  .slegend { display:flex; gap:14px; flex-wrap:wrap; margin-top:10px; font-size:12.5px; color:var(--dim); }
+  .slegend b { color:var(--text); margin-left:3px; }
+  .slegend i { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+  .snote { margin-top:10px; font-size:12.5px; color:var(--faint); }
+
+  /* ---------- Geld */
+  .money .big { font-size:34px; font-weight:850; letter-spacing:-1.2px; line-height:1.1; }
+  .money .big span { font-size:15px; color:var(--dim); margin-left:6px; font-weight:700; letter-spacing:0; }
+  .mrow { display:flex; gap:16px; margin-top:6px; font-size:13.5px; font-weight:700; flex-wrap:wrap; }
+  .chart { position:relative; height:110px; margin:12px -4px 0; touch-action:pan-y; }
   .chart svg { width:100%; height:100%; display:block; overflow:visible; }
   .tip { position:absolute; top:-6px; pointer-events:none; background:#000d; border:1px solid var(--line); border-radius:10px;
     padding:6px 10px; font-size:12px; white-space:nowrap; transform:translateX(-50%); display:none; z-index:2; }
   .tip b { display:block; font-size:14px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px; }
+  .mini { background:var(--glass); border:1px solid var(--line); border-radius:20px; padding:13px 8px; text-align:center; min-width:0; }
+  .mini b { display:block; font-size:20px; font-weight:800; letter-spacing:-.4px; }
+  .mini span { display:block; font-size:11.5px; color:var(--dim); font-weight:600; }
 
-  .state { display:flex; gap:16px; align-items:center; }
-  .ring { width:76px; height:76px; flex:none; position:relative; }
-  .ring svg { width:100%; height:100%; transform:rotate(-90deg); }
-  .ring .ic { position:absolute; inset:0; display:grid; place-items:center; font-size:26px; }
-  .state h3 { margin:0 0 3px; font-size:18px; letter-spacing:-.2px; }
-  .state p { margin:0; color:var(--dim); font-size:13.5px; }
-  .steps { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:16px; }
-  .step { text-align:center; font-size:10.5px; color:var(--faint); font-weight:600; }
-  .step i { display:block; height:5px; border-radius:9px; background:var(--s3); margin-bottom:6px; }
-  .step.done i { background:var(--acc); opacity:.5; } .step.done { color:var(--dim); }
-  .step.now i { background:var(--acc); box-shadow:0 0 12px rgba(212,255,58,.5); } .step.now { color:var(--text); }
-  .step.now.probe i { background:var(--probe); box-shadow:0 0 12px rgba(255,181,71,.5); }
+  /* ---------- Listen, Tags */
+  .pos { padding:14px 0; border-top:1px solid var(--line); }
+  .pos:first-of-type { border-top:0; padding-top:2px; }
+  .sym { font-weight:800; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pnl { font-weight:850; font-size:19px; }
+  .bar { position:relative; height:8px; border-radius:99px; background:rgba(255,255,255,.07); margin:11px 0 5px; overflow:hidden; }
+  .bar i { position:absolute; top:0; bottom:0; border-radius:99px; }
+  .bar .zero { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--dim); }
+  .scale { display:flex; justify-content:space-between; font-size:11px; color:var(--faint); }
+  .tag { display:inline-block; font-size:11px; font-weight:750; padding:3px 9px; border-radius:99px; background:var(--glass2);
+    color:var(--dim); white-space:nowrap; vertical-align:middle; max-width:160px; overflow:hidden; text-overflow:ellipsis; }
+  .tag.probe { background:rgba(255,179,64,.14); color:var(--probe); }
+  .tag.buy { background:rgba(200,255,46,.13); color:var(--acc); }
+  .tag.watch { background:rgba(106,168,255,.14); color:#a8cbff; }
+  .tag.smart { background:rgba(56,224,138,.14); color:var(--up); }
+  .tag.skip { color:var(--faint); background:transparent; border:1px solid var(--line); }
+  .empty { color:var(--dim); font-size:14px; padding:4px 0; }
+  .list .it { display:flex; gap:12px; align-items:center; padding:12px 0; border-top:1px solid var(--line); color:inherit; }
+  .list .it:first-child { border-top:0; padding-top:0; }
+  .list .it:last-child { padding-bottom:0; }
+  .av { width:40px; height:40px; border-radius:14px; display:grid; place-items:center; font-weight:850; font-size:11.5px; flex:none;
+    background:linear-gradient(135deg, rgba(255,255,255,.09), rgba(255,255,255,.03)); color:var(--dim); }
+  .meta { font-size:12px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .r { text-align:right; white-space:nowrap; }
+  .seg { display:flex; background:var(--glass); border:1px solid var(--line); border-radius:16px; padding:4px; margin-bottom:12px; }
+  .seg button { flex:1; border:0; background:transparent; padding:9px; border-radius:12px; color:var(--dim); font-size:14px; }
+  .seg button.on { background:var(--glass2); color:var(--text); }
 
-  .now { border-color:#2f3a12; background:linear-gradient(160deg, rgba(212,255,58,.07), transparent 55%), var(--s1); }
-  .now.probe { border-color:#4a3510; background:linear-gradient(160deg, rgba(255,181,71,.09), transparent 55%), var(--s1); }
-  .now.go { border-color:#1d4a30; background:linear-gradient(160deg, rgba(61,220,132,.10), transparent 55%), var(--s1); }
-  .now.pause { border-color:var(--line); background:var(--s1); }
-  .nowic { width:48px; height:48px; border-radius:15px; background:var(--s3); display:grid; place-items:center; font-size:24px; flex:none; }
-  .nowk { font-size:11px; font-weight:800; letter-spacing:1px; color:var(--acc); }
-  .now.probe .nowk { color:var(--probe); } .now.go .nowk { color:var(--up); } .now.pause .nowk { color:var(--dim); }
-  .now h3 { margin:1px 0 0; font-size:19px; letter-spacing:-.3px; line-height:1.25; }
-  .now p { margin:10px 0 0; color:var(--dim); font-size:14px; }
-  .strat { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line); cursor:pointer; }
-  .strat:first-of-type { border-top:0; padding-top:0; }
-  .sic { width:40px; height:40px; border-radius:13px; background:var(--s3); display:grid; place-items:center; font-size:19px; flex:none; }
-  .sn { font-weight:700; font-size:15.5px; margin-bottom:2px; }
-  .chev { color:var(--faint); font-size:22px; }
-  .strat .meta { white-space:normal; }
-  .money .lbl { color:var(--dim); font-size:12.5px; }
-  .money .big { font-size:30px; font-weight:800; letter-spacing:-1px; line-height:1.1; }
-  .money .big span { font-size:15px; color:var(--dim); margin-left:5px; font-weight:700; letter-spacing:0; }
-  .money .r > div { font-size:13.5px; font-weight:700; }
-  .money .chart { height:120px; margin-top:12px; }
-  .kpis4 { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:14px; }
-  .kpis4 > div { background:var(--s1); border:1px solid var(--line); border-radius:15px; padding:11px 6px; text-align:center; min-width:0; }
-  .kpis4 b { display:block; font-size:18px; letter-spacing:-.3px; }
-  .kpis4 span { display:block; font-size:11px; color:var(--dim); font-weight:600; }
+  /* ---------- Bot-Seite */
+  .prog { height:10px; border-radius:99px; background:rgba(255,255,255,.07); overflow:hidden; margin:10px 0 6px; }
+  .prog i { display:block; height:100%; background:linear-gradient(90deg, var(--acc2), var(--acc)); border-radius:99px; transition:width .6s; }
+  .rule { display:flex; flex-wrap:wrap; gap:6px; }
+  .rule span { background:var(--glass2); border:1px solid var(--line); border-radius:10px; padding:4px 9px; font-size:13px; }
+  .stats3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+  .stats3 > div { background:var(--glass2); border-radius:15px; padding:10px; min-width:0; }
+  .stats3 span { display:block; font-size:10.5px; color:var(--dim); font-weight:650; }
+  .stats3 b { font-size:16px; display:block; }
+  .note { background:var(--glass2); border-radius:15px; padding:12px 14px; font-size:13.5px; color:var(--dim); margin-top:12px; }
+  .note b { color:var(--text); }
   details.info { margin-top:12px; }
-  details.info summary, details.fold summary { cursor:pointer; list-style:none; color:var(--dim); font-size:13.5px; font-weight:600; }
+  details.info summary, details.fold summary { cursor:pointer; list-style:none; color:var(--dim); font-size:13.5px; font-weight:650; }
   details.info summary::-webkit-details-marker, details.fold summary::-webkit-details-marker { display:none; }
   details.info[open] summary { color:var(--text); }
-  details.info .note { margin-top:8px; }
   details.fold summary h2 { margin:0; }
   details.fold summary h2::after { content:"›"; margin-left:auto; font-size:20px; transition:transform .2s; }
   details.fold[open] summary h2::after { transform:rotate(90deg); }
   details.fold[open] summary { margin-bottom:12px; }
   .more { width:100%; margin-top:10px; }
-  .kpis { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:14px; }
-  @media (min-width:600px) { .kpis { grid-template-columns:repeat(4,1fr); } }
-  .kpi { background:var(--s1); border:1px solid var(--line); border-radius:16px; padding:13px 14px; }
-  .kpi > span { display:block; color:var(--dim); font-size:12px; }
-  .kpi b { font-size:21px; letter-spacing:-.3px; }
 
-  .pos { padding:14px 0; border-top:1px solid var(--line); }
-  .pos:first-of-type { border-top:0; padding-top:2px; }
-  .sym { font-weight:800; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .pnl { font-weight:800; font-size:19px; }
-  .bar { position:relative; height:8px; border-radius:99px; background:var(--s3); margin:11px 0 5px; overflow:hidden; }
-  .bar i { position:absolute; top:0; bottom:0; border-radius:99px; }
-  .bar .zero { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--dim); }
-  .scale { display:flex; justify-content:space-between; font-size:11px; color:var(--faint); }
-  .tag { display:inline-block; font-size:11px; font-weight:700; padding:3px 8px; border-radius:99px; background:var(--s3);
-    color:var(--dim); white-space:nowrap; vertical-align:middle; max-width:150px; overflow:hidden; text-overflow:ellipsis; }
-  .tag.probe { background:rgba(255,181,71,.14); color:var(--probe); }
-  .tag.buy { background:rgba(212,255,58,.13); color:var(--acc); }
-  .tag.watch { background:rgba(90,169,255,.14); color:#9cc9ff; }
-  .tag.smart { background:rgba(61,220,132,.14); color:var(--up); }
-  .tag.skip { color:var(--faint); background:transparent; border:1px solid var(--line); }
-  .empty { color:var(--dim); font-size:14px; padding:4px 0; }
-
-  .list .it { display:flex; gap:12px; align-items:center; padding:12px 0; border-top:1px solid var(--line); color:inherit; }
-  .list .it:first-child { border-top:0; padding-top:0; }
-  .av { width:38px; height:38px; border-radius:12px; display:grid; place-items:center; font-weight:800; font-size:12px; flex:none;
-    background:var(--s3); color:var(--dim); }
-  .meta { font-size:12px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .r { text-align:right; white-space:nowrap; }
-  .seg { display:flex; background:var(--s2); border:1px solid var(--line); border-radius:13px; padding:3px; margin-bottom:14px; }
-  .seg button { flex:1; border:0; background:transparent; padding:8px; border-radius:10px; color:var(--dim); font-size:14px; }
-  .seg button.on { background:var(--s3); color:var(--text); }
-
-  .prog { height:10px; border-radius:99px; background:var(--s3); overflow:hidden; margin:10px 0 6px; }
-  .prog i { display:block; height:100%; background:linear-gradient(90deg, #8fbf00, var(--acc)); border-radius:99px; transition:width .6s; }
-  .rule { display:flex; flex-wrap:wrap; gap:6px; }
-  .rule span { background:var(--s2); border:1px solid var(--line); border-radius:9px; padding:4px 9px; font-size:13px; }
-  .stats3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
-  .stats3 > div { background:var(--s2); border-radius:13px; padding:10px; min-width:0; }
-  .stats3 span { display:block; font-size:10.5px; color:var(--dim); font-weight:600; }
-  .stats3 b { font-size:16px; display:block; }
-  .note { background:var(--s2); border-radius:13px; padding:12px 14px; font-size:13.5px; color:var(--dim); margin-top:12px; }
-  .note b { color:var(--text); }
-
+  /* ---------- Einstellungen */
   .set { display:flex; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--line); }
   .set:first-of-type { border-top:0; padding-top:0; }
   .set .lab { flex:1; min-width:0; font-size:14.5px; }
   .set .lab small { display:block; color:var(--dim); font-size:12px; }
-  .set input[type=text], .set input[type=number] { width:110px; background:var(--s2); color:var(--text);
-    border:1px solid var(--line); border-radius:11px; padding:9px 10px; font:inherit; text-align:right; }
+  .set input[type=text], .set input[type=number] { width:110px; background:rgba(255,255,255,.05); color:var(--text);
+    border:1px solid var(--line); border-radius:12px; padding:9px 10px; font:inherit; text-align:right; }
   .set input.wide { width:150px; text-align:left; }
   .sw { position:relative; width:50px; height:30px; flex:none; display:block; }
   .sw input { opacity:0; width:0; height:0; position:absolute; }
-  .sw i { position:absolute; inset:0; background:var(--s3); border-radius:99px; border:1px solid var(--line); transition:.2s; }
+  .sw i { position:absolute; inset:0; background:rgba(255,255,255,.08); border-radius:99px; border:1px solid var(--line); transition:.2s; }
   .sw i::after { content:""; position:absolute; width:24px; height:24px; left:2px; top:2px; background:#fff; border-radius:50%; transition:.2s; }
   .sw input:checked + i { background:var(--acc); border-color:var(--acc); }
   .sw input:checked + i::after { transform:translateX(20px); background:var(--acc-ink); }
   .btnrow { display:flex; gap:10px; flex-wrap:wrap; }
   .btnrow button { flex:1; min-width:140px; }
 
-  nav { position:fixed; left:0; right:0; bottom:0; z-index:9; background:rgba(10,11,15,.88);
-    backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border-top:1px solid var(--line);
-    padding:7px 6px calc(7px + var(--sb)); }
-  nav .in { max-width:720px; margin:0 auto; display:grid; grid-template-columns:repeat(5,1fr); }
-  nav button { background:none; border:0; padding:5px 0; color:var(--faint); font-size:10.5px; font-weight:600;
-    display:flex; flex-direction:column; align-items:center; gap:3px; border-radius:12px; }
-  nav button svg { width:24px; height:24px; display:block; }
-  nav button.on { color:var(--acc); }
+  /* ---------- Navigation */
+  nav { position:fixed; left:12px; right:12px; bottom:calc(10px + var(--sb)); z-index:9; max-width:440px; margin:0 auto;
+    background:rgba(18,20,26,.78); backdrop-filter:blur(22px) saturate(1.4); -webkit-backdrop-filter:blur(22px) saturate(1.4);
+    border:1px solid var(--line); border-radius:24px; padding:6px; box-shadow:0 12px 40px rgba(0,0,0,.5); }
+  nav .in { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; }
+  nav button { background:none; border:0; padding:7px 0 6px; color:var(--faint); font-size:10.5px; font-weight:700;
+    display:flex; flex-direction:column; align-items:center; gap:3px; border-radius:18px; }
+  nav button svg { width:22px; height:22px; display:block; }
+  nav button.on { color:var(--acc); background:rgba(200,255,46,.08); }
   .badge { position:relative; display:block; }
-  .badge b { position:absolute; top:-4px; right:-10px; font-size:11px; }
-  section { display:none; } section.on { display:block; animation:fade .25s; }
-  @keyframes fade { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+  .badge b { position:absolute; top:-5px; right:-10px; font-size:11px; }
+  section { display:none; } section.on { display:block; animation:fade .3s; }
+  @keyframes fade { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 
+  /* ---------- Login, Hinweise */
   #login { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:24px;
-    background:radial-gradient(600px 400px at 50% 0, rgba(212,255,58,.09), transparent 70%), var(--bg); }
+    background:radial-gradient(600px 400px at 50% 0, rgba(200,255,46,.10), transparent 70%), var(--bg); }
   body.locked .wrap, body.locked nav { display:none; }
   body.locked { overflow:hidden; }
   #login .box { width:100%; max-width:360px; text-align:center; }
   #login svg { width:76px; height:76px; }
   #login h2 { margin:14px 0 4px; font-size:26px; letter-spacing:-.5px; }
   #login p { color:var(--dim); margin:0 0 24px; font-size:14px; }
-  #login input { width:100%; background:var(--s1); border:1px solid var(--line); color:var(--text); border-radius:15px;
+  #login input { width:100%; background:var(--glass); border:1px solid var(--line); color:var(--text); border-radius:16px;
     padding:15px 16px; font:inherit; font-size:16px; margin-bottom:12px; }
   #login input:focus { outline:none; border-color:var(--acc); }
   #login button { width:100%; padding:15px; font-size:16px; }
   #login .err { color:var(--down); font-size:13.5px; min-height:20px; margin-top:10px; }
-  #toast { position:fixed; left:50%; bottom:calc(96px + var(--sb)); transform:translateX(-50%); background:var(--s3);
-    border:1px solid var(--line); padding:10px 16px; border-radius:13px; font-size:14px; display:none; z-index:30;
+  #toast { position:fixed; left:50%; bottom:calc(100px + var(--sb)); transform:translateX(-50%); background:#1b1e26;
+    border:1px solid var(--line); padding:10px 16px; border-radius:14px; font-size:14px; display:none; z-index:30;
     box-shadow:0 10px 30px #0008; max-width:90vw; }
-  .offline { background:#2a1414; color:#ffb4b4; border:1px solid #5b2626; border-radius:13px; padding:10px 14px;
-    font-size:13.5px; margin-bottom:14px; }
+  .offline { background:rgba(255,90,106,.08); color:#ffb4bc; border:1px solid rgba(255,90,106,.3); border-radius:16px; padding:10px 14px;
+    font-size:13.5px; margin-bottom:12px; }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#12140c"/>
-    <circle cx="32" cy="32" r="18" fill="none" stroke="#d4ff3a" stroke-width="4"/>
-    <circle cx="32" cy="32" r="5" fill="#d4ff3a"/>
-    <path d="M32 6v12M32 46v12M6 32h12M46 32h12" stroke="#d4ff3a" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="logo" viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c8ff2e"/><stop offset="1" stop-color="#2ee6c8"/></linearGradient></defs>
+    <rect width="64" height="64" rx="18" fill="#10130c"/>
+    <circle cx="32" cy="32" r="17" fill="none" stroke="url(#lg)" stroke-width="4"/>
+    <circle cx="32" cy="32" r="5" fill="url(#lg)"/>
+    <path d="M32 7v11M32 46v11M7 32h11M46 32h11" stroke="url(#lg)" stroke-width="4" stroke-linecap="round"/></symbol>
 </svg>
 
 <div id="login" class="hide">
@@ -232,83 +245,58 @@
 <div class="wrap">
   <header>
     <svg><use href="#logo"/></svg>
-    <h1>Meme Sniper<small id="hdrSub">verbinde …</small></h1>
+    <h1>Meme Sniper</h1>
     <span class="pill" id="modePill"><span class="dot" id="liveDot"></span><span id="modeTxt">…</span></span>
   </header>
   <div id="offline" class="offline hide">Keine Verbindung zum Bot – versuche es erneut …</div>
 
-  <!-- ============ Cockpit ============ -->
+  <!-- ============ Start ============ -->
   <section id="t-home" class="on">
-    <div class="card now" id="nowCard">
-      <div class="row"><div class="nowic" id="nowIc">⏳</div>
-        <div class="grow"><div class="nowk" id="nowK">LADE …</div><h3 id="nowH"></h3></div></div>
-      <p id="nowP"></p>
-      <div class="steps" id="steps"></div>
-    </div>
-
-    <div class="card"><h2>Strategien</h2>
-      <div class="strat" data-go="ai"><div class="sic">🎯</div>
-        <div class="grow"><div class="sn">Regel-Sniper <span id="ruleTag" class="tag"></span></div><div class="meta" id="ruleLine"></div></div><span class="chev">›</span></div>
-      <div class="strat" data-go="ai"><div class="sic">👥</div>
-        <div class="grow"><div class="sn">Copy-Trading <span id="copyTag" class="tag"></span></div><div class="meta" id="copyLine"></div></div><span class="chev">›</span></div>
-    </div>
-
-    <div class="card money">
-      <div class="row" style="align-items:flex-end">
-        <div class="grow"><div class="lbl" id="balLbl">Guthaben</div><div class="big num" id="bal">–<span>SOL</span></div></div>
-        <div class="r"><div class="num" id="pnlAll">–</div><div class="num" id="pnlDay">–</div></div>
+    <div class="tile hero" id="hero">
+      <div class="orb"><span id="orbIc">⏳</span></div>
+      <div class="hk" id="heroK">LADE …</div>
+      <h2 class="hh" id="heroH"></h2>
+      <p class="hp" id="heroP"></p>
+      <div class="chips">
+        <button class="chip" data-go="ai">🎯 Regel <i id="ruleChip">…</i></button>
+        <button class="chip" data-go="ai">👥 Copy <i id="copyChip">…</i></button>
       </div>
+      <button id="pauseBtn" class="hbtn">⏸ Pausieren</button>
+    </div>
+
+    <div class="tile speed">
+      <div class="th">⚡ Reaktionszeit <span class="tag" id="spTag" style="margin-left:auto"></span></div>
+      <div class="big"><b class="num" id="spVal">–</b><span id="spUnit">Sekunden bis zum Kauf</span></div>
+      <div class="sbar"><i class="d" id="spD" style="width:0"></i><i class="e" id="spE" style="width:0"></i><span class="pro" id="spPro"></span></div>
+      <div class="slegend">
+        <span><i style="background:var(--info)"></i>Coin erkennen<b id="spDt">–</b></span>
+        <span><i style="background:var(--acc)"></i>Kaufen<b id="spEt">–</b></span>
+        <span><i style="background:#fff;width:2px;border-radius:0"></i>Profi-Bots 0,4 s</span>
+      </div>
+      <div class="snote" id="spNote"></div>
+    </div>
+
+    <div class="tile money">
+      <div class="th" id="balLbl">Guthaben</div>
+      <div class="big num" id="bal">–<span>SOL</span></div>
+      <div class="mrow"><span id="pnlDay"></span><span id="pnlAll"></span></div>
       <div class="chart hide" id="chart"><svg id="chartSvg"></svg><div class="tip" id="tip"></div></div>
     </div>
 
-    <div class="kpis4">
-      <div><b class="num" id="kTrades">–</b><span>Trades</span></div>
-      <div><b class="num" id="kWin">–</b><span>Treffer</span></div>
-      <div><b class="num" id="kSeen">–</b><span>Coins</span></div>
-      <div><b class="num" id="kSmart">–</b><span>Smart $</span></div>
+    <div class="grid3">
+      <div class="mini"><b class="num" id="kTrades">–</b><span>Trades</span></div>
+      <div class="mini"><b class="num" id="kWin">–</b><span>Treffer</span></div>
+      <div class="mini"><b class="num" id="kSeen">–</b><span>Coins gesehen</span></div>
     </div>
 
-    <div class="card hide" id="posCard"><h2><span class="grow">Offene Trades</span><span id="posCount" class="x tiny"></span></h2>
+    <div class="tile hide" id="posCard"><div class="th">Offene Trades <span id="posCount" class="x" style="margin-left:auto"></span></div>
       <div id="positions"></div></div>
 
-    <div class="card"><h2><span class="grow">Zuletzt passiert</span><a class="x tiny" href="#" id="allLog">alle ›</a></h2>
+    <div class="tile"><div class="th">Neue Coins live <a href="#" id="allCoins">alle ›</a></div>
+      <div class="list" id="coinsMini"></div></div>
+
+    <div class="tile"><div class="th">Zuletzt passiert <a href="#" id="allLog">alle ›</a></div>
       <div class="list" id="feedMini"></div></div>
-
-    <div class="btnrow"><button id="pauseBtn" class="ghost">⏸ Pausieren</button></div>
-  </section>
-
-  <!-- ============ Radar ============ -->
-  <section id="t-radar">
-    <div class="card"><h2><span class="grow">Live-Radar</span><span class="x tiny" id="radarInfo"></span></h2>
-      <div class="list" id="coins"></div></div>
-  </section>
-
-  <!-- ============ KI ============ -->
-  <section id="t-ai">
-    <div class="card"><h2>Daten</h2>
-      <div class="row"><b class="num grow" id="recTxt">–</b><span class="small dim" id="trackTxt"></span></div>
-      <div class="prog"><i id="recBar" style="width:0"></i></div>
-      <div class="small dim" id="recSub"></div>
-    </div>
-    <div class="card"><h2><span class="grow">Regel</span><span id="ruleState" class="tag"></span></h2>
-      <div id="ruleBox"></div>
-      <div class="stats3" id="ruleStats"></div>
-      <details class="info"><summary>ⓘ Wie entscheidet der Bot?</summary><div class="note" id="ruleNote"></div></details>
-      <div class="btnrow" style="margin-top:14px"><button id="learnBtn">🧠 Jetzt neu lernen</button></div>
-    </div>
-    <div class="card"><h2><span class="grow">Copy-Trading</span><span id="copyTag2" class="tag"></span></h2>
-      <div class="stats3" id="copyStats" style="margin-top:0"></div>
-      <details class="info"><summary>ⓘ Wie funktioniert Copy-Trading?</summary>
-        <div class="note"><span id="copyExplain"></span><br><br><span id="copyNote"></span></div></details>
-      <h2 style="margin-top:18px"><span class="grow">Kopierwürdige Wallets</span><span class="x tiny" id="copyInfo"></span></h2>
-      <div class="list" id="copyWallets"></div>
-    </div>
-    <details class="card fold"><summary><h2>Beste Kandidaten <span class="x tiny">noch nicht bestanden</span></h2></summary>
-      <div class="list" id="topRules"></div></details>
-    <div class="card"><h2><span class="grow">Smart-Money-Wallets</span><span class="x tiny" id="smartInfo"></span></h2>
-      <div class="list" id="wallets"></div>
-      <details class="info"><summary>ⓘ Was ist Smart Money?</summary><div class="note">Wallets, die bei mind. 3 Coins dabei
-        waren und bei mind. 60 % davon Gewinn gemacht haben. Der Bot lernt, ob ihr Einstieg ein gutes Zeichen ist.</div></details></div>
   </section>
 
   <!-- ============ Trades ============ -->
@@ -316,6 +304,44 @@
     <div class="seg" id="tradeSeg"><button data-k="real" class="on">Trades</button><button data-k="probe">🧪 Probe</button>
       <button data-k="log">Protokoll</button></div>
     <div class="card"><div class="list" id="tradeList"></div></div>
+  </section>
+
+  <!-- ============ Bot (KI + Radar) ============ -->
+  <section id="t-ai">
+    <div class="seg" id="aiSeg"><button data-k="brain" class="on">🧠 Lernen</button><button data-k="radar">📡 Radar</button>
+      <button data-k="copy">👥 Copy</button></div>
+    <div data-pane="brain">
+      <div class="card"><h2>Daten</h2>
+        <div class="row"><b class="num grow" id="recTxt">–</b><span class="small dim" id="trackTxt"></span></div>
+        <div class="prog"><i id="recBar" style="width:0"></i></div>
+        <div class="small dim" id="recSub"></div>
+      </div>
+      <div class="card"><h2><span class="grow">Regel</span><span id="ruleState" class="tag"></span></h2>
+        <div id="ruleBox"></div>
+        <div class="stats3" id="ruleStats"></div>
+        <details class="info"><summary>ⓘ Wie entscheidet der Bot?</summary><div class="note" id="ruleNote"></div></details>
+        <div class="btnrow" style="margin-top:14px"><button id="learnBtn">🧠 Jetzt neu lernen</button></div>
+      </div>
+      <details class="card fold"><summary><h2>Beste Kandidaten <span class="x tiny">noch nicht bestanden</span></h2></summary>
+        <div class="list" id="topRules"></div></details>
+    </div>
+    <div data-pane="radar" class="hide">
+      <div class="card"><h2><span class="grow">Live-Radar</span><span class="x tiny" id="radarInfo"></span></h2>
+        <div class="list" id="coins"></div></div>
+    </div>
+    <div data-pane="copy" class="hide">
+      <div class="card"><h2><span class="grow">Copy-Trading</span><span id="copyTag2" class="tag"></span></h2>
+        <div class="stats3" id="copyStats" style="margin-top:0"></div>
+        <details class="info"><summary>ⓘ Wie funktioniert Copy-Trading?</summary>
+          <div class="note"><span id="copyExplain"></span><br><br><span id="copyNote"></span></div></details>
+        <h2 style="margin-top:18px"><span class="grow">Kopierwürdige Wallets</span><span class="x tiny" id="copyInfo"></span></h2>
+        <div class="list" id="copyWallets"></div>
+      </div>
+      <div class="card"><h2><span class="grow">Smart-Money-Wallets</span><span class="x tiny" id="smartInfo"></span></h2>
+        <div class="list" id="wallets"></div>
+        <details class="info"><summary>ⓘ Was ist Smart Money?</summary><div class="note">Wallets, die bei mind. 3 Coins dabei
+          waren und bei mind. 60 % davon Gewinn gemacht haben. Der Bot lernt, ob ihr Einstieg ein gutes Zeichen ist.</div></details></div>
+    </div>
   </section>
 
   <!-- ============ Mehr ============ -->
@@ -333,10 +359,9 @@
 </div>
 
 <nav><div class="in">
-  <button data-t="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg>Cockpit</button>
-  <button data-t="radar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 12 19 5"/><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/></svg>Radar</button>
-  <button data-t="ai"><span class="badge" id="aiBadge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M9 3a3 3 0 0 0-3 3v.5A3 3 0 0 0 4 9.3a3 3 0 0 0 .5 5.2A3 3 0 0 0 9 19a3 3 0 0 0 3 2"/><path d="M15 3a3 3 0 0 1 3 3v.5a3 3 0 0 1 2 2.8 3 3 0 0 1-.5 5.2A3 3 0 0 1 15 19a3 3 0 0 1-3 2"/></svg></span>KI</button>
+  <button data-t="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg>Start</button>
   <button data-t="trades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Trades</button>
+  <button data-t="ai"><span class="badge" id="aiBadge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M9 3a3 3 0 0 0-3 3v.5A3 3 0 0 0 4 9.3a3 3 0 0 0 .5 5.2A3 3 0 0 0 9 19a3 3 0 0 0 3 2"/><path d="M15 3a3 3 0 0 1 3 3v.5a3 3 0 0 1 2 2.8 3 3 0 0 1-.5 5.2A3 3 0 0 1 15 19a3 3 0 0 1-3 2"/></svg></span>Bot</button>
   <button data-t="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Mehr</button>
 </div></nav>
 <div id="toast"></div>
@@ -354,7 +379,7 @@ const ago = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ?
 const clock = t => new Date(t * 1000).toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"});
 const dur = s => s < 60 ? `${s} s` : s < 3600 ? `${(s / 60) | 0} Min` : s < 86400 ? `${dec(s / 3600, 1)} Std` : `${dec(s / 86400, 1)} Tage`;
 let TOKEN = localStorage.getItem("sniper_token") || "";
-let D = null, tradeTab = "real", settingsLoaded = false, timer = null;
+let D = null, tradeTab = "real", aiTab = "brain", settingsLoaded = false, timer = null;
 
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2600); }
 async function req(url, opts = {}) {
@@ -407,27 +432,30 @@ document.querySelectorAll("#tradeSeg button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tradeSeg button").forEach(x => x.classList.toggle("on", x === b));
   if (D) renderTrades(D);
 });
+function setAiTab(k) {
+  aiTab = k;
+  document.querySelectorAll("#aiSeg button").forEach(x => x.classList.toggle("on", x.dataset.k === k));
+  document.querySelectorAll("#t-ai [data-pane]").forEach(p => p.classList.toggle("hide", p.dataset.pane !== k));
+}
+document.querySelectorAll("#aiSeg button").forEach(b => b.onclick = () => setAiTab(b.dataset.k));
 
 // ---------------- Gewinnkurve
 function drawChart(eq) {
   const svg = $("chartSvg"), box = $("chart"), tip = $("tip");
-  const W = box.clientWidth || 320, H = box.clientHeight || 150, P = 6;
-  if (!eq || eq.length < 2) {
-    svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" fill="#5d6473" font-size="13" text-anchor="middle">Gewinnkurve erscheint nach den ersten Trades</text>`;
-    box.onpointermove = box.onpointerleave = null; tip.style.display = "none"; return;
-  }
+  const W = box.clientWidth || 320, H = box.clientHeight || 110, P = 6;
+  if (!eq || eq.length < 2) { svg.innerHTML = ""; box.onpointermove = box.onpointerleave = null; tip.style.display = "none"; return; }
   const xs = eq.map(p => p[0]), ys = eq.map(p => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), span = (hi - lo) || 1;
   const X = t => P + (t - x0) / ((x1 - x0) || 1) * (W - 2 * P), Y = v => P + (hi - v) / span * (H - 2 * P);
-  const last = ys[ys.length - 1], col = last >= 0 ? "#3ddc84" : "#ff5f5f";
+  const last = ys[ys.length - 1], col = last >= 0 ? "#38e08a" : "#ff5a6a";
   const pts = eq.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
-  svg.innerHTML = `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/>
+  svg.innerHTML = `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".3"/>
       <stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
-    <line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="#2a2f3a" stroke-dasharray="3 4"/>
+    <line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="rgba(255,255,255,.12)" stroke-dasharray="3 4"/>
     <polygon points="${X(x0)},${Y(0)} ${pts} ${X(x1)},${Y(0)}" fill="url(#g)"/>
-    <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-    <line id="cx" y1="0" y2="${H}" stroke="#8d94a3" stroke-width="1" opacity="0"/>
-    <circle id="cd" r="4.5" fill="${col}" stroke="#07080b" stroke-width="2" opacity="0"/>`;
+    <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+    <line id="cx" y1="0" y2="${H}" stroke="#9098a8" stroke-width="1" opacity="0"/>
+    <circle id="cd" r="4.5" fill="${col}" stroke="#06070a" stroke-width="2" opacity="0"/>`;
   const cx = svg.querySelector("#cx"), cd = svg.querySelector("#cd");
   box.onpointermove = ev => {
     const r = box.getBoundingClientRect(), mx = ev.clientX - r.left;
@@ -443,8 +471,7 @@ function drawChart(eq) {
   box.onpointerleave = () => { tip.style.display = "none"; cx.setAttribute("opacity", "0"); cd.setAttribute("opacity", "0"); };
 }
 
-// ---------------- Anzeige
-const STEPS = ["Daten", "Training", "Test", "Probezeit", "Jagd"];
+// ---------------- Status in einfachen Worten
 function shortWhy(w) {
   if (!w) return "erste Auswertung läuft bald";
   const m = /nur (\d+) Trades \(mind\. (\d+)\)/.exec(w);
@@ -453,41 +480,67 @@ function shortWhy(w) {
 }
 function ruleStatus(d) {
   const L = d.learn;
-  if (!L.auto) return {tag: ["feste Regel", "watch"], line: d.blocked ? `kauft nicht: ${d.blocked}` : "nutzt deine eigenen Werte", step: 4};
-  if (L.recs < L.need) return {tag: ["sammelt", ""], line: `${fmtN(L.recs)} / ${fmtN(L.need)} Coins aufgezeichnet`, step: 0};
-  if (L.mode === "probe") return {tag: [`Probe ${L.probe.n}/${L.probe.need}`, "probe"], probe: true, step: 3,
-    line: `Regel gefunden – übt virtuell${L.probe.n ? ` · Ø ${signed(L.probe.avg, 1)} %` : ""}`};
-  if (L.mode === "hunt") return {tag: ["Papier-Jagd", "watch"], step: 2, go: !d.blocked, hunt: true,
-    line: d.blocked ? `kauft gerade nicht: ${d.blocked}` : "handelt mit Spielgeld – Regel noch nicht bewiesen"};
-  if (L.mode === "live") return {tag: ["aktiv", "buy"], step: 4, go: !d.blocked,
-    line: d.blocked ? `kauft gerade nicht: ${d.blocked}` : `prüft jeden neuen Coin${L.live.n ? ` · Ø ${signed(L.live.avg, 1)} % (${L.live.n})` : ""}`};
-  const why = L.why || "";
-  return {tag: [L.tuning ? "lernt …" : "lernt", ""], line: shortWhy(why), step: /Test/.test(why) ? 2 : 1};
+  if (!L.auto) return {chip: "feste Regel", tag: ["feste Regel", "watch"], go: !d.blocked};
+  if (L.recs < L.need) return {chip: `sammelt ${fmtN(L.recs)}/${fmtN(L.need)}`, tag: ["sammelt", ""]};
+  if (L.mode === "probe") return {chip: `Probe ${L.probe.n}/${L.probe.need}`, tag: [`Probe ${L.probe.n}/${L.probe.need}`, "probe"], probe: true};
+  if (L.mode === "hunt") return {chip: "Papier-Jagd", tag: ["Papier-Jagd", "watch"], hunt: true, go: !d.blocked};
+  if (L.mode === "live") return {chip: "aktiv ✓", tag: ["aktiv", "buy"], go: !d.blocked};
+  return {chip: L.tuning ? "lernt …" : "sucht", tag: [L.tuning ? "lernt …" : "lernt", ""], why: shortWhy(L.why)};
 }
 function copyStatus(c) {
-  const probeTxt = c.stats.trades ? ` (Ø ${signed(c.stats.avg, 1)} %)` : "";
-  if (c.mode === "off") return {tag: ["aus", ""], line: "ausgeschaltet – in „Mehr“ einschalten"};
-  if (c.mode === "banned") return {tag: [`Pause bis ${clock(c.banned)}`, "skip"], line: `Probezeit nicht bestanden${probeTxt} – danach neuer Versuch`};
-  if (!c.wallets) return {tag: ["sucht", ""], line: "noch keine Wallet, die sich zu kopieren lohnt"};
-  if (c.mode === "probe") return {tag: [`Probe ${c.probe.n}/${c.probe.need}`, "probe"], probe: true,
-    line: `${fmtN(c.wallets)} gute Wallets · übt virtuell${c.probe.n ? ` · Ø ${signed(c.probe.avg, 1)} %` : ""}`};
-  return {tag: ["aktiv", "buy"], go: !c.blocked, line: c.blocked ? `kauft gerade nicht: ${c.blocked}`
-    : `${fmtN(c.wallets)} gute Wallets · kauft mit${c.live.n ? ` · Ø ${signed(c.live.avg, 1)} %` : ""}`};
+  if (c.mode === "off") return {chip: "aus", tag: ["aus", ""]};
+  if (c.mode === "banned") return {chip: `Pause bis ${clock(c.banned)}`, tag: [`Pause bis ${clock(c.banned)}`, "skip"]};
+  if (!c.wallets) return {chip: "sucht Wallets", tag: ["sucht", ""]};
+  if (c.mode === "probe") return {chip: `Probe ${c.probe.n}/${c.probe.need}`, tag: [`Probe ${c.probe.n}/${c.probe.need}`, "probe"], probe: true};
+  return {chip: "aktiv ✓", tag: ["aktiv", "buy"], go: !c.blocked};
 }
 function setTag(id, [txt, k]) { $(id).textContent = txt; $(id).className = "tag " + k; }
 
 function overview(d, rs, cs) {
   const real = d.mode === "live" ? "echtem Geld" : "Spielgeld";
-  if (d.paused) return {cls: "pause", ic: "⏸", k: "PAUSIERT", h: "Kauft nichts Neues",
-    p: "Offene Trades werden normal verkauft. Der Bot lernt im Hintergrund weiter."};
-  if (rs.hunt && !cs.go) return {cls: "probe", ic: "📄", k: "PAPIER-JAGD", h: "Handelt mit Spielgeld",
-    p: "Mit der besten Regel, die noch nicht bewiesen ist – du siehst, was passieren würde. Echtes Geld erst, wenn sie sich bewährt."};
-  if (rs.go || cs.go) return {cls: "go", ic: "🎯", k: "AUF DER JAGD", h: `Kauft automatisch mit ${real}`,
-    p: [rs.go && "Regel-Sniper aktiv", cs.go && "Copy-Trading aktiv"].filter(Boolean).join(" · ") + ` · Einsatz ${dec(d.buy_sol, 2)} SOL pro Trade`};
+  if (d.paused) return {cls: "pause", ic: "⏸", k: "PAUSIERT", h: "Kauft gerade nichts",
+    p: "Offene Trades werden normal verkauft. Lernen läuft weiter."};
+  if (rs.go || cs.go) {
+    const paper = rs.hunt && !cs.go;
+    return {cls: paper ? "hunt" : "go", ic: "🎯", k: paper ? "PAPIER-JAGD" : "AUF DER JAGD", h: `Kauft automatisch mit ${real}`,
+      p: paper ? "Testet die beste Regel mit Spielgeld – echtes Geld erst, wenn sie sich bewährt hat."
+        : `Einsatz ${dec(d.buy_sol, 2)} SOL pro Trade`};
+  }
+  if (d.blocked && (rs.hunt || d.learn.mode === "live" || d.copy.mode === "live"))
+    return {cls: "pause", ic: "✋", k: "WARTET", h: "Kauft gerade nicht", p: d.blocked};
   if (rs.probe || cs.probe) return {cls: "probe", ic: "🧪", k: "PROBEZEIT", h: "Übt mit virtuellen Trades",
-    p: "Eine Strategie sah gut aus und muss sich jetzt an echten neuen Coins beweisen. Kostet nichts."};
-  return {cls: "", ic: "🧠", k: "KAUFT NOCH NICHT", h: "Sucht eine Strategie, die sicher Gewinn bringt",
-    p: `${fmtN(d.learn.recs)} Coins ausgewertet. Kein Kauf = kein Verlust.`};
+    p: "Eine Strategie sah gut aus und muss sich jetzt an neuen Coins beweisen. Kostet nichts."};
+  return {cls: "", ic: "🧠", k: "LERNT", h: "Sucht eine Strategie, die Gewinn bringt",
+    p: rs.why ? `${fmtN(d.learn.recs)} Coins ausgewertet · ${rs.why}` : `${fmtN(d.learn.recs)} Coins ausgewertet. Kein Kauf = kein Verlust.`};
+}
+
+function renderSpeed(sp) {
+  if (!sp) return;
+  const MAX = 4;
+  $("spPro").style.left = (0.4 / MAX * 100) + "%";
+  if (!sp.ready) {
+    $("spVal").textContent = "…"; setTag("spTag", ["misst …", ""]);
+    $("spD").style.width = "0"; $("spE").style.width = "0";
+    $("spDt").textContent = " –"; $("spEt").textContent = " –";
+    $("spNote").textContent = `Sammelt Messwerte (${sp.samples}/50). Rechnet solange mit ${dec(sp.used, 1)} s.`;
+    return;
+  }
+  $("spVal").textContent = dec(sp.total, 1);
+  setTag("spTag", sp.total < 1 ? ["sehr schnell", "smart"] : sp.total < 2 ? ["schnell", "buy"] : ["langsam", "probe"]);
+  $("spD").style.width = Math.min(100, sp.detect / MAX * 100) + "%";
+  $("spE").style.width = Math.min(100, sp.exec / MAX * 100) + "%";
+  $("spDt").textContent = " " + dec(sp.detect, 1) + " s"; $("spEt").textContent = " " + dec(sp.exec, 1) + " s";
+  $("spNote").textContent = `Gemessen auf diesem Server · Simulation rechnet ehrlich mit ${dec(sp.used, 1)} s${sp.auto ? "" : " (fest eingestellt)"}`;
+}
+
+function coinRow(c) {
+  const kind = {buy: "buy", probe: "probe", watch: "watch", skip: "skip"}[c.kind] || "";
+  return `<a class="it" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">
+    <div class="av">${esc((c.symbol || "?").slice(0, 4).toUpperCase())}</div>
+    <div class="grow"><div class="sym" style="font-size:15px">${c.smart ? `<span class="tag smart">💎 ${c.smart}</span> ` : ""}${esc(c.symbol)} <span class="dim small" style="font-weight:500">${esc(c.name)}</span></div>
+      <div class="meta">${ago(c.t)} · MC ${(c.mc || 0).toFixed(0)} SOL${c.buyers ? " · " + c.buyers + " Käufer" : ""}</div></div>
+    <div class="r"><div class="num small ${cls(c.rise)}" style="font-weight:750">${c.rise ? signed(c.rise, 0) + " %" : "&nbsp;"}</div>
+      <span class="tag ${kind}">${esc(c.status)}</span></div></a>`;
 }
 
 function render(d) {
@@ -497,31 +550,29 @@ function render(d) {
   $("modeTxt").textContent = live ? "LIVE" : "Papier";
   $("modePill").classList.toggle("live", live);
   $("liveDot").className = "dot " + (d.feed && d.stream ? "on" : d.feed ? "warn" : "off");
-  $("hdrSub").textContent = `läuft seit ${dur(d.uptime)} · Einsatz ${dec(d.buy_sol, 2)} SOL`;
-  $("balLbl").textContent = live ? "Wallet-Guthaben" : "Spielgeld-Guthaben";
-  $("bal").innerHTML = `${sol(d.balance)}<span>SOL</span>`;
-  const st = d.stats;
-  $("pnlAll").innerHTML = `<span class="${cls(st.pnl)}">${signed(st.pnl)}</span> <span class="dim small">gesamt</span>`;
-  $("pnlDay").innerHTML = `<span class="${cls(d.day_pnl)}">${signed(d.day_pnl)}</span> <span class="dim small">heute</span>`;
-  const hasEq = d.equity && d.equity.length >= 2;
-  $("chart").classList.toggle("hide", !hasEq);
-  if (hasEq && $("t-home").classList.contains("on")) drawChart(d.equity);
 
   const rs = ruleStatus(d), cs = copyStatus(d.copy), ov = overview(d, rs, cs);
-  $("nowCard").className = "card now " + ov.cls;
-  $("nowIc").textContent = ov.ic; $("nowK").textContent = ov.k; $("nowH").textContent = ov.h; $("nowP").textContent = ov.p;
-  $("steps").innerHTML = STEPS.map((s, i) => `<div class="step ${i < rs.step ? "done" : i === rs.step ? "now" + (rs.probe ? " probe" : "") : ""}"><i></i>${s}</div>`).join("");
-  setTag("ruleTag", rs.tag); $("ruleLine").textContent = rs.line;
-  setTag("copyTag", cs.tag); $("copyLine").textContent = cs.line;
+  $("hero").className = "tile hero " + ov.cls;
+  $("orbIc").textContent = ov.ic; $("heroK").textContent = ov.k; $("heroH").textContent = ov.h; $("heroP").textContent = ov.p;
+  $("ruleChip").textContent = rs.chip; $("copyChip").textContent = cs.chip;
   $("pauseBtn").textContent = d.paused ? "▶️ Weiter jagen" : "⏸ Pausieren";
-  $("pauseBtn").className = d.paused ? "acc" : "ghost";
+  $("pauseBtn").className = "hbtn" + (d.paused ? " acc" : "");
   $("aiBadge").querySelector("b")?.remove();
   if (rs.probe || cs.probe) { const b = document.createElement("b"); b.textContent = "🧪"; $("aiBadge").appendChild(b); }
 
+  renderSpeed(d.speed);
+
+  $("balLbl").textContent = live ? "Wallet-Guthaben" : "Spielgeld-Guthaben";
+  $("bal").innerHTML = `${sol(d.balance)}<span>SOL</span>`;
+  const st = d.stats;
+  $("pnlDay").innerHTML = `<span class="${cls(d.day_pnl)}">${signed(d.day_pnl)}</span> <span class="dim small">heute</span>`;
+  $("pnlAll").innerHTML = `<span class="${cls(st.pnl)}">${signed(st.pnl)}</span> <span class="dim small">gesamt</span>`;
+  const hasEq = d.equity && d.equity.length >= 2;
+  $("chart").classList.toggle("hide", !hasEq);
+  if (hasEq && $("t-home").classList.contains("on")) drawChart(d.equity);
   $("kTrades").textContent = fmtN(st.trades);
   $("kWin").textContent = st.trades ? d.winrate + " %" : "–";
   $("kSeen").textContent = st.seen >= 10000 ? dec(st.seen / 1000, 0) + "k" : fmtN(st.seen);
-  $("kSmart").textContent = fmtN(d.learn.smart);
 
   const pos = d.positions;
   $("posCard").classList.toggle("hide", !pos.length);
@@ -536,22 +587,16 @@ function render(d) {
       <div class="scale"><span>SL −${p.sl} %</span><span>Hoch ${signed(p.peak, 0)} %</span><span>TP +${p.tp} %</span></div></div>`;
   }).join("");
 
-  // Zuletzt passiert: gleiche Meldungen zusammenfassen, nur die wichtigsten 4
+  $("coinsMini").innerHTML = d.coins.length ? d.coins.slice(0, 4).map(coinRow).join("") : `<div class="empty">Warte auf neue Coins …</div>`;
+
+  // Zuletzt passiert: gleiche Meldungen zusammenfassen, nur die wichtigsten 3
   const seen = new Set(), ev = [];
-  for (const e of d.events) { const k = e.text.replace(/[\d.,]+/g, "#"); if (seen.has(k)) continue; seen.add(k); ev.push(e); if (ev.length >= 4) break; }
+  for (const e of d.events) { const k = e.text.replace(/[\d.,]+/g, "#"); if (seen.has(k)) continue; seen.add(k); ev.push(e); if (ev.length >= 3) break; }
   $("feedMini").innerHTML = ev.length ? ev.map(e => `<div class="it" style="align-items:flex-start"><div class="tiny dim num" style="width:40px;flex:none;padding-top:2px">${clock(e.t)}</div>
       <div class="grow small" style="word-break:break-word">${esc(e.text.split("\n")[0])}</div></div>`).join("") : `<div class="empty">Noch nichts passiert.</div>`;
 
   $("radarInfo").textContent = `${d.learn.tracking} live · ${d.learn.flowing} mit Handelsdaten`;
-  $("coins").innerHTML = d.coins.length ? d.coins.map(c => {
-    const kind = {buy: "buy", probe: "probe", watch: "watch", skip: "skip"}[c.kind] || "";
-    return `<a class="it" href="https://pump.fun/coin/${esc(c.mint)}" target="_blank" rel="noopener">
-      <div class="av">${esc((c.symbol || "?").slice(0, 4).toUpperCase())}</div>
-      <div class="grow"><div class="sym" style="font-size:15px">${c.smart ? `<span class="tag smart">💎 ${c.smart}</span> ` : ""}${esc(c.symbol)} <span class="dim small" style="font-weight:500">${esc(c.name)}</span></div>
-        <div class="meta">${ago(c.t)} · MC ${(c.mc || 0).toFixed(0)} SOL${c.buyers ? " · " + c.buyers + " Käufer" : ""}</div></div>
-      <div class="r"><div class="num small ${cls(c.rise)}" style="font-weight:700">${c.rise ? signed(c.rise, 0) + " %" : "&nbsp;"}</div>
-        <span class="tag ${kind}">${esc(c.status)}</span></div></a>`;
-  }).join("") : `<div class="empty">Warte auf neue Coins …</div>`;
+  $("coins").innerHTML = d.coins.length ? d.coins.map(coinRow).join("") : `<div class="empty">Warte auf neue Coins …</div>`;
 
   renderCopy(d.copy);
   renderLearn(d);
@@ -567,7 +612,6 @@ function capped(id, rows, n = 5) {
     + `<button class="small more" data-more="${id}">${OPEN[id] ? "weniger" : `alle ${rows.length} zeigen`}</button>`;
 }
 
-const COPY_MODE = {off: ["aus", ""], banned: ["Pause", "skip"], probe: ["Probezeit", "probe"], live: ["aktiv", "buy"]};
 function renderCopy(c) {
   setTag("copyTag2", copyStatus(c).tag);
   $("copyExplain").textContent = "Kauft automatisch mit, sobald eine kopierwürdige Wallet in den ersten 2 Minuten einen neuen Coin kauft. "
@@ -600,11 +644,7 @@ function renderLearn(d) {
   $("recBar").style.width = Math.min(100, L.recs / goal * 100) + "%";
   $("recSub").textContent = L.recs < L.need ? `Lernen startet ab ${fmtN(L.need)} Coins.`
     : `Speicher: ${d.store.durable ? "dauerhaft ✓ – überlebt Neustarts" : "nur bis zum nächsten Neustart"} · bis zu ${fmtN(L.max)} Coins`;
-  const st = $("ruleState");
-  if (L.mode === "live") { st.textContent = "aktiv"; st.className = "tag buy"; }
-  else if (L.mode === "probe") { st.textContent = "Probezeit"; st.className = "tag probe"; }
-  else if (L.mode === "hunt") { st.textContent = "Papier-Jagd"; st.className = "tag watch"; }
-  else { st.textContent = L.tuning ? "lernt …" : "keine"; st.className = "tag"; }
+  setTag("ruleState", ruleStatus(d).tag);
   $("ruleBox").innerHTML = L.rule ? `<div class="rule">${ruleTags(L.rule)}</div>`
     : L.text && L.text.includes("·") ? `<div class="small dim" style="margin-bottom:8px">Bester Kandidat – hat den Test nicht bestanden:</div><div class="rule" style="opacity:.6">${ruleTags(L.text)}</div>`
     : `<div class="empty">Noch keine Regel – ${L.recs < L.need ? "sammle Daten." : esc(L.why || "erste Auswertung läuft bald.")}</div>`;
@@ -639,7 +679,7 @@ function tradeRow(h, probe) {
 function renderTrades(d) {
   let html;
   if (tradeTab === "real") html = d.history.length ? d.history.map(h => tradeRow(h, false)).join("")
-    : `<div class="empty">Noch keine Trades. Der Bot kauft erst, wenn eine Regel Test und Probezeit bestanden hat.</div>`;
+    : `<div class="empty">Noch keine Trades.</div>`;
   else if (tradeTab === "probe") {
     const ps = d.probe_stats;
     html = (ps.trades ? `<div class="note" style="margin:0 0 12px">🧪 ${ps.trades} Probe-Trades · ${ps.wins} Gewinner · Ø ${signed(ps.avg, 1)} % – virtuell, kostet nichts.</div>` : "")
@@ -651,17 +691,16 @@ function renderTrades(d) {
 
 function renderConns(d) {
   const tg = d.telegram, sp = d.speed;
-  const dec = x => Number(x).toFixed(1).replace(".", ",");
   const rows = [
     ["Neue Coins (PumpPortal)", d.feed, d.feed ? "verbunden" : "wartet auf den ersten Coin"],
     ["Handelsstrom (Helius)", d.stream, d.stream ? `${fmtN(d.stream_trades)} Trades empfangen` : "getrennt"],
     ["Tempo", sp && sp.ready, !sp ? "–" : sp.ready
-      ? `Erkennung ${dec(sp.detect)} s + Kauf ${dec(sp.exec)} s · rechnet mit ${dec(sp.used)} s${sp.auto ? "" : " (fest eingestellt)"} · RPC ${sp.rpc_ms} ms`
-      : `misst noch (${sp.samples}/50) · rechnet solange mit ${dec(sp.used)} s`],
+      ? `Erkennung ${dec(sp.detect, 1)} s + Kauf ${dec(sp.exec, 1)} s · rechnet mit ${dec(sp.used, 1)} s · RPC ${sp.rpc_ms} ms`
+      : `misst noch (${sp.samples}/50) · rechnet solange mit ${dec(sp.used, 1)} s`],
     ["Speicher", d.store.durable, d.store.durable ? `${d.store.name} – überlebt Neustarts${d.store.last ? ` · gespeichert vor ${ago(d.store.last)}` : ""}` : "nur Datei – geht beim Neustart verloren"],
     ["Telegram", tg.chat && tg.ok !== false, !tg.token ? "nicht eingerichtet" : tg.ok === false ? "Token ungültig" : tg.chat ? "verbunden" : "schick deinem Bot /start"],
   ];
-  $("conns").innerHTML = rows.map(([n, ok, t]) => `<div class="it"><span class="dot ${ok ? "on" : "warn"}"></span><div class="grow"><div style="font-weight:600">${esc(n)}</div><div class="meta">${esc(t)}</div></div></div>`).join("");
+  $("conns").innerHTML = rows.map(([n, ok, t]) => `<div class="it"><span class="dot ${ok ? "on" : "warn"}"></span><div class="grow"><div style="font-weight:650">${esc(n)}</div><div class="meta">${esc(t)}</div></div></div>`).join("");
 }
 
 // ---------------- Einstellungen
@@ -710,6 +749,7 @@ document.addEventListener("click", async e => {
   catch (err) { toast(err.message); b.disabled = false; }
 });
 $("allLog").onclick = e => { e.preventDefault(); goTab("trades"); document.querySelector('#tradeSeg button[data-k="log"]').click(); };
+$("allCoins").onclick = e => { e.preventDefault(); goTab("ai"); setAiTab("radar"); };
 $("pauseBtn").onclick = async () => { try { await post(D && D.paused ? "/api/resume" : "/api/pause"); load(); } catch (e) { toast(e.message); } };
 $("learnBtn").onclick = async () => { try { await post("/api/learn"); toast("Lernt jetzt – dauert etwas"); load(); } catch (e) { toast(e.message); } };
 $("tgTest").onclick = async () => { try { await post("/api/telegram/test"); toast("Testnachricht gesendet"); } catch (e) { toast(e.message); } };
