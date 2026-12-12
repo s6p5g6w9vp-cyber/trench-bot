@@ -127,6 +127,18 @@ Oracle Cloud „Always Free“ (4 Kerne, 24 GB RAM, dauerhaft 0 €) statt Rende
 * **Copy-Auswertung trade-genau:** Für jede frühe Wallet wird simuliert: Kauf 2 s nach ihr, Ausstieg bei jedem
   Trade geprüft, Verkauf 2 s später.
 
+### ⚡ Tempo: gemessen statt geschätzt (`LATENCY_AUTO`, Standard an)
+* **Messen:** Jeder Trade aus dem Helius-Strom trägt die Blockzeit → der Bot weiß, wie lange Trades bis zu ihm
+  brauchen. Alle 20 s misst er die Antwortzeit von Solana-RPC und PumpPortal. Daraus: Erkennung + Ausführung
+  (+ 0,8 s bis zum Block), vorsichtig (75-%-Wert) und auf 0,5 s aufgerundet. Simulation, Papier und Probe rechnen
+  mit **diesem** Wert – ein schneller Server lernt mit kürzerer Verzögerung, nie schöner als echt.
+  Zu sehen in der App unter *Mehr → Verbindungen → Tempo* und in Telegram `/status`.
+* **Schnellere Entscheidung:** Der Kurs kommt direkt aus dem Handelsstrom statt per RPC-Abfrage; Kurs- und
+  Dev-Abfrage laufen, falls doch nötig, gleichzeitig.
+* **Schnellerer Live-Kauf:** Guthaben wird gleichzeitig mit dem Bauen der Transaktion gelesen (vorher ein
+  Extra-Umweg), die signierte Transaktion geht gleichzeitig an Helius **und** den öffentlichen Solana-RPC
+  (+ `SEND_URLS`), Bestätigung alle 0,4 s statt 1,5 s. Verbindungen werden warm gehalten (kein neuer TLS-Aufbau).
+
 ### Schneller werden – kostenlos
 * **Helius Sender** (für Live-Modus): kostenlos auf allen Plänen, keine Credits; braucht einen Tip
   (ab 0,000005 SOL für den SWQOS-Weg) plus Priority Fee. https://www.helius.dev/docs/sending-transactions/sender

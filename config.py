@@ -32,6 +32,7 @@ class Config:
     MODE: str = "paper"                # paper = Spielgeld, live = echtes Geld
     PRIVATE_KEY: str = ""              # nur für live: Base58-Private-Key einer EIGENEN Bot-Wallet
     RPC_URL: str = ""                  # leer = Helius (wenn Key) sonst öffentlicher Solana-RPC
+    SEND_URLS: str = ""                # live: Transaktion ZUSÄTZLICH an diese RPCs schicken (Komma) – landet schneller
     WSS_URL: str = ""                  # WebSocket für den Handelsstrom (leer = passend zu RPC)
     HELIUS_API_KEY: str = ""           # kostenlos auf helius.dev – deutlich stabiler als der öffentliche RPC
     APP_PASSWORD: str = ""             # Passwort fürs Dashboard (Benutzername egal)
@@ -64,6 +65,7 @@ class Config:
     MAX_RECORDINGS: int = 6000         # so viele fertige Aufzeichnungen behalten
     LATENCY_S: float = 2.0             # Kauf/Verkauf landen so viele Sekunden nach der Entscheidung
                                        # (Simulation + Papier/Probe – so langsam ist ein Gratis-Bot wirklich)
+    LATENCY_AUTO: bool = True          # Verzögerung selbst MESSEN (Erkennung + Netz + Block) statt LATENCY_S
     PROBE_TRADES: int = 8              # neue Regel muss erst so viele virtuelle Probe-Trades bestehen
 
     # --- Copy-Trading (Smart-Money-Wallets automatisch mitkaufen) ---
@@ -118,6 +120,14 @@ class Config:
         return "https://api.mainnet-beta.solana.com"
 
     @property
+    def send_urls(self):
+        """Alle RPCs, an die eine Live-Transaktion gleichzeitig geht (der schnellste gewinnt)."""
+        urls = [self.rpc] + [u.strip() for u in self.SEND_URLS.split(",") if u.strip()]
+        if "api.mainnet-beta.solana.com" not in "".join(urls):
+            urls.append("https://api.mainnet-beta.solana.com")
+        return list(dict.fromkeys(urls))
+
+    @property
     def wss(self):
         if self.WSS_URL:
             return self.WSS_URL
@@ -134,7 +144,7 @@ class Config:
     def public(self):
         """Einstellungen ohne Geheimnisse – fürs Dashboard."""
         hidden = {"PRIVATE_KEY", "HELIUS_API_KEY", "APP_PASSWORD", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID", "RPC_URL",
-                  "WSS_URL", "REDIS_URL", "MIGRATE_FROM"}
+                  "WSS_URL", "REDIS_URL", "MIGRATE_FROM", "SEND_URLS"}
         return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in hidden}
 
 
@@ -142,7 +152,8 @@ class Config:
 EDITABLE = {
     "AUTO_TUNE": ("Strategie", "Lern-Modus", "Bot sucht die Regel selbst und kauft nur, wenn sie sich bewährt hat"),
     "PAPER_HUNT": ("Strategie", "Papier-Jagd", "im Papier-Modus mit der besten Regel handeln, auch wenn sie noch nicht bewiesen ist (nur Spielgeld)"),
-    "LATENCY_S": ("Strategie", "Verzögerung Kauf/Verkauf (s)", "realistisch für Gratis-Server: 2 s"),
+    "LATENCY_AUTO": ("Strategie", "Verzögerung selbst messen", "rechnet mit dem gemessenen Tempo dieses Servers statt mit dem festen Wert"),
+    "LATENCY_S": ("Strategie", "Verzögerung Kauf/Verkauf (s)", "fester Wert, solange noch nicht gemessen ist oder Messen aus ist"),
     "PROBE_TRADES": ("Strategie", "Probe-Trades je neuer Regel", "erst virtuell testen, dann echt kaufen (0 = aus)"),
     "COPY_TRADING": ("Copy-Trading", "Copy-Trading an", "beste Smart-Money-Wallets automatisch mitkaufen"),
     "COPY_PROBE_TRADES": ("Copy-Trading", "Probe-Trades vorher", "erst virtuell testen, dann echt kaufen"),

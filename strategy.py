@@ -13,7 +13,8 @@ CLEAN_TOP = 10.0       # … und kein Halter (außer Dev) mit mehr als 10 % der 
 
 class Flow:
     """Live-Handelsdaten eines Coins (aus dem Handelsstrom)."""
-    __slots__ = ("buys", "sells", "vb", "vs", "buyers", "got", "first", "path", "hold", "early", "dev_sold", "last_mc", "last_t")
+    __slots__ = ("buys", "sells", "vb", "vs", "buyers", "got", "first", "path", "hold", "early", "dev_sold", "last_mc", "last_t",
+                 "last_vs", "last_vt")
 
     def __init__(self):
         self.buys = self.sells = 0
@@ -27,6 +28,7 @@ class Flow:
         self.dev_sold = False
         self.last_mc = 0.0
         self.last_t = 0.0
+        self.last_vs = self.last_vt = 0.0      # Bonding-Curve nach dem letzten Trade (spart eine RPC-Abfrage)
 
     def add(self, ev, t0, dev):
         u = ev["user"]
@@ -48,6 +50,8 @@ class Flow:
             else:
                 self.got[u] = self.got.get(u, 0.0) + ev["sol"]
         self.last_mc, self.last_t = ev["mc"], ev["t"]
+        if ev.get("v_sol") and ev.get("v_tok"):
+            self.last_vs, self.last_vt = ev["v_sol"], ev["v_tok"]
         pt = (round(ev["t"] - t0, 2), round(ev["mc"], 3))
         if self.path and pt[0] - self.path[-1][0] < (0.25 if pt[0] < LATE_AGE else 2.0):
             self.path[-1] = pt                      # mehrere Trades im selben Moment → letzter Kurs zählt

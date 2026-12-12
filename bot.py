@@ -32,6 +32,7 @@ import learn
 import strategy
 from config import EDITABLE, load_config, set_value
 from pump import Curve, PortalFeed, Rpc, fetch_socials
+from speed import Speed, Timer
 from store import FileStore, open_store
 from stream import MultiStream, TradeStream
 from trader import LiveTrader, PaperTrader
@@ -41,6 +42,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("sniper")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLOW_MAX_DELAY = 6.0          # Handelsdaten zählen nur, wenn das Abo spätestens 6 s nach Launch stand
+STREAM_CURVE_MAX_MC = 250.0   # darüber den Kurs per RPC lesen (Curve könnte kurz vor dem Abschluss stehen)
+SPEED_EVERY = 20              # so oft Antwortzeiten messen (hält zugleich die Verbindungen warm)
+PP_PING_URL = "https://pumpportal.fun/api/trade-local"
 REC_KEYS = ("t0", "start", "s", "tp", "dev", "f", "sym")
 TG_COMMANDS = [("status", "Aktueller Stand"), ("trades", "Letzte Trades"), ("regel", "Was der Bot gelernt hat"),
                ("copy", "Copy-Trading & beste Wallets"),
@@ -110,6 +114,9 @@ class Sniper:
         self.portal, self.rpc_stream = portal, rpc_stream
         self.store = store or FileStore(HERE)
         self.virtual = PaperTrader(cfg, 1e12)     # Probe-Trades: gleiche Rechnung wie Papier, ohne Guthaben
+        self.speed = Speed()                      # misst, wie schnell der Bot wirklich ist
+        if getattr(trader, "live", False):
+            trader.speed = self.speed
         self.seen_sigs = {}                       # Trades können aus zwei Quellen kommen
         self.watching = {}
         self.positions = {}
@@ -354,6 +361,11 @@ class Sniper:
             return "Guthaben zu klein"
         return None
 
+    def lat(self):
+        """Verzögerung Entscheidung → Kurs, zu dem wirklich gekauft/verkauft wird (gemessen, sonst eingestellt)."""
+        c = self.cfg
+        return self.speed.latency(c.LATENCY_S) if c.LATENCY_AUTO else c.LATENCY_S
+
     def cost(self):
         """Kosten je Seite (Kauf oder Verkauf) als Anteil – für die Simulation."""
         return self.cfg.FEE_PCT / 100 + self.cfg.PRIORITY_FEE_SOL / max(self.cfg.BUY_SOL, 1e-9)
@@ -380,6 +392,8 @@ class Sniper:
         return pos + [m for m in newest if m not in self.positions]
 
     async def on_trade(self, ev):
+        if ev.get("ts"):
+            self.speed.add_detect(ev.get("t") or time.time(), ev["ts"])
         sig = ev.get("sig")
         if sig:
             if sig in self.seen_sigs:
@@ -445,7 +459,19 @@ class Sniper:
 
     def paper_delay(self, virtual):
         """Papier/Probe: so lange warten, wie ein echter Kauf/Verkauf braucht (sonst wäre Papier zu schön)."""
-        return self.cfg.LATENCY_S if (virtual or not self.trader.live) else 0.0
+        return self.lat() if (virtual or not self.trader.live) else 0.0
+
+    def stream_curve(self, launch):
+        """Aktuelle Bonding Curve aus dem Handelsstrom – nur wenn er den Coin lückenlos verfolgt, sonst None."""
+        tr = self.tracks.get(launch["mint"])
+        if not tr or self.stream is None:
+            return None
+        since = self.stream.covered_since(launch["mint"])
+        fl = tr["flow"]
+        if since is None or since - launch["t0"] > FLOW_MAX_DELAY or not fl.last_vt:
+            return None
+        cv = Curve(fl.last_vs, fl.last_vt)
+        return cv if cv.mc <= STREAM_CURVE_MAX_MC else None
 
     async def fresh_curve(self, launch_or_key):
         key = launch_or_key if isinstance(launch_or_key, str) else launch_or_key["curve"]
@@ -487,12 +513,23 @@ class Sniper:
         if rule.age >= strategy.LATE_AGE and launch["mint"] not in self.tracks:
             self.coin_status(launch, "nicht lange genug überlebt", "skip")
             return
-        now = (await self.rpc.curves([launch["curve"]])).get(launch["curve"]) if rule.age > 0 else start
+        # Schnell: Kurs aus dem Handelsstrom (kein RPC-Umweg); Kurs- und Dev-Abfrage, falls nötig, GLEICHZEITIG
+        now = start if rule.age == 0 else self.stream_curve(launch)
+        f = self.flow_of(launch["mint"])
+        need_dev = (not (f and f["dev_sold"]) and rule.dev and rule.age > 0 and launch["dev_tokens"] > 0
+                    and bool(launch["dev"]))
+        jobs = []
+        if now is None:
+            jobs.append(self.rpc.curves([launch["curve"]]))
+        if need_dev:
+            jobs.append(self.rpc.token_balance(launch["dev"], launch["mint"]))
+        res = await asyncio.gather(*jobs) if jobs else []
+        if now is None:
+            now = res.pop(0).get(launch["curve"])
         f = self.flow_of(launch["mint"])
         dev_ok = not (f and f["dev_sold"])
-        if dev_ok and rule.dev and rule.age > 0 and launch["dev_tokens"] > 0 and launch["dev"]:
-            held = await self.rpc.token_balance(launch["dev"], launch["mint"])
-            dev_ok = held >= launch["dev_tokens"] * 0.5
+        if dev_ok and need_dev:
+            dev_ok = res.pop(0) >= launch["dev_tokens"] * 0.5
         why = strategy.entry(rule, start.mc, now.mc if now else None, now.complete if now else False,
                              dev_ok, self.mid_mc(launch["mint"], rule.age / 2) if rule.trend else None, f)
         if why is None and c.REQUIRE_SOCIALS and not await fetch_socials(self.s, launch["uri"]):
@@ -582,7 +619,7 @@ class Sniper:
         Trade-genau: Kauf zum ersten Kurs LATENCY_S nach der Wallet, Ausstieg bei jedem Trade geprüft,
         Verkauf ebenfalls LATENCY_S später, Gebühren – wie in echt."""
         c, flow = self.cfg, tr["flow"]
-        rule, cost, lat = copy_rule(c), self.cost(), c.LATENCY_S
+        rule, cost, lat = copy_rule(c), self.cost(), self.lat()
         path = learn.path_of({"s": tr["s"], "tp": flow.path})
         for addr, t_first in flow.first.items():
             if t_first > c.COPY_WINDOW or flow.buyers.get(addr, 0.0) < MIN_SPENT:
@@ -761,7 +798,7 @@ class Sniper:
             now = time.time()
             banned = [k for k, v in self.banned.items() if v > now]
             rep = await asyncio.to_thread(learn.optimize, list(self.recordings), self.cost(), c.MIN_RECORDINGS, banned,
-                                          lat=c.LATENCY_S)
+                                          lat=self.lat())
         finally:
             self.tuning = False
         self.report = rep
@@ -967,6 +1004,10 @@ class Sniper:
                  f"Trades: {st['trades']} · Trefferquote: {v['winrate']} % · heute {v['day_pnl']:+.4f} SOL",
                  f"Coins: {st['seen']} gesehen, {L['recs']} aufgezeichnet · Smart-Money: {L['smart']}",
                  f"Offen: {sum(1 for p in v['positions'] if not p['virtual'])}"]
+        sp = v["speed"]
+        if sp["ready"]:
+            lines.append(f"⚡ Tempo: Erkennung {sp['detect']:.1f} s + Ausführung {sp['exec']:.1f} s "
+                         f"→ rechnet mit {sp['used']:.1f} s")
         cp = v["copy"]
         cmode = {"off": "aus", "banned": "Pause (Notbremse)", "live": "aktiv ✅",
                  "probe": f"Probezeit {cp['probe']['n']}/{cp['probe']['need']}"}[cp["mode"]]
@@ -1092,6 +1133,25 @@ class Sniper:
         if self.rpc_stream:
             await self.rpc_stream.run(self.stream_wanted, self.on_trade, self.stop)
 
+    async def speed_loop(self):
+        """Antwortzeiten messen – und dabei die Verbindungen zu RPC und PumpPortal warm halten,
+        damit ein Kauf keinen neuen Verbindungsaufbau (TLS) abwarten muss."""
+        while not self.stop.is_set():
+            try:
+                t = Timer()
+                await self.rpc.call("getSlot", [{"commitment": "processed"}], retries=0)
+                self.speed.add_rpc(t())
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                t = Timer()
+                async with self.s.head(PP_PING_URL, timeout=aiohttp.ClientTimeout(total=5)) as r:
+                    await r.read()
+                self.speed.add_pp(t())
+            except Exception:  # noqa: BLE001
+                pass
+            await asyncio.sleep(SPEED_EVERY)
+
     async def housekeeping(self):
         last_ping = last_full = time.time()
         while not self.stop.is_set():
@@ -1171,7 +1231,7 @@ class Sniper:
                 "store": {"name": self.store.name, "durable": self.store.durable,
                           "last": self.last_save or None},
                 "telegram": {"token": bool(self.cfg.TELEGRAM_TOKEN), "chat": bool(self.tg_chat), "ok": self.tg_ok},
-                "rpc_calls": self.rpc.calls}
+                "rpc_calls": self.rpc.calls, "speed": self.speed.view(self.cfg.LATENCY_S, self.cfg.LATENCY_AUTO)}
 
     def copy_view(self):
         cp, c = self.copy, self.cfg
@@ -1372,7 +1432,8 @@ async def migrate(session, cfg, store):
 
 async def main():
     cfg = load_config()
-    async with aiohttp.ClientSession() as session:
+    connector = aiohttp.TCPConnector(keepalive_timeout=75, ttl_dns_cache=600, limit=100)
+    async with aiohttp.ClientSession(connector=connector) as session:
         rpc = Rpc(session, cfg.rpc)
         if cfg.live:
             trader = LiveTrader(cfg, session, rpc)
@@ -1401,7 +1462,8 @@ async def main():
             except NotImplementedError:   # Windows
                 pass
         tasks = [asyncio.ensure_future(x) for x in (bot.feed(), bot.trade_stream(), bot.monitor(), bot.recorder(),
-                                                     bot.tuner(), bot.housekeeping(), bot.telegram_loop())]
+                                                     bot.tuner(), bot.housekeeping(), bot.telegram_loop(),
+                                                     bot.speed_loop())]
         await bot.stop.wait()
         log.info("Beende … speichere alles (offene Trades bleiben in der Wallet, falls live)")
         try:

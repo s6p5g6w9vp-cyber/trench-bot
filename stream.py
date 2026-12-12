@@ -37,11 +37,12 @@ def decode_trade(raw: bytes):
     sol, tok = struct.unpack_from("<QQ", raw, 40)
     is_buy = raw[56] == 1
     user = b58(raw[57:89])
-    _ts, vsol, vtok = struct.unpack_from("<qQQ", raw, 89)
+    ts, vsol, vtok = struct.unpack_from("<qQQ", raw, 89)
     if not vtok:
         return None
     return {"mint": mint, "buy": is_buy, "sol": sol / 1e9, "tokens": tok / 1e6, "user": user,
-            "mc": (vsol / 1e9) / (vtok / 1e6) * SUPPLY, "v_sol": vsol / 1e9, "v_tok": vtok / 1e6}
+            "mc": (vsol / 1e9) / (vtok / 1e6) * SUPPLY, "v_sol": vsol / 1e9, "v_tok": vtok / 1e6,
+            "ts": ts}
 
 
 def trades_from_logs(logs):

@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import logging
+import time
 
 import aiohttp
 
@@ -35,18 +36,25 @@ class PaperTrader:
 
 
 class LiveTrader:
-    """Echte Trades. Die Transaktion baut PumpPortal, signiert wird LOKAL mit deinem Key."""
+    """Echte Trades. Die Transaktion baut PumpPortal, signiert wird LOKAL mit deinem Key.
+
+    Auf Tempo gebaut: Guthaben wird GLEICHZEITIG mit dem Bauen der Transaktion gelesen (kein Extra-Umweg vorher),
+    die signierte Transaktion geht gleichzeitig an mehrere RPCs (der schnellste gewinnt), Bestätigung wird alle
+    0,4 s geprüft."""
     live = True
 
     def __init__(self, cfg, session: aiohttp.ClientSession, rpc):
         from solders.keypair import Keypair  # nur für live nötig
+        from pump import Rpc
         self.cfg, self.s, self.rpc = cfg, session, rpc
         self.kp = Keypair.from_base58_string(cfg.PRIVATE_KEY.strip())
         self.pubkey = str(self.kp.pubkey())
         self.balance = 0.0
+        self.speed = None                     # wird vom Bot gesetzt (misst Entscheidung → abgeschickt)
+        self.senders = [rpc] + [Rpc(session, u) for u in cfg.send_urls if u != rpc.url]
+        self._bg = set()
 
-    async def _trade(self, action, mint, amount, in_sol, pool):
-        from solders.transaction import VersionedTransaction
+    async def _build(self, action, mint, amount, in_sol, pool):
         body = {"publicKey": self.pubkey, "action": action, "mint": mint, "amount": amount,
                 "denominatedInSol": "true" if in_sol else "false", "slippage": self.cfg.SLIPPAGE_PCT,
                 "priorityFee": self.cfg.PRIORITY_FEE_SOL, "pool": pool}
@@ -54,22 +62,59 @@ class LiveTrader:
             raw = await r.read()
             if r.status != 200:
                 raise RuntimeError(f"PumpPortal {r.status}: {raw[:200]!r}")
+        return raw
+
+    async def _balance(self):
+        try:
+            return await self.rpc.sol_balance(self.pubkey)
+        except Exception:  # noqa: BLE001
+            return self.balance
+
+    async def _send(self, tx_b64):
+        """An alle RPCs gleichzeitig schicken; fertig, sobald der erste sie angenommen hat."""
+        tasks = [asyncio.create_task(r.send(tx_b64)) for r in self.senders]
+        err = None
+        for fut in asyncio.as_completed(tasks):
+            try:
+                sig = await fut
+            except Exception as e:  # noqa: BLE001
+                err = err or e
+                continue
+            if sig:
+                for t in tasks:               # die anderen laufen im Hintergrund zu Ende (schadet nicht)
+                    if not t.done():
+                        self._bg.add(t)
+                        t.add_done_callback(self._done)
+                return sig
+        raise RuntimeError(f"Transaktion von keinem RPC angenommen: {err}")
+
+    def _done(self, t):
+        self._bg.discard(t)
+        if not t.cancelled():
+            t.exception()                     # Fehler der langsameren RPCs bewusst ignorieren
+
+    async def _trade(self, action, mint, amount, in_sol, pool):
+        """→ (Signatur, Guthaben direkt vor dem Trade)"""
+        from solders.transaction import VersionedTransaction
+        t0 = time.perf_counter()
+        raw, before = await asyncio.gather(self._build(action, mint, amount, in_sol, pool), self._balance())
         unsigned = VersionedTransaction.from_bytes(raw)
         signed = VersionedTransaction(unsigned.message, [self.kp])
-        sig = await self.rpc.send(base64.b64encode(bytes(signed)).decode())
+        sig = await self._send(base64.b64encode(bytes(signed)).decode())
+        if self.speed is not None:
+            self.speed.add_live(time.perf_counter() - t0)
         if not await self.rpc.confirmed(sig):
             raise RuntimeError(f"Transaktion nicht bestätigt: {sig}")
-        return sig
+        return sig, before
 
     async def buy(self, mint, sol, curve):
-        before = await self.rpc.sol_balance(self.pubkey)
-        sig = await self._trade("buy", mint, sol, True, "pump")
+        sig, before = await self._trade("buy", mint, sol, True, "pump")
         tokens = 0.0
-        for _ in range(10):                       # Bestand kann kurz verzögert sichtbar sein
+        for _ in range(20):                       # Bestand kann kurz verzögert sichtbar sein
             tokens = await self.rpc.token_balance(self.pubkey, mint)
             if tokens > 0:
                 break
-            await asyncio.sleep(1)
+            await asyncio.sleep(0.5)
         after = await self.rpc.sol_balance(self.pubkey)
         self.balance = after
         if tokens <= 0:
@@ -77,9 +122,8 @@ class LiveTrader:
         return tokens, max(before - after, sol), sig
 
     async def sell(self, mint, tokens, curve):
-        before = await self.rpc.sol_balance(self.pubkey)
         # "auto" verkauft auch, wenn der Coin schon von der Curve auf PumpSwap gewechselt ist
-        sig = await self._trade("sell", mint, "100%", False, "auto")
+        sig, before = await self._trade("sell", mint, "100%", False, "auto")
         after = await self.rpc.sol_balance(self.pubkey)
         self.balance = after
         return max(after - before, 0.0), sig

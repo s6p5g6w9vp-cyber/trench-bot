@@ -650,10 +650,14 @@ function renderTrades(d) {
 }
 
 function renderConns(d) {
-  const tg = d.telegram;
+  const tg = d.telegram, sp = d.speed;
+  const dec = x => Number(x).toFixed(1).replace(".", ",");
   const rows = [
     ["Neue Coins (PumpPortal)", d.feed, d.feed ? "verbunden" : "wartet auf den ersten Coin"],
     ["Handelsstrom (Helius)", d.stream, d.stream ? `${fmtN(d.stream_trades)} Trades empfangen` : "getrennt"],
+    ["Tempo", sp && sp.ready, !sp ? "–" : sp.ready
+      ? `Erkennung ${dec(sp.detect)} s + Kauf ${dec(sp.exec)} s · rechnet mit ${dec(sp.used)} s${sp.auto ? "" : " (fest eingestellt)"} · RPC ${sp.rpc_ms} ms`
+      : `misst noch (${sp.samples}/50) · rechnet solange mit ${dec(sp.used)} s`],
     ["Speicher", d.store.durable, d.store.durable ? `${d.store.name} – überlebt Neustarts${d.store.last ? ` · gespeichert vor ${ago(d.store.last)}` : ""}` : "nur Datei – geht beim Neustart verloren"],
     ["Telegram", tg.chat && tg.ok !== false, !tg.token ? "nicht eingerichtet" : tg.ok === false ? "Token ungültig" : tg.chat ? "verbunden" : "schick deinem Bot /start"],
   ];

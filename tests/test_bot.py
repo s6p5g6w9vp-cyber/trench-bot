@@ -543,6 +543,54 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.bot.rule_state(), (None, None))
         self.bot.trader.live = False
 
+    async def test_decision_reads_price_from_stream_not_rpc(self):
+        calls = []
+        orig = self.rpc.curves
+
+        async def counting(keys):
+            calls.append(keys)
+            return await orig(keys)
+        self.rpc.curves = counting
+        self.cfg.WATCH_SECONDS = 1
+        la = launch_from_msg(msg())
+        await self.bot.on_launch(la)
+        self.stream.sub_t["MINT1"] = la["t0"] + 0.5
+        await self.bot.on_trade(trade("MINT1", "U1", True, 1.0, pumped(START, 1)))
+        self.rpc.curve["CURVE1"] = pumped(START, 50)          # RPC hätte einen anderen Kurs
+        await asyncio.sleep(1.1)
+        self.assertIn("MINT1", self.bot.positions)
+        self.assertEqual(calls, [])                           # kein RPC-Umweg vor dem Kauf
+        self.assertAlmostEqual(self.bot.positions["MINT1"].entry_mc, pumped(START, 1).mc, places=3)
+        # ohne lückenlosen Handelsstrom: weiterhin per RPC
+        la2 = launch_from_msg(msg(mint="M2", bondingCurveKey="C2", symbol="B", name="B"))
+        self.rpc.curve["C2"] = pumped(START, 2)
+        await self.bot.on_launch(la2)
+        await asyncio.sleep(1.1)
+        self.assertEqual(calls, [["C2"]])
+        self.assertIn("M2", self.bot.positions)
+
+    async def test_measured_speed_sets_simulation_delay(self):
+        self.cfg.LATENCY_S = 2.0
+        self.assertEqual(self.bot.lat(), 2.0)                 # noch nichts gemessen → eingestellter Wert
+        block = int(time.time()) - 5
+        for i in range(60):                                   # Trades kommen 0,4 s nach dem Block an
+            ev = trade("X", f"U{i}", True, 0.1, START, t=block + 0.9)   # Blockzeit hat nur ganze Sekunden
+            await self.bot.on_trade(dict(ev, ts=block, sig=f"s{i}"))
+        for _ in range(6):
+            self.bot.speed.add_rpc(0.3)
+            self.bot.speed.add_pp(0.3)
+        det, ex = self.bot.speed.parts()
+        self.assertAlmostEqual(det, 0.4, places=3)
+        self.assertAlmostEqual(ex, 0.3 + 0.15 + 0.3 + 0.8, places=3)
+        self.assertEqual(self.bot.lat(), 2.0)                 # 1,95 s → vorsichtig auf 2,0 aufgerundet
+        for _ in range(100):
+            self.bot.speed.add_rpc(0.02)
+            self.bot.speed.add_pp(0.02)
+        self.assertEqual(self.bot.lat(), 1.5)                 # schnellerer Server → kürzere Verzögerung
+        self.cfg.LATENCY_AUTO = False
+        self.assertEqual(self.bot.lat(), 2.0)
+        self.assertIn("speed", self.bot.view())
+
     async def test_same_trade_from_two_sources_counts_once(self):
         la = launch_from_msg(msg())
         await self.bot.on_launch(la)
@@ -675,6 +723,66 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(b2.tg_chat, "555")
         finally:
             await srv.close()
+
+class TestLiveTraderSpeed(unittest.IsolatedAsyncioTestCase):
+    async def test_sends_to_all_rpcs_first_answer_wins(self):
+        from solders.hash import Hash
+        from solders.keypair import Keypair
+        from solders.message import MessageV0
+        from solders.system_program import TransferParams, transfer
+        from solders.transaction import VersionedTransaction
+        from trader import LiveTrader
+
+        kp = Keypair()
+        ix = transfer(TransferParams(from_pubkey=kp.pubkey(), to_pubkey=Keypair().pubkey(), lamports=1))
+        raw = bytes(VersionedTransaction(MessageV0.try_compile(kp.pubkey(), [ix], [], Hash.default()), [kp]))
+        order = []
+
+        class R:
+            def __init__(self, name, delay, fail=False):
+                self.name, self.delay, self.fail, self.url = name, delay, fail, name
+
+            async def send(self, tx):
+                await asyncio.sleep(self.delay)
+                order.append(self.name)
+                if self.fail:
+                    raise RuntimeError("abgelehnt")
+                return "SIG"
+
+            async def sol_balance(self, _owner):
+                order.append("balance")
+                return 1.0
+
+            async def confirmed(self, sig):
+                return True
+
+        main = R("helius", 0.05)
+        t = LiveTrader.__new__(LiveTrader)
+        t.cfg, t.kp, t.pubkey, t.balance, t.rpc, t._bg = Config(), kp, str(kp.pubkey()), 0.5, main, set()
+        t.senders = [main, R("public", 0.0, fail=True), R("extra", 0.01)]
+        from speed import Speed
+        t.speed = Speed()
+
+        async def build(*_a):
+            await asyncio.sleep(0.02)
+            order.append("build")
+            return raw
+        t._build = build
+        sig, before = await t._trade("buy", "MINT", 0.05, True, "pump")
+        self.assertEqual((sig, before), ("SIG", 1.0))
+        self.assertLess(order.index("balance"), order.index("build"))   # Guthaben parallel, nicht vorher extra
+        self.assertEqual(order[-1], "extra")                            # schnellster Erfolg zählt sofort
+        self.assertEqual(len(t.speed.live), 1)
+        self.assertLess(t.speed.live[0], 0.05)
+        await asyncio.sleep(0.06)                                       # langsamer RPC läuft im Hintergrund aus
+        self.assertEqual(t._bg, set())
+
+    def test_send_urls(self):
+        c = Config(HELIUS_API_KEY="k", SEND_URLS="https://a.example, https://a.example")
+        self.assertEqual(len(c.send_urls), 3)
+        self.assertIn("https://api.mainnet-beta.solana.com", c.send_urls)
+        self.assertNotIn("SEND_URLS", c.public())
+
 
 if __name__ == "__main__":
     unittest.main()
