@@ -139,6 +139,13 @@ def manual_rule(cfg):
                 cfg.TAKE_PROFIT_PCT, cfg.TRAIL_PCT, cfg.TRAIL_START_PCT, cfg.MAX_HOLD_SECONDS, cfg.MIN_SMART)
 
 
+def snipe_rule(cfg):
+    """Sofort-Sniper: sofort beim Launch kaufen, kein Filter auf Kurs/Käufer, schneller Ausstieg."""
+    return Rule(age=0, min_rise=-100, max_rise=1e9, max_mc=1e9, dev=False, trend=False, min_buyers=0,
+                min_bp=0.0, clean=False, sl=cfg.SNIPE_SL, tp=cfg.SNIPE_TP, trail=0.0, trail_start=0.0,
+                hold=int(cfg.SNIPE_HOLD))
+
+
 def prefilter(cfg, launch):
     """Sofort beim Launch: Grund zum Ignorieren (str) oder None."""
     text = f"{launch['name']} {launch['symbol']}".lower()

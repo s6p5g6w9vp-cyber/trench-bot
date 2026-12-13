@@ -155,6 +155,10 @@ class Sniper:
         if notify:
             self._spawn(self.telegram(text))
 
+    def loud(self):
+        """Sofort-Sniper mit Spielgeld handelt hunderte Coins pro Stunde – das nicht alles nach Telegram schicken."""
+        return not (self.cfg.SNIPE_ALL and not self.trader.live)
+
     @staticmethod
     def _spawn(coro):
         try:
@@ -308,7 +312,10 @@ class Sniper:
         return r
 
     def rule_state(self):
-        """(Regel, 'live' | 'probe' | 'hunt') oder (None, None). 'hunt' = Papier-Jagd mit unbewiesener Regel."""
+        """(Regel, 'live' | 'probe' | 'hunt' | 'snipe') oder (None, None). 'hunt' = Papier-Jagd mit unbewiesener
+        Regel, 'snipe' = Sofort-Sniper (jeder Coin)."""
+        if self.cfg.SNIPE_ALL:
+            return strategy.snipe_rule(self.cfg), "snipe"
         r = self.rule()
         if r is None:
             h = self.hunt_rule()
@@ -329,18 +336,19 @@ class Sniper:
             why = (self.report or {}).get("why") or "noch keine Auswertung"
             return f"Lern-Modus: keine bewährte Regel – {why}"
         probe = mode == "probe"
+        free = mode == "snipe" and not self.trader.live      # Sofort-Sniper mit Spielgeld: ohne Mengen-Limits
         if not probe:
             if self.day != utc_day():
                 self.day, self.day_pnl = utc_day(), 0.0
             if self.day_pnl <= -c.DAILY_LOSS_LIMIT_SOL:
                 return "Tagesverlust-Limit erreicht"
-        if sum(1 for p in self.positions.values() if p.virtual == probe) >= c.MAX_OPEN:
+        if not free and sum(1 for p in self.positions.values() if p.virtual == probe) >= c.MAX_OPEN:
             return "max. offene Trades"
         times = self.probe_times if probe else self.buy_times
         now = time.time()
         while times and now - times[0] > 3600:
             times.popleft()
-        if len(times) >= c.MAX_BUYS_PER_HOUR:
+        if not free and len(times) >= c.MAX_BUYS_PER_HOUR:
             return "max. Käufe pro Stunde"
         if not probe and self.trader.balance < c.BUY_SOL + c.PRIORITY_FEE_SOL:
             return "Guthaben zu klein"
@@ -555,10 +563,12 @@ class Sniper:
             return
         self.coin_status(launch, "gekauft", "buy")
         tag = "📄" if not self.trader.live else "💰"
-        if self.rule() is None:
+        if self.cfg.SNIPE_ALL:
+            tag += " ⚡ Sofort ·"
+        elif self.rule() is None:
             tag = "📄 Papier-Jagd ·"
         self.event(f"{tag} KAUF {launch['symbol']} für {cost:.4f} SOL · MC {curve.mc:.0f} SOL\n"
-                   f"https://pump.fun/coin/{launch['mint']}", notify=True)
+                   f"https://pump.fun/coin/{launch['mint']}", notify=self.loud())
         self.save()
 
     # ------------------------------------------------------------ Aufzeichnen & Lernen
@@ -785,8 +795,8 @@ class Sniper:
         self.day_pnl += pnl
         self.history.appendleft(entry)
         self.event(f"{'✅' if pnl > 0 else '❌'} VERKAUF {p.symbol}: {why} · "
-                   f"{pnl:+.4f} SOL ({pct:+.1f} %)", notify=True)
-        if self.cfg.AUTO_TUNE:
+                   f"{pnl:+.4f} SOL ({pct:+.1f} %)", notify=self.loud())
+        if self.cfg.AUTO_TUNE and not self.cfg.SNIPE_ALL:
             self.guard(p.rule_key, p.entry_key, pnl / p.cost if p.cost else 0)
         self.save()
 
@@ -1055,6 +1065,8 @@ class Sniper:
                           "last": self.last_save or None},
                 "telegram": {"token": bool(self.cfg.TELEGRAM_TOKEN), "chat": bool(self.tg_chat), "ok": self.tg_ok,
                              "conflict": self.tg_conflict},
+                "snipe": {"on": self.cfg.SNIPE_ALL, "tp": self.cfg.SNIPE_TP, "sl": self.cfg.SNIPE_SL,
+                          "hold": self.cfg.SNIPE_HOLD},
                 "rpc_calls": self.rpc.calls, "speed": self.speed.view(self.cfg.LATENCY_S, self.cfg.LATENCY_AUTO)}
 
     def settings_view(self):

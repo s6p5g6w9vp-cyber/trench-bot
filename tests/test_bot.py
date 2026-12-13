@@ -158,7 +158,7 @@ class TestCurveAndStream(unittest.TestCase):
 
 class TestStrategy(unittest.TestCase):
     def setUp(self):
-        self.cfg = Config()
+        self.cfg = Config(SNIPE_ALL=False)
 
     def test_prefilter(self):
         self.assertIsNone(strategy.prefilter(self.cfg, launch_from_msg(msg())))
@@ -306,7 +306,7 @@ class TestLearn(unittest.TestCase):
 # ====================================================================== Bot
 class TestSniper(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.cfg = Config(AUTO_TUNE=False, WATCH_SECONDS=0, MIN_RISE_PCT=0, POLL_SECONDS=0.01, MAX_OPEN=2, LATENCY_S=0)
+        self.cfg = Config(AUTO_TUNE=False, SNIPE_ALL=False, WATCH_SECONDS=0, MIN_RISE_PCT=0, POLL_SECONDS=0.01, MAX_OPEN=2, LATENCY_S=0)
         self.rpc = FakeRpc()
         self.stream = FakeStream()
         self.store = MemoryStore()
@@ -326,6 +326,29 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("MINT1", self.bot.positions)
         self.assertIn("Take-Profit", self.bot.history[0]["why"])
         self.assertEqual(self.bot.coin_ix["MINT1"]["kind"], "buy")
+
+    async def test_snipe_all_buys_every_coin_and_sells_fast(self):
+        self.cfg.SNIPE_ALL, self.cfg.AUTO_TUNE, self.cfg.SNIPE_HOLD = True, True, 0
+        for i in range(5):                                        # mehr als MAX_OPEN=2: Spielgeld ohne Limit
+            await self.bot.on_launch(launch_from_msg(msg(mint=f"S{i}", bondingCurveKey=f"SC{i}", symbol=f"S{i}",
+                                                         name=f"Snipe{i}")))
+        await self.settle()
+        self.assertEqual(len(self.bot.positions), 5)
+        self.assertEqual(self.bot.view()["learn"]["mode"], "snipe")
+        for i in range(5):
+            self.rpc.curve[f"SC{i}"] = START
+        await self.bot.tick()                                     # Haltedauer 0 s → sofort verkaufen
+        await self.settle()
+        self.assertEqual(len(self.bot.positions), 0)
+        self.assertEqual(self.bot.stats["trades"], 5)
+        self.assertFalse(self.bot.banned)                          # Notbremse sperrt den Sofort-Sniper nicht
+
+    async def test_snipe_all_live_keeps_limits(self):
+        self.cfg.SNIPE_ALL = True
+        self.bot.trader.live = True
+        for i in range(4):
+            self.bot.positions[f"X{i}"] = type("P", (), {"virtual": False})()
+        self.assertEqual(self.bot.why_not_buy(), "max. offene Trades")
 
     async def test_instant_stop_loss_on_trade(self):
         await self.bot.on_launch(launch_from_msg(msg()))
@@ -596,7 +619,7 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         self.bot.change_setting("BUY_SOL", "0.05")
         self.bot.tg_chat = "777"
         await self.bot.flush()
-        cfg2 = Config()
+        cfg2 = Config(SNIPE_ALL=False)
         b2 = bot.Sniper(cfg2, None, self.rpc, PaperTrader(cfg2, 1.0), store=self.store)
         await b2.restore()
         self.assertEqual(len(b2.recordings), 1)

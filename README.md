@@ -112,6 +112,13 @@ Oracle Cloud „Always Free“ (4 Kerne, 24 GB RAM, dauerhaft 0 €) statt Rende
 * **Sofort-Snipe:** Einstiegszeitpunkte jetzt 2, 5, 10, 20, 30 und 60 s nach dem Start. Die Handelsdaten werden
   per Timer genau zu diesen Zeitpunkten eingefroren.
 
+### ⚡ Sofort-Sniper (`SNIPE_ALL`, Standard an)
+Kauft **jeden** neuen Coin, der die Filter (Blacklist, Dev-Kauf) besteht, direkt beim Launch, ohne Regel und ohne
+RPC-Umweg. Er verkauft sofort bei `SNIPE_TP` (+30 %), `SNIPE_SL` (−15 %) oder nach `SNIPE_HOLD` (20 s). Jeder Trade
+aus dem Handelsstrom löst die Prüfung sofort aus. Mit Spielgeld gibt es keine Mengen-Limits; mit echtem Geld gelten
+Max. offene Trades, Käufe pro Stunde und Tagesverlust. In der App unter Einstellungen → Sofort-Sniper abschaltbar,
+dann gilt wieder die gelernte Regel.
+
 ### ⚡ Tempo: gemessen statt geschätzt (`LATENCY_AUTO`, Standard an)
 * **Messen:** Jeder Trade aus dem Helius-Strom trägt die Blockzeit → der Bot weiß, wie lange Trades bis zu ihm
   brauchen. Alle 20 s misst er die Antwortzeit von Solana-RPC und PumpPortal. Daraus: Erkennung + Ausführung

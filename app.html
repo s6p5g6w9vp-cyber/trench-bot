@@ -456,6 +456,7 @@ function shortWhy(w) {
 }
 function ruleStatus(d) {
   const L = d.learn;
+  if (L.mode === "snipe") return {chip: "alle ⚡", tag: ["Sofort-Sniper", "buy"], snipe: true, go: !d.blocked};
   if (!L.auto) return {chip: "feste Regel", tag: ["feste Regel", "watch"], go: !d.blocked};
   if (L.recs < L.need) return {chip: `${Math.min(99, Math.round(L.recs / L.need * 100))} % Daten`, tag: ["sammelt", ""]};
   if (L.mode === "probe") return {chip: `Probe ${L.probe.n}/${L.probe.need}`, tag: [`Probe ${L.probe.n}/${L.probe.need}`, "probe"], probe: true};
@@ -471,6 +472,8 @@ function overview(d, rs) {
     p: "Offene Trades werden normal verkauft. Lernen läuft weiter."};
   if (d.feed === false && d.stream === false) return {cls: "pause", ic: "📡", k: "OFFLINE", h: "Keine Verbindung zu pump.fun",
     p: "Der Bot verbindet sich automatisch neu. Unter Einstellungen → Verbindungen siehst du, was fehlt."};
+  if (rs.snipe && rs.go) return {cls: "go", ic: "⚡", k: "SOFORT-SNIPER", h: `Kauft jeden neuen Coin mit ${real}`,
+    p: `Direkt beim Launch, verkauft bei +${d.snipe.tp} % / −${d.snipe.sl} % oder nach ${d.snipe.hold} s.`};
   if (rs.go) {
     const paper = rs.hunt;
     return {cls: paper ? "hunt" : "go", ic: "🎯", k: paper ? "PAPIER-JAGD" : "AUF DER JAGD", h: `Kauft automatisch mit ${real}`,

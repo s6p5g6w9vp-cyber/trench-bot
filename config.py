@@ -68,6 +68,12 @@ class Config:
     LATENCY_AUTO: bool = True          # Verzögerung selbst MESSEN (Erkennung + Netz + Block) statt LATENCY_S
     PROBE_TRADES: int = 8              # neue Regel muss erst so viele virtuelle Probe-Trades bestehen
 
+    # --- Sofort-Sniper: JEDEN Coin direkt beim Launch kaufen und schnell wieder verkaufen ---
+    SNIPE_ALL: bool = True             # an = keine Regel, jeder Coin (nach Filtern) wird sofort gekauft
+    SNIPE_TP: float = 30.0             # Take-Profit +x %
+    SNIPE_SL: float = 15.0             # Stop-Loss −x %
+    SNIPE_HOLD: int = 20               # spätestens nach x Sekunden verkaufen
+
     GUARD_TRADES: int = 6              # Notbremse: nach so vielen Papier-/Live-Trades mit einer Regel …
     BAN_HOURS: float = 6.0             # … und Verlust wird die Regel so lange gesperrt
     COPYCAT_HOURS: float = 3.0         # Coin mit gleichem Namen/Symbol so lange nicht nochmal kaufen
@@ -139,6 +145,10 @@ class Config:
 
 # In der App änderbar (ohne Neustart). Gruppe, Beschriftung, Erklärung
 EDITABLE = {
+    "SNIPE_ALL": ("Sofort-Sniper", "Jeden Coin sofort kaufen", "ohne Regel: kauft jeden neuen Coin direkt beim Launch und verkauft schnell wieder. Mit Spielgeld unbegrenzt, mit echtem Geld gelten die Risiko-Limits"),
+    "SNIPE_TP": ("Sofort-Sniper", "Take-Profit (%)", "verkaufen ab diesem Gewinn"),
+    "SNIPE_SL": ("Sofort-Sniper", "Stop-Loss (%)", "verkaufen ab diesem Verlust"),
+    "SNIPE_HOLD": ("Sofort-Sniper", "Max. Haltedauer (s)", "spätestens dann verkaufen"),
     "AUTO_TUNE": ("Strategie", "Lern-Modus", "Bot sucht die Regel selbst und kauft nur, wenn sie sich bewährt hat"),
     "PAPER_HUNT": ("Strategie", "Papier-Jagd", "im Papier-Modus mit der besten Regel handeln, auch wenn sie noch nicht bewiesen ist (nur Spielgeld)"),
     "LATENCY_AUTO": ("Strategie", "Verzögerung selbst messen", "rechnet mit dem gemessenen Tempo dieses Servers statt mit dem festen Wert"),
