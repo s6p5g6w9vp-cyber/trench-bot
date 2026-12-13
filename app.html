@@ -309,7 +309,7 @@
     <div class="tile"><div class="th">📡 Radar – neue Coins <span class="x tiny" id="radarInfo" style="margin-left:auto"></span></div>
       <div class="list" id="coins"></div></div>
 
-    <div class="tile"><div class="th"><span class="grow">🧠 Strategie</span><span id="ruleState" class="tag"></span></div>
+    <div class="tile" id="stratCard"><div class="th"><span class="grow">🧠 Strategie</span><span id="ruleState" class="tag"></span></div>
       <div class="row"><b class="num grow small" id="recTxt">–</b><span class="small dim" id="trackTxt"></span></div>
       <div class="prog"><i id="recBar" style="width:0"></i></div>
       <div class="small dim" id="recSub"></div>
@@ -535,6 +535,7 @@ function render(d) {
   if (rs.probe) { const b = document.createElement("b"); b.textContent = "🧪"; $("aiBadge").appendChild(b); }
 
   renderSpeed(d.speed);
+  $("stratCard").classList.toggle("hide", !!(d.snipe && d.snipe.on));   // Sofort-Sniper lernt nicht
 
   $("balLbl").textContent = live ? "Wallet-Guthaben" : "Spielgeld-Guthaben";
   $("bal").innerHTML = `${sol(d.balance)}<span>SOL</span>`;

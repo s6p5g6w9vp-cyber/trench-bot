@@ -116,7 +116,9 @@ Oracle Cloud „Always Free“ (4 Kerne, 24 GB RAM, dauerhaft 0 €) statt Rende
 Kauft **jeden** neuen Coin, der die Filter (Blacklist, Dev-Kauf) besteht, direkt beim Launch, ohne Regel und ohne
 RPC-Umweg. Er verkauft sofort bei `SNIPE_TP` (+30 %), `SNIPE_SL` (−15 %) oder nach `SNIPE_HOLD` (20 s). Jeder Trade
 aus dem Handelsstrom löst die Prüfung sofort aus. Mit Spielgeld gibt es keine Mengen-Limits; mit echtem Geld gelten
-Max. offene Trades, Käufe pro Stunde und Tagesverlust. In der App unter Einstellungen → Sofort-Sniper abschaltbar,
+Max. offene Trades, Käufe pro Stunde und Tagesverlust. Im Sofort-Sniper zeichnet der Bot nichts auf und lernt nicht (kein Hintergrund-RPC, keine
+Rechenlast, die den Kauf bremst). Live: Bestand und Guthaben nach dem Kauf gleichzeitig gelesen, Verkauf direkt über
+die Bonding Curve. In der App unter Einstellungen → Sofort-Sniper abschaltbar,
 dann gilt wieder die gelernte Regel.
 
 ### ⚡ Tempo: gemessen statt geschätzt (`LATENCY_AUTO`, Standard an)

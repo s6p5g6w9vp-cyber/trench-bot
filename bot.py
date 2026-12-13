@@ -411,7 +411,8 @@ class Sniper:
             self.stats["filtered"] += 1
             self.coin_status(launch, why, "skip")
             return
-        if len(self.tracks) < self.cfg.MAX_TRACK:
+        # Sofort-Sniper: nichts aufzeichnen (spart RPC, Speicher und Rechenzeit – der Kauf hat Vorrang)
+        if not self.cfg.SNIPE_ALL and len(self.tracks) < self.cfg.MAX_TRACK:
             self.tracks[launch["mint"]] = {"launch": launch, "s": [], "dev": {}, "dev_next": 0,
                                            "flow": strategy.Flow(), "f": {}}
             self._spawn(self.snapshots(launch["mint"]))
@@ -677,7 +678,7 @@ class Sniper:
         while not self.stop.is_set():
             await asyncio.sleep(20)
             c = self.cfg
-            if not c.AUTO_TUNE or len(self.recordings) < c.MIN_RECORDINGS \
+            if not c.AUTO_TUNE or c.SNIPE_ALL or len(self.recordings) < c.MIN_RECORDINGS \
                     or time.time() - last < c.TUNE_EVERY_MIN * 60:
                 continue
             last = time.time()
@@ -1003,7 +1004,7 @@ class Sniper:
                 except Exception:  # noqa: BLE001
                     pass
             self.refresh_wallet_info()
-            if time.time() - last_full > 600:
+            if time.time() - last_full > 600 and not self.cfg.SNIPE_ALL:   # Sofort-Sniper lernt nichts Neues
                 last_full = time.time()
                 self.save(full=True)
             src = ", ".join(f"{n} {'an' if ok else 'aus'} {ev}" for n, ok, ev in self.stream.sources()) \

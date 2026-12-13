@@ -335,6 +335,7 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         await self.settle()
         self.assertEqual(len(self.bot.positions), 5)
         self.assertEqual(self.bot.view()["learn"]["mode"], "snipe")
+        self.assertEqual(len(self.bot.tracks), 0)                 # nichts aufzeichnen → nichts bremst den Kauf
         for i in range(5):
             self.rpc.curve[f"SC{i}"] = START
         await self.bot.tick()                                     # Haltedauer 0 s → sofort verkaufen

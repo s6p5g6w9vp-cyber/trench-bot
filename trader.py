@@ -109,22 +109,25 @@ class LiveTrader:
 
     async def buy(self, mint, sol, curve):
         sig, before = await self._trade("buy", mint, sol, True, "pump")
-        tokens = 0.0
-        for _ in range(20):                       # Bestand kann kurz verzögert sichtbar sein
-            tokens = await self.rpc.token_balance(self.pubkey, mint)
+        # Bestand und Guthaben GLEICHZEITIG lesen; nicht lange warten – verkauft wird ohnehin „100 %“
+        tokens, after = 0.0, before
+        for _ in range(4):
+            tokens, after = await asyncio.gather(self.rpc.token_balance(self.pubkey, mint), self._balance())
             if tokens > 0:
                 break
-            await asyncio.sleep(0.5)
-        after = await self.rpc.sol_balance(self.pubkey)
+            await asyncio.sleep(0.3)
+        if tokens <= 0:                           # RPC hinkt nach: aus der Curve schätzen
+            tokens = curve.tokens_for(sol * (1 - self.cfg.FEE_PCT / 100)) if curve is not None else 1.0
         self.balance = after
-        if tokens <= 0:
-            raise RuntimeError(f"Kauf bestätigt, aber keine Tokens gefunden ({sig})")
         return tokens, max(before - after, sol), sig
 
     async def sell(self, mint, tokens, curve):
-        # "auto" verkauft auch, wenn der Coin schon von der Curve auf PumpSwap gewechselt ist
-        sig, before = await self._trade("sell", mint, "100%", False, "auto")
-        after = await self.rpc.sol_balance(self.pubkey)
+        # Erst direkt über die Bonding Curve (schnellster Weg); ist der Coin schon auf PumpSwap → "auto"
+        try:
+            sig, before = await self._trade("sell", mint, "100%", False, "pump")
+        except Exception:  # noqa: BLE001
+            sig, before = await self._trade("sell", mint, "100%", False, "auto")
+        after = await self._balance()
         self.balance = after
         return max(after - before, 0.0), sig
 
