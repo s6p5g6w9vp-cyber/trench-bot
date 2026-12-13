@@ -114,7 +114,9 @@ Oracle Cloud „Always Free“ (4 Kerne, 24 GB RAM, dauerhaft 0 €) statt Rende
 
 ### ⚡ Sofort-Sniper (`SNIPE_ALL`, Standard an)
 Kauft **jeden** neuen Coin, der die Filter (Blacklist, Dev-Kauf) besteht, direkt beim Launch, ohne Regel und ohne
-RPC-Umweg. Er verkauft sofort bei `SNIPE_TP` (+30 %), `SNIPE_SL` (−15 %) oder nach `SNIPE_HOLD` (20 s). Jeder Trade
+RPC-Umweg. Er verkauft wie ein echter Sniper bei **kleinen Gewinnen**: Take-Profit `SNIPE_TP` (+15 %), Stop-Loss `SNIPE_SL`
+(−8 %), Gewinn sichern ab +5 % sobald der Kurs 4 % unter sein Hoch fällt (`SNIPE_TRAIL`), sofort raus wenn der Dev
+verkauft oder jemand ≥ `SNIPE_DUMP_SOL` (1,5 SOL) auf einmal verkauft, spätestens nach `SNIPE_HOLD` (15 s). Jeder Trade
 aus dem Handelsstrom löst die Prüfung sofort aus. Mit Spielgeld gibt es keine Mengen-Limits; mit echtem Geld gelten
 Max. offene Trades, Käufe pro Stunde und Tagesverlust. **Doppelter Start-Erkenner:** Neue Coins kommen von PumpPortal UND direkt aus der Blockchain (Helius-WebSocket,
 „processed“, nur pump.fun-„create“-Transaktionen über die Mint-Authority). Wer zuerst meldet, gewinnt; die

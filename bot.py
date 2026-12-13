@@ -91,6 +91,8 @@ class Position:
         self.sell_fails = 0
         self.selling = False
         self.virtual = virtual
+        self.dev = launch.get("dev", "")
+        self.snipe = rule.age == 0 and rule.max_mc >= 1e9          # Sofort-Sniper-Trade
 
     def view(self):
         return {"mint": self.mint, "symbol": self.symbol, "cost": round(self.cost, 4),
@@ -403,7 +405,18 @@ class Sniper:
             tr["flow"].add(ev, tr["launch"]["t0"], tr["launch"]["dev"])
         p = self.positions.get(ev["mint"])
         if p and not p.selling:
-            self.check_position(p, Curve(ev["v_sol"], ev["v_tok"]))
+            cv = Curve(ev["v_sol"], ev["v_tok"])
+            if p.snipe and not ev["buy"] and ev["t"] >= p.opened:
+                dump = self.cfg.SNIPE_DUMP_SOL
+                why = ("Dev verkauft" if p.dev and ev.get("user") == p.dev
+                       else f"Großverkauf {ev['sol']:.1f} SOL" if dump and ev["sol"] >= dump else None)
+                if why:                                  # wie ein echter Sniper: nicht abwarten, sofort raus
+                    self.check_position(p, cv)           # Kurs/Wert aktualisieren
+                    if not p.selling:
+                        p.selling = True
+                        self._spawn(self.sell(p, cv, f"{why} {p.pnl:+.0f} %"))
+                    return
+            self.check_position(p, cv)
 
     # ------------------------------------------------------------ Einstieg
     async def on_launch(self, launch):
@@ -1090,7 +1103,7 @@ class Sniper:
                              "conflict": self.tg_conflict},
                 "launch_src": {"on": bool(self.launch_stream and self.launch_stream.ok), **self.first},
                 "snipe": {"on": self.cfg.SNIPE_ALL, "tp": self.cfg.SNIPE_TP, "sl": self.cfg.SNIPE_SL,
-                          "hold": self.cfg.SNIPE_HOLD},
+                          "hold": self.cfg.SNIPE_HOLD, "trail": self.cfg.SNIPE_TRAIL},
                 "rpc_calls": self.rpc.calls, "speed": self.speed.view(self.cfg.LATENCY_S, self.cfg.LATENCY_AUTO)}
 
     def settings_view(self):

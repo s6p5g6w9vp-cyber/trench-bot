@@ -388,6 +388,28 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.bot.first, {"chain": 1, "portal": 0})
         self.assertIn("MINT1", self.bot.positions)
 
+    async def test_snipe_sells_fast_like_a_sniper(self):
+        self.cfg.SNIPE_ALL, self.cfg.SNIPE_HOLD = True, 999
+        for m in ("A", "B", "C"):
+            await self.bot.on_launch(launch_from_msg(msg(mint=m, bondingCurveKey="C" + m, symbol=m, name=m)))
+        await self.settle()
+        self.assertEqual(len(self.bot.positions), 3)
+        # A: Dev verkauft → sofort raus, egal wie der Kurs steht
+        await self.bot.on_trade(trade("A", DEV, False, 0.2, pumped(START, 0.3)))
+        # B: steigt auf ca. +10 %, fällt dann > 4 % unters Hoch → Gewinn sichern
+        await self.bot.on_trade(trade("B", "X", True, 1.0, pumped(START, 1.8)))
+        self.assertIn("B", self.bot.positions)
+        await self.bot.on_trade(trade("B", "Y", False, 0.3, pumped(START, 1.0)))
+        # C: kleiner Verlust −10 % → Stop-Loss (−8 %), kein −40 %
+        await self.bot.on_trade(trade("C", "Z", False, 0.4, Curve(START.v_sol * 0.93, START.v_tok / 0.93)))
+        await self.settle()
+        whys = {h["symbol"]: h["why"] for h in self.bot.history}
+        self.assertIn("Dev verkauft", whys["A"])
+        self.assertIn("Trailing", whys["B"])
+        self.assertGreater([h for h in self.bot.history if h["symbol"] == "B"][0]["pnl"], 0)
+        self.assertIn("Stop-Loss", whys["C"])
+        self.assertFalse(self.bot.positions)
+
     async def test_snipe_all_live_keeps_limits(self):
         self.cfg.SNIPE_ALL = True
         self.bot.trader.live = True

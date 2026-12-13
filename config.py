@@ -71,9 +71,12 @@ class Config:
 
     # --- Sofort-Sniper: JEDEN Coin direkt beim Launch kaufen und schnell wieder verkaufen ---
     SNIPE_ALL: bool = True             # an = keine Regel, jeder Coin (nach Filtern) wird sofort gekauft
-    SNIPE_TP: float = 30.0             # Take-Profit +x %
-    SNIPE_SL: float = 15.0             # Stop-Loss −x %
-    SNIPE_HOLD: int = 20               # spätestens nach x Sekunden verkaufen
+    SNIPE_TP: float = 15.0             # Take-Profit +x % (kleine Gewinne sofort mitnehmen)
+    SNIPE_SL: float = 8.0              # Stop-Loss −x % (früh raus, kein −40 %)
+    SNIPE_TRAIL: float = 4.0           # ab +SNIPE_TRAIL_START %: raus, sobald x % unter dem Hoch
+    SNIPE_TRAIL_START: float = 5.0
+    SNIPE_HOLD: int = 15               # spätestens nach x Sekunden verkaufen
+    SNIPE_DUMP_SOL: float = 1.5        # sofort raus, wenn jemand auf einen Schlag so viel SOL verkauft (0 = aus)
 
     GUARD_TRADES: int = 6              # Notbremse: nach so vielen Papier-/Live-Trades mit einer Regel …
     BAN_HOURS: float = 6.0             # … und Verlust wird die Regel so lange gesperrt
@@ -149,7 +152,10 @@ EDITABLE = {
     "SNIPE_ALL": ("Sofort-Sniper", "Jeden Coin sofort kaufen", "ohne Regel: kauft jeden neuen Coin direkt beim Launch und verkauft schnell wieder. Mit Spielgeld unbegrenzt, mit echtem Geld gelten die Risiko-Limits"),
     "SNIPE_TP": ("Sofort-Sniper", "Take-Profit (%)", "verkaufen ab diesem Gewinn"),
     "SNIPE_SL": ("Sofort-Sniper", "Stop-Loss (%)", "verkaufen ab diesem Verlust"),
+    "SNIPE_TRAIL": ("Sofort-Sniper", "Gewinn sichern (%)", "ab dem Start-Wert verkaufen, sobald der Kurs so viel unter sein Hoch fällt"),
+    "SNIPE_TRAIL_START": ("Sofort-Sniper", "Gewinn sichern ab (%)", ""),
     "SNIPE_HOLD": ("Sofort-Sniper", "Max. Haltedauer (s)", "spätestens dann verkaufen"),
+    "SNIPE_DUMP_SOL": ("Sofort-Sniper", "Raus bei Großverkauf (SOL)", "Dev verkauft oder jemand verkauft so viel auf einmal → sofort raus (0 = aus)"),
     "AUTO_TUNE": ("Strategie", "Lern-Modus", "Bot sucht die Regel selbst und kauft nur, wenn sie sich bewährt hat"),
     "PAPER_HUNT": ("Strategie", "Papier-Jagd", "im Papier-Modus mit der besten Regel handeln, auch wenn sie noch nicht bewiesen ist (nur Spielgeld)"),
     "LATENCY_AUTO": ("Strategie", "Verzögerung selbst messen", "rechnet mit dem gemessenen Tempo dieses Servers statt mit dem festen Wert"),

@@ -142,7 +142,8 @@ def manual_rule(cfg):
 def snipe_rule(cfg):
     """Sofort-Sniper: sofort beim Launch kaufen, kein Filter auf Kurs/Käufer, schneller Ausstieg."""
     return Rule(age=0, min_rise=-100, max_rise=1e9, max_mc=1e9, dev=False, trend=False, min_buyers=0,
-                min_bp=0.0, clean=False, sl=cfg.SNIPE_SL, tp=cfg.SNIPE_TP, trail=0.0, trail_start=0.0,
+                min_bp=0.0, clean=False, sl=cfg.SNIPE_SL, tp=cfg.SNIPE_TP, trail=cfg.SNIPE_TRAIL,
+                trail_start=cfg.SNIPE_TRAIL_START,
                 hold=int(cfg.SNIPE_HOLD))
 
 

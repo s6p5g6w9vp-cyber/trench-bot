@@ -473,7 +473,7 @@ function overview(d, rs) {
   if (d.feed === false && d.stream === false) return {cls: "pause", ic: "📡", k: "OFFLINE", h: "Keine Verbindung zu pump.fun",
     p: "Der Bot verbindet sich automatisch neu. Unter Einstellungen → Verbindungen siehst du, was fehlt."};
   if (rs.snipe && rs.go) return {cls: "go", ic: "⚡", k: "SOFORT-SNIPER", h: `Kauft jeden neuen Coin mit ${real}`,
-    p: `Direkt beim Launch, verkauft bei +${d.snipe.tp} % / −${d.snipe.sl} % oder nach ${d.snipe.hold} s.`};
+    p: `Direkt beim Launch. Raus bei +${d.snipe.tp} %, −${d.snipe.sl} %, ${d.snipe.trail} % unter dem Hoch, Dev-/Großverkauf oder nach ${d.snipe.hold} s.`};
   if (rs.go) {
     const paper = rs.hunt;
     return {cls: paper ? "hunt" : "go", ic: "🎯", k: paper ? "PAPIER-JAGD" : "AUF DER JAGD", h: `Kauft automatisch mit ${real}`,
