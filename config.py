@@ -68,17 +68,6 @@ class Config:
     LATENCY_AUTO: bool = True          # Verzögerung selbst MESSEN (Erkennung + Netz + Block) statt LATENCY_S
     PROBE_TRADES: int = 8              # neue Regel muss erst so viele virtuelle Probe-Trades bestehen
 
-    # --- Copy-Trading (Smart-Money-Wallets automatisch mitkaufen) ---
-    COPY_TRADING: bool = True          # kopierwürdige Wallets mitkaufen (erst Probezeit, dann echt)
-    COPY_PROBE_TRADES: int = 10        # so viele virtuelle Copy-Trades müssen erst im Plus sein
-    COPY_MIN_TRADES: int = 4           # Wallet erst kopieren, wenn sie bei so vielen Coins ausgewertet ist
-    COPY_WINDOW: int = 120             # nur Käufe in den ersten x Sekunden nach dem Launch kopieren
-    COPY_MAX_MC: float = 100.0         # nicht kopieren, wenn die Market Cap schon höher ist (SOL)
-    COPY_STOP_LOSS: float = 25.0
-    COPY_TAKE_PROFIT: float = 60.0
-    COPY_TRAIL: float = 10.0           # Trailing-Stop x % unter dem Hoch (ab +15 %)
-    COPY_HOLD: int = 180               # spätestens nach x Sekunden verkaufen
-
     GUARD_TRADES: int = 6              # Notbremse: nach so vielen Papier-/Live-Trades mit einer Regel …
     BAN_HOURS: float = 6.0             # … und Verlust wird die Regel so lange gesperrt
     COPYCAT_HOURS: float = 3.0         # Coin mit gleichem Namen/Symbol so lange nicht nochmal kaufen
@@ -155,12 +144,6 @@ EDITABLE = {
     "LATENCY_AUTO": ("Strategie", "Verzögerung selbst messen", "rechnet mit dem gemessenen Tempo dieses Servers statt mit dem festen Wert"),
     "LATENCY_S": ("Strategie", "Verzögerung Kauf/Verkauf (s)", "fester Wert, solange noch nicht gemessen ist oder Messen aus ist"),
     "PROBE_TRADES": ("Strategie", "Probe-Trades je neuer Regel", "erst virtuell testen, dann echt kaufen (0 = aus)"),
-    "COPY_TRADING": ("Copy-Trading", "Copy-Trading an", "beste Smart-Money-Wallets automatisch mitkaufen"),
-    "COPY_PROBE_TRADES": ("Copy-Trading", "Probe-Trades vorher", "erst virtuell testen, dann echt kaufen"),
-    "COPY_MIN_TRADES": ("Copy-Trading", "Wallet mind. ausgewertet (Coins)", ""),
-    "COPY_MAX_MC": ("Copy-Trading", "Max. Market Cap (SOL)", ""),
-    "COPY_STOP_LOSS": ("Copy-Trading", "Stop-Loss (%)", ""),
-    "COPY_TAKE_PROFIT": ("Copy-Trading", "Take-Profit (%)", ""),
     "BUY_SOL": ("Risiko", "Einsatz pro Trade (SOL)", ""),
     "MAX_OPEN": ("Risiko", "Max. offene Trades", ""),
     "MAX_BUYS_PER_HOUR": ("Risiko", "Max. Käufe pro Stunde", ""),

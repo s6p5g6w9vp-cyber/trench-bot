@@ -10,8 +10,8 @@ import time
 
 from strategy import SUPPLY
 
-# Wallet-Statistik: [Coins, Gewinner, Gewinn SOL, zuletzt gesehen, Copy-Trades, Copy-Summe (Anteile), Copy-Gewinner]
-COINS, WINS, PNL, LAST, CN, CSUM, CWINS = range(7)
+# Wallet-Statistik: [Coins, Gewinner, Gewinn SOL, zuletzt gesehen]
+COINS, WINS, PNL, LAST = range(4)
 
 MIN_COINS = 3
 WIN_RATE = 0.6
@@ -54,34 +54,13 @@ class Wallets:
     def _get(self, addr, now):
         s = self.w.get(addr)
         if s is None:
-            s = self.w[addr] = [0, 0, 0.0, now, 0, 0.0, 0]
+            s = self.w[addr] = [0, 0, 0.0, now]
         return s
-
-    # ---------------- Copy-Trading
-    def learn_copy(self, addr, result, now=None):
-        """Was HÄTTEN wir verdient, wenn wir diese Wallet bei diesem Coin kopiert hätten (Anteil, inkl. Gebühren)."""
-        s = self._get(addr, now or time.time())
-        s[CN] += 1
-        s[CSUM] = round(s[CSUM] + result, 4)
-        s[CWINS] += result > 0
-
-    def is_copy(self, addr, min_trades=4):
-        s = self.w.get(addr)
-        return bool(s) and s[CN] >= min_trades and s[CSUM] > 0 and s[CWINS] >= s[CN] * 0.5
-
-    def copy_count(self, min_trades=4):
-        return sum(1 for a in self.w if self.is_copy(a, min_trades))
-
-    def copy_top(self, n=10, min_trades=4):
-        best = sorted((kv for kv in self.w.items() if self.is_copy(kv[0], min_trades)),
-                      key=lambda kv: -kv[1][CSUM] / kv[1][CN])[:n]
-        return [{"wallet": a, "n": s[CN], "avg": round(s[CSUM] / s[CN] * 100, 1),
-                 "win": round(s[CWINS] / s[CN] * 100), "pnl": round(s[PNL], 3), "coins": s[COINS]} for a, s in best]
 
     def prune(self):
         """Einmal-Wallets, die am längsten nicht mehr aktiv waren, zuerst vergessen."""
         target = int(self.max * 0.8)
-        order = sorted(self.w.items(), key=lambda kv: (kv[1][0] > 1 or kv[1][CN] > 1, kv[1][3]))
+        order = sorted(self.w.items(), key=lambda kv: (kv[1][0] > 1, kv[1][3]))
         for addr, _s in order[: len(self.w) - target]:
             del self.w[addr]
 
@@ -91,12 +70,11 @@ class Wallets:
 
     def dump(self):
         # Einmal-Wallets lohnen das Speichern nicht
-        return {"coins": self.coins, "w": {a: s for a, s in self.w.items() if s[0] >= 2 or s[CN] >= 2}}
+        return {"coins": self.coins, "w": {a: s for a, s in self.w.items() if s[0] >= 2}}
 
     def load(self, d):
         if not d:
             return
         self.coins = int(d.get("coins", 0))
         for a, s in (d.get("w") or {}).items():
-            s = list(s) + [0, 0.0, 0][max(0, len(s) - 4):]          # ältere Speicherstände ohne Copy-Werte
-            self.w[a] = s[:7]
+            self.w[a] = list(s)[:4]                                  # alte Stände hatten 7 Felder

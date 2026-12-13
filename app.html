@@ -81,8 +81,20 @@
   .hero.probe { --c1:var(--probe); --c2:#ff7a3d; }
   .hero.pause { --c1:var(--faint); --c2:var(--faint); }
   .hero.pause .orb::before { animation:none; }
+  .hrow { display:flex; align-items:center; gap:16px; }
+  .hero .orb { width:72px; height:72px; margin:0; flex:none; }
+  .hero .orb::after { inset:10px; }
+  .hero .orb span { font-size:28px; }
+  .hero .hp { text-align:left; margin:12px 0 0; max-width:none; }
+  .facts { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:16px; }
+  .facts > div { background:var(--glass2); border:1px solid var(--line); border-radius:16px; padding:10px 12px; text-align:left; min-width:0; }
+  .facts span { display:block; font-size:11px; color:var(--dim); font-weight:700; }
+  .facts b { display:block; font-size:16px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hero .speed { margin-top:14px; text-align:left; }
+  .money .grid3 { margin:14px 0 0; }
+  .money .mini { background:var(--glass2); }
   .hk { font-size:11.5px; font-weight:850; letter-spacing:1.6px; color:var(--c1); }
-  .hh { margin:4px 0 0; font-size:24px; font-weight:800; letter-spacing:-.6px; line-height:1.2; }
+  .hh { margin:2px 0 0; font-size:21px; font-weight:800; letter-spacing:-.6px; line-height:1.2; }
   .hp { margin:8px auto 0; color:var(--dim); font-size:14px; max-width:420px; }
   .chips { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px; }
   .chip { display:flex; flex-direction:column; align-items:flex-start; gap:1px; padding:10px 12px; border-radius:16px; font-size:12px;
@@ -190,7 +202,7 @@
   nav { position:fixed; left:12px; right:12px; bottom:calc(10px + var(--sb)); z-index:9; max-width:440px; margin:0 auto;
     background:rgba(18,20,26,.78); backdrop-filter:blur(22px) saturate(1.4); -webkit-backdrop-filter:blur(22px) saturate(1.4);
     border:1px solid var(--line); border-radius:24px; padding:6px; box-shadow:0 12px 40px rgba(0,0,0,.5); }
-  nav .in { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; }
+  nav .in { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
   nav button { background:none; border:0; padding:7px 0 6px; color:var(--faint); font-size:10.5px; font-weight:700;
     display:flex; flex-direction:column; align-items:center; gap:3px; border-radius:18px; }
   nav button svg { width:22px; height:22px; display:block; }
@@ -250,30 +262,33 @@
   </header>
   <div id="offline" class="offline hide">Keine Verbindung zum Bot – versuche es erneut …</div>
 
-  <!-- ============ Start ============ -->
+  <!-- ============ Sniper ============ -->
   <section id="t-home" class="on">
     <div class="tile hero" id="hero">
-      <div class="orb"><span id="orbIc">⏳</span></div>
-      <div class="hk" id="heroK">LADE …</div>
-      <h2 class="hh" id="heroH"></h2>
+      <div class="hrow">
+        <div class="orb"><span id="orbIc">⏳</span></div>
+        <div class="grow" style="text-align:left">
+          <div class="hk" id="heroK">LADE …</div>
+          <h2 class="hh" id="heroH"></h2>
+        </div>
+      </div>
       <p class="hp" id="heroP"></p>
-      <div class="chips">
-        <button class="chip" data-go="ai">🎯 Regel <i id="ruleChip">…</i></button>
-        <button class="chip" data-go="ai">👥 Copy <i id="copyChip">…</i></button>
+      <div class="facts">
+        <div><span>⚡ Reaktion</span><b class="num" id="fSpeed">–</b></div>
+        <div><span>🎯 Regel</span><b id="ruleChip">–</b></div>
+        <div><span>💰 Einsatz</span><b class="num" id="fBuy">–</b></div>
+      </div>
+      <div class="speed">
+        <div class="sbar"><i class="d" id="spD" style="width:0"></i><i class="e" id="spE" style="width:0"></i><span class="pro" id="spPro"></span></div>
+        <div class="slegend">
+          <span><i style="background:var(--info)"></i>Erkennen<b id="spDt">–</b></span>
+          <span><i style="background:var(--acc)"></i>Kaufen<b id="spEt">–</b></span>
+          <span><i style="background:#fff;width:2px;border-radius:0"></i>Profis 0,4 s</span>
+          <span class="tag" id="spTag" style="margin-left:auto"></span>
+        </div>
+        <div class="snote" id="spNote"></div>
       </div>
       <button id="pauseBtn" class="hbtn">⏸ Pausieren</button>
-    </div>
-
-    <div class="tile speed">
-      <div class="th">⚡ Reaktionszeit <span class="tag" id="spTag" style="margin-left:auto"></span></div>
-      <div class="big"><b class="num" id="spVal">–</b><span id="spUnit">Sekunden bis zum Kauf</span></div>
-      <div class="sbar"><i class="d" id="spD" style="width:0"></i><i class="e" id="spE" style="width:0"></i><span class="pro" id="spPro"></span></div>
-      <div class="slegend">
-        <span><i style="background:var(--info)"></i>Coin erkennen<b id="spDt">–</b></span>
-        <span><i style="background:var(--acc)"></i>Kaufen<b id="spEt">–</b></span>
-        <span><i style="background:#fff;width:2px;border-radius:0"></i>Profi-Bots 0,4 s</span>
-      </div>
-      <div class="snote" id="spNote"></div>
     </div>
 
     <div class="tile money">
@@ -281,22 +296,29 @@
       <div class="big num" id="bal">–<span>SOL</span></div>
       <div class="mrow"><span id="pnlDay"></span><span id="pnlAll"></span></div>
       <div class="chart hide" id="chart"><svg id="chartSvg"></svg><div class="tip" id="tip"></div></div>
-    </div>
-
-    <div class="grid3">
-      <div class="mini"><b class="num" id="kTrades">–</b><span>Trades</span></div>
-      <div class="mini"><b class="num" id="kWin">–</b><span>Treffer</span></div>
-      <div class="mini"><b class="num" id="kSeen">–</b><span>Coins gesehen</span></div>
+      <div class="grid3">
+        <div class="mini"><b class="num" id="kTrades">–</b><span>Trades</span></div>
+        <div class="mini"><b class="num" id="kWin">–</b><span>Treffer</span></div>
+        <div class="mini"><b class="num" id="kSeen">–</b><span>Coins gesehen</span></div>
+      </div>
     </div>
 
     <div class="tile hide" id="posCard"><div class="th">Offene Trades <span id="posCount" class="x" style="margin-left:auto"></span></div>
       <div id="positions"></div></div>
 
-    <div class="tile"><div class="th">Neue Coins live <a href="#" id="allCoins">alle ›</a></div>
-      <div class="list" id="coinsMini"></div></div>
+    <div class="tile"><div class="th">📡 Radar – neue Coins <span class="x tiny" id="radarInfo" style="margin-left:auto"></span></div>
+      <div class="list" id="coins"></div></div>
 
-    <div class="tile"><div class="th">Zuletzt passiert <a href="#" id="allLog">alle ›</a></div>
-      <div class="list" id="feedMini"></div></div>
+    <div class="tile"><div class="th"><span class="grow">🧠 Strategie</span><span id="ruleState" class="tag"></span></div>
+      <div class="row"><b class="num grow small" id="recTxt">–</b><span class="small dim" id="trackTxt"></span></div>
+      <div class="prog"><i id="recBar" style="width:0"></i></div>
+      <div class="small dim" id="recSub"></div>
+      <div id="ruleBox" style="margin-top:14px"></div>
+      <div class="stats3" id="ruleStats"></div>
+      <details class="info"><summary>ⓘ Wie entscheidet der Bot?</summary><div class="note" id="ruleNote"></div></details>
+      <details class="info"><summary>🏆 Beste Kandidaten (noch nicht bestanden)</summary><div class="list" id="topRules" style="margin-top:12px"></div></details>
+      <div class="btnrow" style="margin-top:14px"><button id="learnBtn">🧠 Jetzt neu lernen</button></div>
+    </div>
   </section>
 
   <!-- ============ Trades ============ -->
@@ -306,45 +328,7 @@
     <div class="card"><div class="list" id="tradeList"></div></div>
   </section>
 
-  <!-- ============ Bot (KI + Radar) ============ -->
-  <section id="t-ai">
-    <div class="seg" id="aiSeg"><button data-k="brain" class="on">🧠 Lernen</button><button data-k="radar">📡 Radar</button>
-      <button data-k="copy">👥 Copy</button></div>
-    <div data-pane="brain">
-      <div class="card"><h2>Daten</h2>
-        <div class="row"><b class="num grow" id="recTxt">–</b><span class="small dim" id="trackTxt"></span></div>
-        <div class="prog"><i id="recBar" style="width:0"></i></div>
-        <div class="small dim" id="recSub"></div>
-      </div>
-      <div class="card"><h2><span class="grow">Regel</span><span id="ruleState" class="tag"></span></h2>
-        <div id="ruleBox"></div>
-        <div class="stats3" id="ruleStats"></div>
-        <details class="info"><summary>ⓘ Wie entscheidet der Bot?</summary><div class="note" id="ruleNote"></div></details>
-        <div class="btnrow" style="margin-top:14px"><button id="learnBtn">🧠 Jetzt neu lernen</button></div>
-      </div>
-      <details class="card fold"><summary><h2>Beste Kandidaten <span class="x tiny">noch nicht bestanden</span></h2></summary>
-        <div class="list" id="topRules"></div></details>
-    </div>
-    <div data-pane="radar" class="hide">
-      <div class="card"><h2><span class="grow">Live-Radar</span><span class="x tiny" id="radarInfo"></span></h2>
-        <div class="list" id="coins"></div></div>
-    </div>
-    <div data-pane="copy" class="hide">
-      <div class="card"><h2><span class="grow">Copy-Trading</span><span id="copyTag2" class="tag"></span></h2>
-        <div class="stats3" id="copyStats" style="margin-top:0"></div>
-        <details class="info"><summary>ⓘ Wie funktioniert Copy-Trading?</summary>
-          <div class="note"><span id="copyExplain"></span><br><br><span id="copyNote"></span></div></details>
-        <h2 style="margin-top:18px"><span class="grow">Kopierwürdige Wallets</span><span class="x tiny" id="copyInfo"></span></h2>
-        <div class="list" id="copyWallets"></div>
-      </div>
-      <div class="card"><h2><span class="grow">Smart-Money-Wallets</span><span class="x tiny" id="smartInfo"></span></h2>
-        <div class="list" id="wallets"></div>
-        <details class="info"><summary>ⓘ Was ist Smart Money?</summary><div class="note">Wallets, die bei mind. 3 Coins dabei
-          waren und bei mind. 60 % davon Gewinn gemacht haben. Der Bot lernt, ob ihr Einstieg ein gutes Zeichen ist.</div></details></div>
-    </div>
-  </section>
-
-  <!-- ============ Mehr ============ -->
+  <!-- ============ Einstellungen ============ -->
   <section id="t-more">
     <div class="card"><h2>Verbindungen</h2><div class="list" id="conns"></div>
       <div class="btnrow" style="margin-top:14px"><button id="tgTest" class="small">🔔 Telegram testen</button></div></div>
@@ -359,10 +343,9 @@
 </div>
 
 <nav><div class="in">
-  <button data-t="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg>Start</button>
+  <button data-t="home" class="on"><span class="badge" id="aiBadge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg></span>Sniper</button>
   <button data-t="trades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Trades</button>
-  <button data-t="ai"><span class="badge" id="aiBadge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M9 3a3 3 0 0 0-3 3v.5A3 3 0 0 0 4 9.3a3 3 0 0 0 .5 5.2A3 3 0 0 0 9 19a3 3 0 0 0 3 2"/><path d="M15 3a3 3 0 0 1 3 3v.5a3 3 0 0 1 2 2.8 3 3 0 0 1-.5 5.2A3 3 0 0 1 15 19a3 3 0 0 1-3 2"/></svg></span>Bot</button>
-  <button data-t="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Mehr</button>
+  <button data-t="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Einstellungen</button>
 </div></nav>
 <div id="toast"></div>
 
@@ -379,7 +362,7 @@ const ago = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ?
 const clock = t => new Date(t * 1000).toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"});
 const dur = s => s < 60 ? `${s} s` : s < 3600 ? `${(s / 60) | 0} Min` : s < 86400 ? `${dec(s / 3600, 1)} Std` : `${dec(s / 86400, 1)} Tage`;
 let TOKEN = localStorage.getItem("sniper_token") || "";
-let D = null, tradeTab = "real", aiTab = "brain", settingsLoaded = false, timer = null;
+let D = null, tradeTab = "real", settingsLoaded = false, timer = null;
 
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", 2600); }
 async function req(url, opts = {}) {
@@ -432,13 +415,6 @@ document.querySelectorAll("#tradeSeg button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tradeSeg button").forEach(x => x.classList.toggle("on", x === b));
   if (D) renderTrades(D);
 });
-function setAiTab(k) {
-  aiTab = k;
-  document.querySelectorAll("#aiSeg button").forEach(x => x.classList.toggle("on", x.dataset.k === k));
-  document.querySelectorAll("#t-ai [data-pane]").forEach(p => p.classList.toggle("hide", p.dataset.pane !== k));
-}
-document.querySelectorAll("#aiSeg button").forEach(b => b.onclick = () => setAiTab(b.dataset.k));
-
 // ---------------- Gewinnkurve
 function drawChart(eq) {
   const svg = $("chartSvg"), box = $("chart"), tip = $("tip");
@@ -481,34 +457,29 @@ function shortWhy(w) {
 function ruleStatus(d) {
   const L = d.learn;
   if (!L.auto) return {chip: "feste Regel", tag: ["feste Regel", "watch"], go: !d.blocked};
-  if (L.recs < L.need) return {chip: `sammelt ${fmtN(L.recs)}/${fmtN(L.need)}`, tag: ["sammelt", ""]};
+  if (L.recs < L.need) return {chip: `${Math.min(99, Math.round(L.recs / L.need * 100))} % Daten`, tag: ["sammelt", ""]};
   if (L.mode === "probe") return {chip: `Probe ${L.probe.n}/${L.probe.need}`, tag: [`Probe ${L.probe.n}/${L.probe.need}`, "probe"], probe: true};
   if (L.mode === "hunt") return {chip: "Papier-Jagd", tag: ["Papier-Jagd", "watch"], hunt: true, go: !d.blocked};
   if (L.mode === "live") return {chip: "aktiv ✓", tag: ["aktiv", "buy"], go: !d.blocked};
   return {chip: L.tuning ? "lernt …" : "sucht", tag: [L.tuning ? "lernt …" : "lernt", ""], why: shortWhy(L.why)};
 }
-function copyStatus(c) {
-  if (c.mode === "off") return {chip: "aus", tag: ["aus", ""]};
-  if (c.mode === "banned") return {chip: `Pause bis ${clock(c.banned)}`, tag: [`Pause bis ${clock(c.banned)}`, "skip"]};
-  if (!c.wallets) return {chip: "sucht Wallets", tag: ["sucht", ""]};
-  if (c.mode === "probe") return {chip: `Probe ${c.probe.n}/${c.probe.need}`, tag: [`Probe ${c.probe.n}/${c.probe.need}`, "probe"], probe: true};
-  return {chip: "aktiv ✓", tag: ["aktiv", "buy"], go: !c.blocked};
-}
 function setTag(id, [txt, k]) { $(id).textContent = txt; $(id).className = "tag " + k; }
 
-function overview(d, rs, cs) {
+function overview(d, rs) {
   const real = d.mode === "live" ? "echtem Geld" : "Spielgeld";
   if (d.paused) return {cls: "pause", ic: "⏸", k: "PAUSIERT", h: "Kauft gerade nichts",
     p: "Offene Trades werden normal verkauft. Lernen läuft weiter."};
-  if (rs.go || cs.go) {
-    const paper = rs.hunt && !cs.go;
+  if (d.feed === false && d.stream === false) return {cls: "pause", ic: "📡", k: "OFFLINE", h: "Keine Verbindung zu pump.fun",
+    p: "Der Bot verbindet sich automatisch neu. Unter Einstellungen → Verbindungen siehst du, was fehlt."};
+  if (rs.go) {
+    const paper = rs.hunt;
     return {cls: paper ? "hunt" : "go", ic: "🎯", k: paper ? "PAPIER-JAGD" : "AUF DER JAGD", h: `Kauft automatisch mit ${real}`,
       p: paper ? "Testet die beste Regel mit Spielgeld – echtes Geld erst, wenn sie sich bewährt hat."
         : `Einsatz ${dec(d.buy_sol, 2)} SOL pro Trade`};
   }
-  if (d.blocked && (rs.hunt || d.learn.mode === "live" || d.copy.mode === "live"))
+  if (d.blocked && (rs.hunt || d.learn.mode === "live"))
     return {cls: "pause", ic: "✋", k: "WARTET", h: "Kauft gerade nicht", p: d.blocked};
-  if (rs.probe || cs.probe) return {cls: "probe", ic: "🧪", k: "PROBEZEIT", h: "Übt mit virtuellen Trades",
+  if (rs.probe) return {cls: "probe", ic: "🧪", k: "PROBEZEIT", h: "Übt mit virtuellen Trades",
     p: "Eine Strategie sah gut aus und muss sich jetzt an neuen Coins beweisen. Kostet nichts."};
   return {cls: "", ic: "🧠", k: "LERNT", h: "Sucht eine Strategie, die Gewinn bringt",
     p: rs.why ? `${fmtN(d.learn.recs)} Coins ausgewertet · ${rs.why}` : `${fmtN(d.learn.recs)} Coins ausgewertet. Kein Kauf = kein Verlust.`};
@@ -519,13 +490,13 @@ function renderSpeed(sp) {
   const MAX = 4;
   $("spPro").style.left = (0.4 / MAX * 100) + "%";
   if (!sp.ready) {
-    $("spVal").textContent = "…"; setTag("spTag", ["misst …", ""]);
+    $("fSpeed").textContent = "misst …"; setTag("spTag", ["misst …", ""]);
     $("spD").style.width = "0"; $("spE").style.width = "0";
     $("spDt").textContent = " –"; $("spEt").textContent = " –";
     $("spNote").textContent = `Sammelt Messwerte (${sp.samples}/50). Rechnet solange mit ${dec(sp.used, 1)} s.`;
     return;
   }
-  $("spVal").textContent = dec(sp.total, 1);
+  $("fSpeed").textContent = dec(sp.total, 1) + " s";
   setTag("spTag", sp.total < 1 ? ["sehr schnell", "smart"] : sp.total < 2 ? ["schnell", "buy"] : ["langsam", "probe"]);
   $("spD").style.width = Math.min(100, sp.detect / MAX * 100) + "%";
   $("spE").style.width = Math.min(100, sp.exec / MAX * 100) + "%";
@@ -551,14 +522,14 @@ function render(d) {
   $("modePill").classList.toggle("live", live);
   $("liveDot").className = "dot " + (d.feed && d.stream ? "on" : d.feed ? "warn" : "off");
 
-  const rs = ruleStatus(d), cs = copyStatus(d.copy), ov = overview(d, rs, cs);
+  const rs = ruleStatus(d), ov = overview(d, rs);
   $("hero").className = "tile hero " + ov.cls;
   $("orbIc").textContent = ov.ic; $("heroK").textContent = ov.k; $("heroH").textContent = ov.h; $("heroP").textContent = ov.p;
-  $("ruleChip").textContent = rs.chip; $("copyChip").textContent = cs.chip;
+  $("ruleChip").textContent = rs.chip; $("fBuy").textContent = dec(d.buy_sol, 2) + " SOL";
   $("pauseBtn").textContent = d.paused ? "▶️ Weiter jagen" : "⏸ Pausieren";
   $("pauseBtn").className = "hbtn" + (d.paused ? " acc" : "");
   $("aiBadge").querySelector("b")?.remove();
-  if (rs.probe || cs.probe) { const b = document.createElement("b"); b.textContent = "🧪"; $("aiBadge").appendChild(b); }
+  if (rs.probe) { const b = document.createElement("b"); b.textContent = "🧪"; $("aiBadge").appendChild(b); }
 
   renderSpeed(d.speed);
 
@@ -580,25 +551,17 @@ function render(d) {
   $("positions").innerHTML = pos.map(p => {
     const lo = -p.sl, hi = p.tp, span = hi - lo, z = (0 - lo) / span * 100, v = Math.max(0, Math.min(100, (p.pnl - lo) / span * 100));
     const left = Math.min(z, v), width = Math.abs(v - z);
-    return `<div class="pos"><div class="row"><div class="grow"><div class="sym">${esc(p.symbol)} ${p.kind === "copy" ? '<span class="tag watch">Copy</span>' : ""} ${p.virtual ? '<span class="tag probe">Probe</span>' : ""}</div>
+    return `<div class="pos"><div class="row"><div class="grow"><div class="sym">${esc(p.symbol)} ${p.virtual ? '<span class="tag probe">Probe</span>' : ""}</div>
       <div class="meta">${dur(p.age)} · MC ${p.mc.toFixed(0)} SOL · ${p.virtual ? "virtuell, kostet nichts" : sol(p.cost) + " SOL"}</div></div>
       <div class="r"><div class="pnl num ${cls(p.pnl)}">${signed(p.pnl, 1)} %</div>${p.virtual ? "" : `<button class="small danger" data-sell="${esc(p.mint)}">Verkaufen</button>`}</div></div>
       <div class="bar"><i style="left:${left}%;width:${width}%;background:${p.pnl >= 0 ? "var(--up)" : "var(--down)"}"></i><span class="zero" style="left:${z}%"></span></div>
       <div class="scale"><span>SL −${p.sl} %</span><span>Hoch ${signed(p.peak, 0)} %</span><span>TP +${p.tp} %</span></div></div>`;
   }).join("");
 
-  $("coinsMini").innerHTML = d.coins.length ? d.coins.slice(0, 4).map(coinRow).join("") : `<div class="empty">Warte auf neue Coins …</div>`;
-
-  // Zuletzt passiert: gleiche Meldungen zusammenfassen, nur die wichtigsten 3
-  const seen = new Set(), ev = [];
-  for (const e of d.events) { const k = e.text.replace(/[\d.,]+/g, "#"); if (seen.has(k)) continue; seen.add(k); ev.push(e); if (ev.length >= 3) break; }
-  $("feedMini").innerHTML = ev.length ? ev.map(e => `<div class="it" style="align-items:flex-start"><div class="tiny dim num" style="width:40px;flex:none;padding-top:2px">${clock(e.t)}</div>
-      <div class="grow small" style="word-break:break-word">${esc(e.text.split("\n")[0])}</div></div>`).join("") : `<div class="empty">Noch nichts passiert.</div>`;
 
   $("radarInfo").textContent = `${d.learn.tracking} live · ${d.learn.flowing} mit Handelsdaten`;
-  $("coins").innerHTML = d.coins.length ? d.coins.map(coinRow).join("") : `<div class="empty">Warte auf neue Coins …</div>`;
+  $("coins").innerHTML = d.coins.length ? capped("coins", d.coins.map(coinRow)) : `<div class="empty">Warte auf neue Coins …</div>`;
 
-  renderCopy(d.copy);
   renderLearn(d);
   renderTrades(d);
   renderConns(d);
@@ -610,24 +573,6 @@ function capped(id, rows, n = 5) {
   if (rows.length <= n) return rows.join("");
   return (OPEN[id] ? rows : rows.slice(0, n)).join("")
     + `<button class="small more" data-more="${id}">${OPEN[id] ? "weniger" : `alle ${rows.length} zeigen`}</button>`;
-}
-
-function renderCopy(c) {
-  setTag("copyTag2", copyStatus(c).tag);
-  $("copyExplain").textContent = "Kauft automatisch mit, sobald eine kopierwürdige Wallet in den ersten 2 Minuten einen neuen Coin kauft. "
-    + "Kopierwürdig heißt: Hätten wir diese Wallet früher kopiert – mit Verzögerung und Gebühren – wären wir im Plus gewesen.";
-  $("copyStats").innerHTML = stat({n: c.probe.n, avg: c.probe.avg, win: c.probe.n ? Math.round(c.probe.wins / c.probe.n * 100) : 0}, "PROBE JETZT")
-    + stat({n: c.stats.trades, avg: c.stats.avg, win: c.stats.trades ? Math.round(c.stats.wins / c.stats.trades * 100) : 0}, "PROBE GESAMT")
-    + stat({n: c.live.n, avg: c.live.avg}, "ECHT");
-  $("copyNote").innerHTML = `Ausstieg: ${esc(c.rule.split(" · ").filter(t => /SL|TP|Trailing|max\./.test(t)).join(" · "))}. Erst nach
-    <b>${c.probe.need} virtuellen Copy-Trades</b> im Plus wird echt gekauft; verliert es danach, pausiert die Notbremse.`;
-  $("copyInfo").textContent = `${fmtN(c.wallets)} Wallets`;
-  $("copyWallets").innerHTML = c.top && c.top.length ? capped("copyWallets", c.top.map(w => `<div class="it">
-      <div class="grow"><div class="num small" style="font-weight:700">${esc(w.wallet.slice(0, 4))}…${esc(w.wallet.slice(-4))}
-        <span class="num ${cls(w.avg)}" style="margin-left:6px">${signed(w.avg, 1)} %</span></div>
-        <div class="meta">${w.win} % Gewinner · ${w.n} Coins</div></div>
-      <button class="small" data-copy="${esc(w.wallet)}">📋</button></div>`))
-    : `<div class="empty">Noch keine – der Bot wertet jede Wallet nach jedem Coin aus. Das braucht ein paar Stunden.</div>`;
 }
 
 function stat(x, label) {
@@ -662,18 +607,13 @@ function renderLearn(d) {
       <span class="${cls(t.test.avg)}" style="font-weight:700">Test ${t.test.n ? signed(t.test.avg, 1) + " % (" + t.test.n + ")" : "–"}</span></div>
       <div class="rule" style="margin-top:6px">${ruleTags(t.rule)}</div></div>`).join("")
     : `<div class="empty">Noch keine Kandidaten.</div>`;
-  $("smartInfo").textContent = `${fmtN(L.smart)} smart · ${fmtN(L.wallets)} bekannt`;
-  $("wallets").innerHTML = L.top_wallets && L.top_wallets.length ? capped("wallets", L.top_wallets.map(w => `<a class="it" target="_blank" rel="noopener" href="https://solscan.io/account/${esc(w.wallet)}">
-      <div class="grow"><div class="num small" style="font-weight:700">${esc(w.wallet.slice(0, 4))}…${esc(w.wallet.slice(-4))}</div>
-      <div class="meta">${w.wins} von ${w.coins} Coins im Plus</div></div><div class="r num up" style="font-weight:700">${signed(w.pnl, 2)} SOL</div></a>`))
-    : `<div class="empty">Noch keine – das braucht ein paar Stunden Daten.</div>`;
 }
 
 function tradeRow(h, probe) {
   const val = probe ? `${signed(h.pct, 1)} %` : `${signed(h.pnl)} SOL`;
   return `<a class="it" target="_blank" rel="noopener" href="https://pump.fun/coin/${esc(h.mint)}">
     <div class="av" style="color:${h.pnl > 0 ? "var(--up)" : "var(--down)"}">${h.pnl > 0 ? "▲" : "▼"}</div>
-    <div class="grow"><div class="sym" style="font-size:15px">${esc(h.symbol)} ${h.copy ? '<span class="tag watch">Copy</span>' : ""}</div><div class="meta">${clock(h.t)} · ${esc(h.why)} · ${dur(h.held)}</div></div>
+    <div class="grow"><div class="sym" style="font-size:15px">${esc(h.symbol)}</div><div class="meta">${clock(h.t)} · ${esc(h.why)} · ${dur(h.held)}</div></div>
     <div class="r"><div class="num ${cls(h.pnl)}" style="font-weight:800">${val}</div>${probe ? "" : `<div class="tiny dim num">${signed(h.pct, 1)} %</div>`}</div></a>`;
 }
 function renderTrades(d) {
@@ -698,7 +638,8 @@ function renderConns(d) {
       ? `Erkennung ${dec(sp.detect, 1)} s + Kauf ${dec(sp.exec, 1)} s · rechnet mit ${dec(sp.used, 1)} s · RPC ${sp.rpc_ms} ms`
       : `misst noch (${sp.samples}/50) · rechnet solange mit ${dec(sp.used, 1)} s`],
     ["Speicher", d.store.durable, d.store.durable ? `${d.store.name} – überlebt Neustarts${d.store.last ? ` · gespeichert vor ${ago(d.store.last)}` : ""}` : "nur Datei – geht beim Neustart verloren"],
-    ["Telegram", tg.chat && tg.ok !== false, !tg.token ? "nicht eingerichtet" : tg.ok === false ? "Token ungültig" : tg.chat ? "verbunden" : "schick deinem Bot /start"],
+    ["Telegram", tg.chat && tg.ok !== false, !tg.token ? "nicht eingerichtet" : tg.conflict ? "ein zweiter Bot nutzt denselben Token – alten Server stoppen"
+      : tg.ok === false ? "Token ungültig" : tg.chat ? "verbunden" : "schick deinem Bot /start"],
   ];
   $("conns").innerHTML = rows.map(([n, ok, t]) => `<div class="it"><span class="dot ${ok ? "on" : "warn"}"></span><div class="grow"><div style="font-weight:650">${esc(n)}</div><div class="meta">${esc(t)}</div></div></div>`).join("");
 }
@@ -733,13 +674,6 @@ document.addEventListener("click", async e => {
   if (mo) { OPEN[mo.dataset.more] = !OPEN[mo.dataset.more]; if (D) render(D); return; }
   const go = e.target.closest("[data-go]");
   if (go) { goTab(go.dataset.go); return; }
-  const cp = e.target.closest("[data-copy]");
-  if (cp) {
-    e.preventDefault();
-    try { await navigator.clipboard.writeText(cp.dataset.copy); toast("Wallet-Adresse kopiert"); }
-    catch (err) { prompt("Adresse:", cp.dataset.copy); }
-    return;
-  }
   const b = e.target.closest("[data-sell]");
   if (!b) return;
   e.preventDefault();
@@ -748,8 +682,6 @@ document.addEventListener("click", async e => {
   try { const r = await post("/api/sell/" + encodeURIComponent(b.dataset.sell)); toast(r.ok ? "Verkauft" : "Nicht möglich"); load(); }
   catch (err) { toast(err.message); b.disabled = false; }
 });
-$("allLog").onclick = e => { e.preventDefault(); goTab("trades"); document.querySelector('#tradeSeg button[data-k="log"]').click(); };
-$("allCoins").onclick = e => { e.preventDefault(); goTab("ai"); setAiTab("radar"); };
 $("pauseBtn").onclick = async () => { try { await post(D && D.paused ? "/api/resume" : "/api/pause"); load(); } catch (e) { toast(e.message); } };
 $("learnBtn").onclick = async () => { try { await post("/api/learn"); toast("Lernt jetzt – dauert etwas"); load(); } catch (e) { toast(e.message); } };
 $("tgTest").onclick = async () => { try { await post("/api/telegram/test"); toast("Testnachricht gesendet"); } catch (e) { toast(e.message); } };

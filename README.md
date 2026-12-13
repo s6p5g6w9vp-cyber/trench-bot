@@ -45,19 +45,6 @@ die bei mind. 3 Coins dabei waren und bei mind. 60 % davon im Plus lagen, gelten
 bei einem neuen Coin einsteigen, ist ein eigenes Merkmal, das der Lern-Modus mit testet. Bewertet wird dabei nur mit
 Ergebnissen *früherer* Coins, es gibt also keinen Blick in die Zukunft.
 
-### 👥 Copy-Trading
-
-Der Bot wertet nach jedem Coin jede frühe Käufer-Wallet aus. Gerechnet wird nicht ihr eigener Gewinn, sondern was
-**wir** verdient hätten, wenn wir sie kopiert hätten: Kauf eine Kursabfrage nach ihr (3–6 s später), Copy-Ausstieg
-(`COPY_STOP_LOSS`, `COPY_TAKE_PROFIT`, Trailing, `COPY_HOLD`), mit allen Gebühren. Eine Wallet ist **kopierwürdig**,
-wenn das bei mind. `COPY_MIN_TRADES` Coins im Schnitt im Plus war und mind. die Hälfte gewonnen hat.
-
-Kauft eine kopierwürdige Wallet in den ersten `COPY_WINDOW` Sekunden einen neuen Coin, kauft der Bot mit. Zuerst nur
-**virtuell** (`COPY_PROBE_TRADES`, Standard 10). Erst wenn diese Probe-Trades im Plus sind, kauft er echt mit. Verliert
-Copy-Trading danach (6 Trades im Minus), pausiert die Notbremse 6 Std., und es folgt eine neue Probezeit. In der App
-(Bereich **KI**) stehen die besten Wallets mit Auswertung und einem Knopf zum Kopieren der Adresse; in Telegram
-liefert `/copy` dasselbe.
-
 ### 💾 Dauerhafter Speicher
 
 Mit `REDIS_URL` (kostenloser Render Key Value, im `render.yaml` schon eingerichtet) überleben Aufzeichnungen (bis
@@ -120,12 +107,10 @@ Oracle Cloud „Always Free“ (4 Kerne, 24 GB RAM, dauerhaft 0 €) statt Rende
   aus dem Handelsstrom (kompakt, bis 300 Punkte je Coin). Stop-Loss, Take-Profit und Trailing werden in der
   Simulation bei jedem dieser Punkte geprüft, nicht nur alle 3 s.
 * **Echte Verzögerung (`LATENCY_S`, Standard 2 s):** Ein Gratis-Bot ist nicht im ersten Block. Deshalb kauft und
-  verkauft die Simulation erst 2 s nach der Entscheidung, zum dann gültigen Kurs. Papierhandel, Probezeit und
-  Copy-Probe warten genauso lange. Ein Ergebnis aus dem Lernen ist so viel näher an dem, was echt passieren würde.
+  verkauft die Simulation erst 2 s nach der Entscheidung, zum dann gültigen Kurs. Papierhandel und Probezeit
+  warten genauso lange. Ein Ergebnis aus dem Lernen ist so viel näher an dem, was echt passieren würde.
 * **Sofort-Snipe:** Einstiegszeitpunkte jetzt 2, 5, 10, 20, 30 und 60 s nach dem Start. Die Handelsdaten werden
   per Timer genau zu diesen Zeitpunkten eingefroren.
-* **Copy-Auswertung trade-genau:** Für jede frühe Wallet wird simuliert: Kauf 2 s nach ihr, Ausstieg bei jedem
-  Trade geprüft, Verkauf 2 s später.
 
 ### ⚡ Tempo: gemessen statt geschätzt (`LATENCY_AUTO`, Standard an)
 * **Messen:** Jeder Trade aus dem Helius-Strom trägt die Blockzeit → der Bot weiß, wie lange Trades bis zu ihm
@@ -173,7 +158,7 @@ kostenlosen **Key Value** an (`REDIS_URL`), in dem alles Wichtige überlebt. Gut
 ### 📲 Telegram
 
 `TELEGRAM_TOKEN` (von @BotFather) setzen und deinem Bot einmal `/start` schicken – der Chat wird automatisch
-erkannt und gespeichert. Befehle: `/status`, `/trades`, `/regel`, `/copy`, `/pause`, `/weiter`, `/hilfe`.
+erkannt und gespeichert. Befehle: `/status`, `/trades`, `/regel`, `/pause`, `/weiter`, `/hilfe`.
 
 ## Live gehen (echtes Geld)
 
