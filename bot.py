@@ -35,7 +35,7 @@ from config import EDITABLE, load_config, set_value
 from pump import Curve, PortalFeed, Rpc, fetch_socials
 from speed import Speed, Timer
 from store import FileStore, open_store
-from stream import MultiStream, TradeStream
+from stream import LaunchStream, MultiStream, TradeStream
 from trader import LiveTrader, PaperTrader
 from wallets import Wallets
 
@@ -103,6 +103,9 @@ class Sniper:
     def __init__(self, cfg, session, rpc, trader, stream=None, portal=None, rpc_stream=None, store=None):
         self.cfg, self.s, self.rpc, self.trader, self.stream = cfg, session, rpc, trader, stream
         self.portal, self.rpc_stream = portal, rpc_stream
+        self.launch_stream = None             # neue Coins direkt aus der Blockchain (parallel zu PumpPortal)
+        self.launch_seen = {}                 # Mint -> Zeit: jede Meldung nur einmal verarbeiten
+        self.first = {"chain": 0, "portal": 0}   # wer hat den Coin zuerst gemeldet?
         self.store = store or FileStore(HERE)
         self.virtual = PaperTrader(cfg, 1e12)     # Probe-Trades: gleiche Rechnung wie Papier, ohne Guthaben
         self.speed = Speed()                      # misst, wie schnell der Bot wirklich ist
@@ -957,12 +960,31 @@ class Sniper:
                 await asyncio.sleep(10)
 
     # ------------------------------------------------------------ Laufzeit
+    async def new_launch(self, launch):
+        """Neuer Coin von PumpPortal ODER direkt aus der Blockchain – der schnellere gewinnt, der zweite wird
+        ignoriert."""
+        mint = launch["mint"]
+        if mint in self.launch_seen:
+            return
+        now = time.time()
+        self.launch_seen[mint] = now
+        if len(self.launch_seen) > 4000:
+            self.launch_seen = {m: t for m, t in self.launch_seen.items() if now - t < 600}
+        src = launch.pop("src", "portal")
+        self.first[src] = self.first.get(src, 0) + 1
+        ts = launch.pop("ts", None)
+        if ts:
+            self.speed.add_detect(now, ts)
+        self.feed_ok = True
+        await self.on_launch(launch)
+
     async def feed(self):
-        async def on_launch(launch):
-            self.feed_ok = True
-            await self.on_launch(launch)
         if self.portal:
-            await self.portal.run(on_launch, self.stream_wanted, self.on_trade, self.stop)
+            await self.portal.run(self.new_launch, self.stream_wanted, self.on_trade, self.stop)
+
+    async def launch_feed(self):
+        if self.launch_stream:
+            await self.launch_stream.run(self.new_launch, self.stop)
 
     async def trade_stream(self):
         if self.rpc_stream:
@@ -1066,6 +1088,7 @@ class Sniper:
                           "last": self.last_save or None},
                 "telegram": {"token": bool(self.cfg.TELEGRAM_TOKEN), "chat": bool(self.tg_chat), "ok": self.tg_ok,
                              "conflict": self.tg_conflict},
+                "launch_src": {"on": bool(self.launch_stream and self.launch_stream.ok), **self.first},
                 "snipe": {"on": self.cfg.SNIPE_ALL, "tp": self.cfg.SNIPE_TP, "sl": self.cfg.SNIPE_SL,
                           "hold": self.cfg.SNIPE_HOLD},
                 "rpc_calls": self.rpc.calls, "speed": self.speed.view(self.cfg.LATENCY_S, self.cfg.LATENCY_AUTO)}
@@ -1269,6 +1292,7 @@ async def main():
         store = await open_store(cfg.REDIS_URL or os.getenv("REDIS_URL", ""), HERE)
         portal, rpc_stream = PortalFeed(session), TradeStream(session, cfg.wss)
         bot = Sniper(cfg, session, rpc, trader, MultiStream(portal, rpc_stream), portal, rpc_stream, store)
+        bot.launch_stream = LaunchStream(session, cfg.wss)
         if cfg.MIGRATE_FROM and not await store.get("state"):
             await migrate(session, cfg, store)
         await bot.restore()
@@ -1287,7 +1311,7 @@ async def main():
                 pass
         tasks = [asyncio.ensure_future(x) for x in (bot.feed(), bot.trade_stream(), bot.monitor(), bot.recorder(),
                                                      bot.tuner(), bot.housekeeping(), bot.telegram_loop(),
-                                                     bot.speed_loop())]
+                                                     bot.speed_loop(), bot.launch_feed())]
         await bot.stop.wait()
         log.info("Beende … speichere alles (offene Trades bleiben in der Wallet, falls live)")
         try:

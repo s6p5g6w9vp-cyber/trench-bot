@@ -112,6 +112,40 @@ class TestCurveAndStream(unittest.TestCase):
         self.assertEqual(len(list(trades_from_logs(logs))), 1)
         self.assertEqual(b58(b"\x00\x00\x01"), "112")
 
+    def test_launch_from_chain_logs(self):
+        from solders.pubkey import Pubkey
+        from stream import CREATE_DISC, PUMP_PROGRAM, launch_from_logs
+        mint_pk = Pubkey.new_unique()
+        mint = bytes(mint_pk)
+        curve = bytes(Pubkey.find_program_address([b"bonding-curve", mint], Pubkey.from_string(PUMP_PROGRAM))[0])
+        dev = bytes(range(1, 33))
+
+        def s_(t):
+            b = t.encode()
+            return struct.pack("<I", len(b)) + b
+        create = (CREATE_DISC + s_("Moon Dog") + s_("MDOG") + s_("https://x/meta.json") + mint + curve + dev + dev
+                  + struct.pack("<qQQQQ", 1_700_000_000, 1_073_000_000_000_000, 30_000_000_000,
+                                793_100_000_000_000, 1_000_000_000_000_000) + b"\x00" * 33)
+        buy = (TRADE_DISC + mint + struct.pack("<QQ", 1_000_000_000, 34_000_000_000_000) + b"\x01" + dev
+               + struct.pack("<qQQ", 1_700_000_000, 31_000_000_000, 1_039_000_000_000_000) + b"\x00" * 40)
+        logs = ["Program log: Instruction: Create", "Program data: " + base64.b64encode(create).decode(),
+                "Program log: Instruction: Buy", "Program data: " + base64.b64encode(buy).decode()]
+        la = launch_from_logs(logs)
+        self.assertEqual(la["mint"], str(mint_pk))
+        self.assertEqual(la["curve"], b58(curve))
+        self.assertEqual((la["symbol"], la["name"], la["dev"]), ("MDOG", "Moon Dog", b58(dev)))
+        self.assertAlmostEqual(la["dev_sol"], 1.0)
+        self.assertAlmostEqual(la["start"].v_sol, 31.0)
+        self.assertEqual(la["ts"], 1_700_000_000)
+        # ohne Dev-Kauf: Startkurs aus dem CreateEvent
+        la2 = launch_from_logs(logs[:2])
+        self.assertAlmostEqual(la2["start"].v_sol, 30.0)
+        self.assertEqual(la2["dev_sol"], 0.0)
+        # falsch dekodiert (Curve passt nicht zur Mint) → lieber nichts melden
+        bad = create.replace(curve, bytes(32))
+        self.assertIsNone(launch_from_logs(["Program data: " + base64.b64encode(bad).decode()]))
+        self.assertIsNone(launch_from_logs(["Program log: hi"]))
+
     def test_portal_trade(self):
         ev = trade_from_portal({"signature": "S1", "mint": "M", "traderPublicKey": "U", "txType": "sell",
                                 "tokenAmount": 1000, "solAmount": 0.2, "vTokensInBondingCurve": 900_000_000,
@@ -343,6 +377,16 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.bot.positions), 0)
         self.assertEqual(self.bot.stats["trades"], 5)
         self.assertFalse(self.bot.banned)                          # Notbremse sperrt den Sofort-Sniper nicht
+
+    async def test_launch_from_two_sources_only_once(self):
+        la = launch_from_msg(msg())
+        chain = dict(la, src="chain", ts=int(time.time()) - 1)
+        await self.bot.new_launch(chain)                         # Blockchain war schneller
+        await self.bot.new_launch(dict(la))                      # PumpPortal kommt später → ignoriert
+        await self.settle()
+        self.assertEqual(self.bot.stats["seen"], 1)
+        self.assertEqual(self.bot.first, {"chain": 1, "portal": 0})
+        self.assertIn("MINT1", self.bot.positions)
 
     async def test_snipe_all_live_keeps_limits(self):
         self.cfg.SNIPE_ALL = True

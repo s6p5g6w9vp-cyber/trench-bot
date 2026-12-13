@@ -172,3 +172,122 @@ class MultiStream:
 
     def sources(self):
         return [(type(s).__name__, s.ok, s.events) for s in self.streams]
+
+
+# ---------------------------------------------------------------- Neue Coins direkt aus der Blockchain
+PUMP_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+PUMP_MINT_AUTH = "TSLvdd1pWpHVjahSpsvCXUbgwsL3JAcvokwaKt1eokM"   # kommt NUR in pump.fun-„create“ vor
+CREATE_DISC = hashlib.sha256(b"event:CreateEvent").digest()[:8]
+
+
+def _curve_pda(mint):
+    """Bonding-Curve-Adresse eines Mints – zur Kontrolle, dass richtig dekodiert wurde."""
+    try:
+        from solders.pubkey import Pubkey
+        prog = Pubkey.from_string(PUMP_PROGRAM)
+        return str(Pubkey.find_program_address([b"bonding-curve", bytes(Pubkey.from_string(mint))], prog)[0])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def decode_create(raw: bytes):
+    """pump.fun CreateEvent → dict oder None (name, symbol, uri, mint, bonding_curve, user, creator, ts …)."""
+    if raw[:8] != CREATE_DISC:
+        return None
+    o, out = 8, {}
+    for k in ("name", "symbol", "uri"):
+        (n,) = struct.unpack_from("<I", raw, o)
+        if n > 400:
+            return None
+        out[k] = raw[o + 4:o + 4 + n].decode("utf-8", "replace")
+        o += 4 + n
+    for k in ("mint", "curve", "user", "creator"):
+        out[k] = b58(raw[o:o + 32])
+        o += 32
+    (out["ts"],) = struct.unpack_from("<q", raw, o)
+    o += 8
+    if len(raw) >= o + 16:
+        vt, vs = struct.unpack_from("<QQ", raw, o)
+        out["v_tok"], out["v_sol"] = vt / 1e6, vs / 1e9
+    return out
+
+
+def launch_from_logs(logs):
+    """Logs einer pump.fun-„create“-Transaktion → Launch im Format von pump.launch_from_msg (oder None).
+    Streng geprüft: die Bonding-Curve-Adresse muss zur Mint passen, sonst lieber nichts melden."""
+    from pump import Curve
+    cr, trades = None, []
+    for line in logs or ():
+        if not line.startswith("Program data: "):
+            continue
+        try:
+            raw = base64.b64decode(line[14:])
+        except ValueError:
+            continue
+        try:
+            if raw[:8] == CREATE_DISC and cr is None:
+                cr = decode_create(raw)
+            else:
+                ev = decode_trade(raw)
+                if ev:
+                    trades.append(ev)
+        except (struct.error, IndexError):
+            continue
+    if not cr or _curve_pda(cr["mint"]) != cr["curve"]:
+        return None
+    dev = cr["creator"] or cr["user"]
+    buy = next((t for t in trades if t["mint"] == cr["mint"] and t["buy"]), None)
+    if buy:
+        start = Curve(buy["v_sol"], buy["v_tok"])
+        dev_sol, dev_tok = buy["sol"], buy["tokens"]
+    elif cr.get("v_sol") and cr.get("v_tok"):
+        start = Curve(cr["v_sol"], cr["v_tok"])
+        dev_sol, dev_tok = 0.0, 0.0
+    else:
+        return None
+    if not (20 <= start.v_sol <= 300 and 1e8 <= start.v_tok <= 1.1e9):   # unplausibel → PumpPortal abwarten
+        return None
+    return {"mint": cr["mint"], "curve": cr["curve"], "dev": dev, "name": cr["name"][:40],
+            "symbol": (cr["symbol"] or "?")[:16], "uri": cr["uri"], "dev_sol": dev_sol, "dev_tokens": dev_tok,
+            "start": start, "ts": cr["ts"]}
+
+
+class LaunchStream:
+    """Meldet neue pump.fun-Coins direkt per Solana-WebSocket („processed“) – parallel zu PumpPortal.
+    Es zählt, wer zuerst meldet; doppelte Meldungen filtert der Bot."""
+
+    def __init__(self, session, url):
+        self.s, self.url = session, url
+        self.ok = False
+        self.events = 0
+
+    async def run(self, on_launch, stop: asyncio.Event):
+        backoff = 3
+        while not stop.is_set():
+            try:
+                async with self.s.ws_connect(self.url, heartbeat=25, max_msg_size=0) as ws:
+                    await ws.send_str(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "logsSubscribe",
+                                                  "params": [{"mentions": [PUMP_MINT_AUTH]},
+                                                             {"commitment": "processed"}]}))
+                    self.ok, backoff = True, 3
+                    log.info("Start-Erkenner (Blockchain) verbunden")
+                    async for msg in ws:
+                        if stop.is_set() or msg.type != aiohttp.WSMsgType.TEXT:
+                            break
+                        d = json.loads(msg.data)
+                        if d.get("method") != "logsNotification":
+                            continue
+                        v = d["params"]["result"]["value"]
+                        if v.get("err"):
+                            continue
+                        la = launch_from_logs(v.get("logs"))
+                        if la:
+                            self.events += 1
+                            la["src"] = "chain"
+                            await on_launch(la)
+            except Exception as e:  # noqa: BLE001
+                log.warning("Start-Erkenner: %s %s", type(e).__name__, str(e)[:100])
+            self.ok = False
+            if not stop.is_set():
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 120)
