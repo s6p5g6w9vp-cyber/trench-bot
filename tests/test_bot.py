@@ -764,6 +764,66 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
             await srv.close()
 
 class TestLiveTraderSpeed(unittest.IsolatedAsyncioTestCase):
+    def _trader(self, answers, calls):
+        from trader import LiveTrader
+
+        class Resp:
+            def __init__(self, status, body):
+                self.status, self.body = status, body
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def read(self):
+                return self.body
+
+        class S:
+            def post(self, url, **kw):
+                calls.append(url)
+                return Resp(*answers.pop(0))
+
+        class R:
+            url = "x"
+
+            async def sol_balance(self, _o):
+                return 1.0
+
+            async def confirmed(self, _sig):
+                return True
+
+        t = LiveTrader.__new__(LiveTrader)
+        t.cfg, t.s, t.rpc, t.pubkey, t.balance, t._bg, t.speed = Config(), S(), R(), "PUB", 1.0, set(), None
+        t.api_key, t.senders = "KEY", [R()]
+        return t
+
+    async def test_lightning_one_call(self):
+        calls = []
+        t = self._trader([(200, b'{"signature": "LSIG", "errors": []}')], calls)
+        sig, before = await t._trade("buy", "MINT", 0.05, True, "pump")
+        self.assertEqual((sig, before), ("LSIG", 1.0))
+        self.assertEqual(calls, ["https://pumpportal.fun/api/trade"])
+
+    async def test_lightning_rejected_falls_back_but_never_double_buys(self):
+        calls = []
+        t = self._trader([(400, b'{"errors": ["bad"]}')], calls)
+        used = []
+
+        async def build(*_a):
+            used.append("local")
+            raise RuntimeError("lokal")
+        t._build = build
+        with self.assertRaises(RuntimeError):
+            await t._trade("buy", "MINT", 0.05, True, "pump")
+        self.assertEqual(used, ["local"])                         # abgelehnt → lokaler Weg versucht
+        t2 = self._trader([(200, b"???")], [])
+        t2._build = build
+        with self.assertRaises(RuntimeError):                     # unklar → kein zweiter Kauf
+            await t2._trade("buy", "MINT", 0.05, True, "pump")
+        self.assertEqual(used, ["local"])
+
     async def test_sends_to_all_rpcs_first_answer_wins(self):
         from solders.hash import Hash
         from solders.keypair import Keypair

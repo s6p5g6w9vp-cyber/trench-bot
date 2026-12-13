@@ -1293,6 +1293,7 @@ async def main():
         portal, rpc_stream = PortalFeed(session), TradeStream(session, cfg.wss)
         bot = Sniper(cfg, session, rpc, trader, MultiStream(portal, rpc_stream), portal, rpc_stream, store)
         bot.launch_stream = LaunchStream(session, cfg.wss)
+        bot.speed.lightning = bool(cfg.PUMPPORTAL_API_KEY.strip())
         if cfg.MIGRATE_FROM and not await store.get("state"):
             await migrate(session, cfg, store)
         await bot.restore()

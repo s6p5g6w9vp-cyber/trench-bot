@@ -30,6 +30,7 @@ def _conv(raw, cur):
 class Config:
     # --- Grundlegendes ---
     MODE: str = "paper"                # paper = Spielgeld, live = echtes Geld
+    PUMPPORTAL_API_KEY: str = ""       # optional: Lightning-API (schnellster Kauf); PRIVATE_KEY = Key DIESER Wallet
     PRIVATE_KEY: str = ""              # nur für live: Base58-Private-Key einer EIGENEN Bot-Wallet
     RPC_URL: str = ""                  # leer = Helius (wenn Key) sonst öffentlicher Solana-RPC
     SEND_URLS: str = ""                # live: Transaktion ZUSÄTZLICH an diese RPCs schicken (Komma) – landet schneller
@@ -138,7 +139,7 @@ class Config:
 
     def public(self):
         """Einstellungen ohne Geheimnisse – fürs Dashboard."""
-        hidden = {"PRIVATE_KEY", "HELIUS_API_KEY", "APP_PASSWORD", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID", "RPC_URL",
+        hidden = {"PRIVATE_KEY", "PUMPPORTAL_API_KEY", "HELIUS_API_KEY", "APP_PASSWORD", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID", "RPC_URL",
                   "WSS_URL", "REDIS_URL", "MIGRATE_FROM", "SEND_URLS"}
         return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in hidden}
 

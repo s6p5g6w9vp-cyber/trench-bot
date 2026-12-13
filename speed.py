@@ -31,6 +31,7 @@ class Speed:
         self.rpc = deque(maxlen=100)
         self.pp = deque(maxlen=100)
         self.live = deque(maxlen=50)
+        self.lightning = False        # Kauf über PumpPortal-Lightning (ein Aufruf statt Bauen + Senden)
         self.used = None              # aktuell genutzte Verzögerung (ändert sich nur in 0,5-s-Schritten)
 
     # ---------------------------------------------------------------- Messen
@@ -61,6 +62,8 @@ class Speed:
         rpc = pct(self.rpc, 0.75) or 0.0
         if len(self.live) >= 5:
             send = pct(self.live, 0.75)
+        elif self.lightning:                       # Lightning: ein Aufruf, PumpPortal sendet selbst
+            send = (pct(self.pp, 0.75) or rpc) + BUILD_S
         else:
             send = (pct(self.pp, 0.75) or rpc) + BUILD_S + rpc
         return det, send + SLOT_S

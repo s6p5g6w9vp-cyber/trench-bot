@@ -8,6 +8,7 @@ import aiohttp
 
 log = logging.getLogger("trader")
 TRADE_URL = "https://pumpportal.fun/api/trade-local"
+LIGHTNING_URL = "https://pumpportal.fun/api/trade"      # PumpPortal baut, signiert und sendet selbst (1 Schritt)
 
 
 class PaperTrader:
@@ -52,6 +53,7 @@ class LiveTrader:
         self.balance = 0.0
         self.speed = None                     # wird vom Bot gesetzt (misst Entscheidung → abgeschickt)
         self.senders = [rpc] + [Rpc(session, u) for u in cfg.send_urls if u != rpc.url]
+        self.api_key = cfg.PUMPPORTAL_API_KEY.strip()     # gesetzt → Lightning (schnellster Weg)
         self._bg = set()
 
     async def _build(self, action, mint, amount, in_sol, pool):
@@ -93,14 +95,40 @@ class LiveTrader:
         if not t.cancelled():
             t.exception()                     # Fehler der langsameren RPCs bewusst ignorieren
 
+    async def _lightning(self, action, mint, amount, in_sol, pool):
+        """Lightning: EIN Aufruf – PumpPortal baut, signiert und schickt die Transaktion über eigene schnelle
+        Leitungen. → Signatur, oder None wenn PumpPortal sicher NICHTS gesendet hat (dann lokaler Weg)."""
+        body = {"action": action, "mint": mint, "amount": amount, "denominatedInSol": "true" if in_sol else "false",
+                "slippage": self.cfg.SLIPPAGE_PCT, "priorityFee": self.cfg.PRIORITY_FEE_SOL, "pool": pool,
+                "skipPreflight": "true"}
+        async with self.s.post(LIGHTNING_URL, params={"api-key": self.api_key}, json=body,
+                               timeout=aiohttp.ClientTimeout(total=15)) as r:
+            raw = await r.read()
+        try:
+            import json
+            d = json.loads(raw)
+        except ValueError:
+            d = {}
+        d = d if isinstance(d, dict) else {}
+        if d.get("signature"):
+            return d["signature"]
+        if not (d.get("errors") or r.status >= 400):        # unklar, ob gesendet → NICHT doppelt kaufen
+            raise RuntimeError(f"Lightning: unklare Antwort {r.status}: {raw[:120]!r}")
+        log.warning("Lightning abgelehnt (%s): %s – nehme lokalen Weg", r.status, raw[:200])
+        return None
+
     async def _trade(self, action, mint, amount, in_sol, pool):
         """→ (Signatur, Guthaben direkt vor dem Trade)"""
-        from solders.transaction import VersionedTransaction
         t0 = time.perf_counter()
-        raw, before = await asyncio.gather(self._build(action, mint, amount, in_sol, pool), self._balance())
-        unsigned = VersionedTransaction.from_bytes(raw)
-        signed = VersionedTransaction(unsigned.message, [self.kp])
-        sig = await self._send(base64.b64encode(bytes(signed)).decode())
+        sig = None
+        if getattr(self, "api_key", ""):
+            sig, before = await asyncio.gather(self._lightning(action, mint, amount, in_sol, pool), self._balance())
+        if sig is None:
+            from solders.transaction import VersionedTransaction
+            raw, before = await asyncio.gather(self._build(action, mint, amount, in_sol, pool), self._balance())
+            unsigned = VersionedTransaction.from_bytes(raw)
+            signed = VersionedTransaction(unsigned.message, [self.kp])
+            sig = await self._send(base64.b64encode(bytes(signed)).decode())
         if self.speed is not None:
             self.speed.add_live(time.perf_counter() - t0)
         if not await self.rpc.confirmed(sig):

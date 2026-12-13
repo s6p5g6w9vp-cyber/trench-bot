@@ -122,7 +122,7 @@ class Rpc:
                     return False
                 if st.get("confirmationStatus") in ("confirmed", "finalized"):
                     return True
-            await asyncio.sleep(0.4)
+            await asyncio.sleep(0.2)
         return False
 
 

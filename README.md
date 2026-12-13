@@ -124,6 +124,13 @@ Rechenlast, die den Kauf bremst). Live: Bestand und Guthaben nach dem Kauf gleic
 die Bonding Curve. In der App unter Einstellungen → Sofort-Sniper abschaltbar,
 dann gilt wieder die gelernte Regel.
 
+### 🚀 Lightning-Kauf (optional, `PUMPPORTAL_API_KEY`)
+Normal: PumpPortal baut die Transaktion, der Bot signiert sie und schickt sie an mehrere RPCs. Mit Lightning macht
+PumpPortal alles in **einem** Aufruf über eigene schnelle Leitungen (spart den zweiten Netzweg). Dafür auf
+pumpportal.fun einen API-Key + Lightning-Wallet erstellen und in `.env` eintragen: `PUMPPORTAL_API_KEY=…` und
+`PRIVATE_KEY=` den Key **dieser** Wallet (für Guthaben). Lehnt Lightning ab, nimmt der Bot den normalen Weg; ist
+unklar, ob gesendet wurde, kauft er sicherheitshalber nicht doppelt. Bestätigung wird alle 0,2 s geprüft.
+
 ### ⚡ Tempo: gemessen statt geschätzt (`LATENCY_AUTO`, Standard an)
 * **Messen:** Jeder Trade aus dem Helius-Strom trägt die Blockzeit → der Bot weiß, wie lange Trades bis zu ihm
   brauchen. Alle 20 s misst er die Antwortzeit von Solana-RPC und PumpPortal. Daraus: Erkennung + Ausführung
