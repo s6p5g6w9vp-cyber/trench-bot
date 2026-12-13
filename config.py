@@ -48,7 +48,7 @@ class Config:
     PAPER_START_SOL: float = 1.0       # Startguthaben im Papier-Modus
     MAX_OPEN: int = 3                  # max. gleichzeitig offene Trades
     MAX_BUYS_PER_HOUR: int = 10
-    DAILY_LOSS_LIMIT_SOL: float = 0.1  # danach keine Käufe mehr bis Mitternacht (UTC)
+    DAILY_LOSS_LIMIT_SOL: float = 0.1  # danach keine Käufe mehr bis Mitternacht (Europe/Vienna)
     SLIPPAGE_PCT: int = 15
     PRIORITY_FEE_SOL: float = 0.0001
     FEE_PCT: float = 1.75              # Gebühren je Kauf/Verkauf (pump.fun + PumpPortal) für Papier-Rechnung
@@ -164,7 +164,7 @@ EDITABLE = {
     "BUY_SOL": ("Risiko", "Einsatz pro Trade (SOL)", ""),
     "MAX_OPEN": ("Risiko", "Max. offene Trades", ""),
     "MAX_BUYS_PER_HOUR": ("Risiko", "Max. Käufe pro Stunde", ""),
-    "DAILY_LOSS_LIMIT_SOL": ("Risiko", "Max. Tagesverlust (SOL)", "danach keine Käufe bis Mitternacht (UTC)"),
+    "DAILY_LOSS_LIMIT_SOL": ("Risiko", "Max. Tagesverlust (SOL)", "danach keine Käufe bis Mitternacht (österr. Zeit)"),
     "PRIORITY_FEE_SOL": ("Risiko", "Priority-Fee (SOL)", ""),
     "SLIPPAGE_PCT": ("Risiko", "Slippage live (%)", ""),
     "DEV_BUY_MAX_SOL": ("Filter", "Dev-Kauf max. (SOL)", "größere Dev-Käufe = oft Rug"),

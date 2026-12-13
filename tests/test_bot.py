@@ -410,6 +410,11 @@ class TestSniper(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Stop-Loss", whys["C"])
         self.assertFalse(self.bot.positions)
 
+    async def test_today_resets_at_midnight_even_without_buying(self):
+        self.bot.day, self.bot.day_pnl, self.bot.day_n = "2000-01-01", -0.5, {"trades": 9, "wins": 1}
+        v = self.bot.view()
+        self.assertEqual((v["day_pnl"], v["today"]), (0.0, {"trades": 0, "wins": 0}))
+
     async def test_snipe_all_live_keeps_limits(self):
         self.cfg.SNIPE_ALL = True
         self.bot.trader.live = True

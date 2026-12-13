@@ -91,8 +91,13 @@
   .facts span { display:block; font-size:11px; color:var(--dim); font-weight:700; }
   .facts b { display:block; font-size:16px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .hero .speed { margin-top:14px; text-align:left; }
-  .money .grid3 { margin:14px 0 0; }
-  .money .mini { background:var(--glass2); }
+  .money .big { font-size:38px; }
+  .wl { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; font-size:13.5px; font-weight:700; }
+  .wl span { background:var(--glass2); border-radius:99px; padding:5px 11px; }
+  .sum { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px; }
+  .sum > div { background:var(--glass2); border-radius:16px; padding:10px 12px; }
+  .sum span { display:block; font-size:11.5px; color:var(--dim); font-weight:700; }
+  .sum b { font-size:17px; font-weight:800; }
   .hk { font-size:11.5px; font-weight:850; letter-spacing:1.6px; color:var(--c1); }
   .hh { margin:2px 0 0; font-size:21px; font-weight:800; letter-spacing:-.6px; line-height:1.2; }
   .hp { margin:8px auto 0; color:var(--dim); font-size:14px; max-width:420px; }
@@ -292,15 +297,14 @@
     </div>
 
     <div class="tile money">
-      <div class="th" id="balLbl">Guthaben</div>
-      <div class="big num" id="bal">–<span>SOL</span></div>
-      <div class="mrow"><span id="pnlDay"></span><span id="pnlAll"></span></div>
-      <div class="chart hide" id="chart"><svg id="chartSvg"></svg><div class="tip" id="tip"></div></div>
-      <div class="grid3">
-        <div class="mini"><b class="num" id="kTrades">–</b><span>Trades</span></div>
-        <div class="mini"><b class="num" id="kWin">–</b><span>Treffer</span></div>
-        <div class="mini"><b class="num" id="kSeen">–</b><span>Coins gesehen</span></div>
+      <div class="th">Heute <span class="x" id="moneyMode" style="margin-left:auto"></span></div>
+      <div class="big num" id="dayBig">–</div>
+      <div class="wl" id="dayWL"></div>
+      <div class="sum">
+        <div><span>Gesamt</span><b class="num" id="allPnl">–</b></div>
+        <div><span id="balLbl">Guthaben</span><b class="num" id="bal">–</b></div>
       </div>
+      <div class="chart hide" id="chart"><svg id="chartSvg"></svg><div class="tip" id="tip"></div></div>
     </div>
 
     <div class="tile hide" id="posCard"><div class="th">Offene Trades <span id="posCount" class="x" style="margin-left:auto"></span></div>
@@ -537,30 +541,28 @@ function render(d) {
   renderSpeed(d.speed);
   $("stratCard").classList.toggle("hide", !!(d.snipe && d.snipe.on));   // Sofort-Sniper lernt nicht
 
-  $("balLbl").textContent = live ? "Wallet-Guthaben" : "Spielgeld-Guthaben";
-  $("bal").innerHTML = `${sol(d.balance)}<span>SOL</span>`;
-  const st = d.stats;
-  $("pnlDay").innerHTML = `<span class="${cls(d.day_pnl)}">${signed(d.day_pnl)}</span> <span class="dim small">heute</span>`;
-  $("pnlAll").innerHTML = `<span class="${cls(st.pnl)}">${signed(st.pnl)}</span> <span class="dim small">gesamt</span>`;
+  const td = d.today || {trades: 0, wins: 0}, st = d.stats;
+  $("moneyMode").textContent = live ? "echtes Geld" : "Spielgeld";
+  $("dayBig").className = "big num " + (td.trades ? cls(d.day_pnl) : "dim");
+  $("dayBig").innerHTML = `${td.trades ? signed(d.day_pnl, 3) : "0"}<span>SOL</span>`;
+  $("dayWL").innerHTML = td.trades
+    ? `<span>${td.trades} Trades</span><span class="up">✅ ${td.wins} Gewinne</span><span class="down">❌ ${td.trades - td.wins} Verluste</span>`
+    : `<span class="dim">heute noch kein Trade</span>`;
+  $("allPnl").className = "num " + cls(st.pnl);
+  $("allPnl").textContent = `${signed(st.pnl, 3)} SOL`;
+  $("balLbl").textContent = live ? "Wallet" : "Spielgeld-Konto";
+  $("bal").textContent = `${sol(d.balance, 3)} SOL`;
   const hasEq = d.equity && d.equity.length >= 2;
   $("chart").classList.toggle("hide", !hasEq);
   if (hasEq && $("t-home").classList.contains("on")) drawChart(d.equity);
-  $("kTrades").textContent = fmtN(st.trades);
-  $("kWin").textContent = st.trades ? d.winrate + " %" : "–";
-  $("kSeen").textContent = st.seen >= 10000 ? dec(st.seen / 1000, 0) + "k" : fmtN(st.seen);
 
   const pos = d.positions;
   $("posCard").classList.toggle("hide", !pos.length);
   $("posCount").textContent = pos.length ? `${pos.length} offen` : "";
-  $("positions").innerHTML = pos.map(p => {
-    const lo = -p.sl, hi = p.tp, span = hi - lo, z = (0 - lo) / span * 100, v = Math.max(0, Math.min(100, (p.pnl - lo) / span * 100));
-    const left = Math.min(z, v), width = Math.abs(v - z);
-    return `<div class="pos"><div class="row"><div class="grow"><div class="sym">${esc(p.symbol)} ${p.virtual ? '<span class="tag probe">Probe</span>' : ""}</div>
-      <div class="meta">${dur(p.age)} · MC ${p.mc.toFixed(0)} SOL · ${p.virtual ? "virtuell, kostet nichts" : sol(p.cost) + " SOL"}</div></div>
-      <div class="r"><div class="pnl num ${cls(p.pnl)}">${signed(p.pnl, 1)} %</div>${p.virtual ? "" : `<button class="small danger" data-sell="${esc(p.mint)}">Verkaufen</button>`}</div></div>
-      <div class="bar"><i style="left:${left}%;width:${width}%;background:${p.pnl >= 0 ? "var(--up)" : "var(--down)"}"></i><span class="zero" style="left:${z}%"></span></div>
-      <div class="scale"><span>SL −${p.sl} %</span><span>Hoch ${signed(p.peak, 0)} %</span><span>TP +${p.tp} %</span></div></div>`;
-  }).join("");
+  $("positions").innerHTML = pos.map(p => `<div class="pos"><div class="row">
+      <div class="grow"><div class="sym">${esc(p.symbol)} ${p.virtual ? '<span class="tag probe">Probe</span>' : ""}</div>
+        <div class="meta">läuft ${dur(p.age)} · Ziel +${p.tp} % · Stop −${p.sl} %</div></div>
+      <div class="r"><div class="pnl num ${cls(p.pnl)}">${signed(p.pnl, 1)} %</div>${p.virtual ? "" : `<button class="small danger" data-sell="${esc(p.mint)}">Verkaufen</button>`}</div></div></div>`).join("");
 
 
   $("radarInfo").textContent = `${d.learn.tracking} live · ${d.learn.flowing} mit Handelsdaten`;
@@ -613,17 +615,32 @@ function renderLearn(d) {
     : `<div class="empty">Noch keine Kandidaten.</div>`;
 }
 
+// Verkaufsgrund in einfachen Worten
+function plainWhy(w) {
+  w = String(w || "");
+  const map = [[/Take-Profit/, "Gewinn mitgenommen"], [/Trailing/, "Gewinn gesichert"], [/Stop-Loss/, "Verlust begrenzt"],
+    [/Dev verkauft/, "Dev hat verkauft"], [/Großverkauf/, "großer Verkauf – raus"], [/Zeitlimit/, "Zeit abgelaufen"],
+    [/manuell/, "von dir verkauft"], [/PumpSwap|migriert/, "auf PumpSwap gewechselt"]];
+  for (const [re, t] of map) if (re.test(w)) return t;
+  return w.replace(/[+−-]?\d+ %/g, "").trim();
+}
 function tradeRow(h, probe) {
-  const val = probe ? `${signed(h.pct, 1)} %` : `${signed(h.pnl)} SOL`;
+  const up = h.pnl > 0;
   return `<a class="it" target="_blank" rel="noopener" href="https://pump.fun/coin/${esc(h.mint)}">
-    <div class="av" style="color:${h.pnl > 0 ? "var(--up)" : "var(--down)"}">${h.pnl > 0 ? "▲" : "▼"}</div>
-    <div class="grow"><div class="sym" style="font-size:15px">${esc(h.symbol)}</div><div class="meta">${clock(h.t)} · ${esc(h.why)} · ${dur(h.held)}</div></div>
-    <div class="r"><div class="num ${cls(h.pnl)}" style="font-weight:800">${val}</div>${probe ? "" : `<div class="tiny dim num">${signed(h.pct, 1)} %</div>`}</div></a>`;
+    <div class="av" style="color:${up ? "var(--up)" : "var(--down)"};font-size:18px">${up ? "✅" : "❌"}</div>
+    <div class="grow"><div class="sym" style="font-size:15px">${esc(h.symbol)}</div>
+      <div class="meta">${esc(plainWhy(h.why))} · ${clock(h.t)}</div></div>
+    <div class="r"><div class="num ${cls(h.pnl)}" style="font-weight:850;font-size:17px">${signed(h.pct, 1)} %</div>
+      ${probe ? "" : `<div class="tiny num ${cls(h.pnl)}">${signed(h.pnl, 4)} SOL</div>`}</div></a>`;
 }
 function renderTrades(d) {
   let html;
-  if (tradeTab === "real") html = d.history.length ? d.history.map(h => tradeRow(h, false)).join("")
-    : `<div class="empty">Noch keine Trades.</div>`;
+  if (tradeTab === "real") {
+    const td = d.today || {trades: 0, wins: 0};
+    html = `<div class="note" style="margin:0 0 12px">Heute: <b class="${cls(d.day_pnl)}">${signed(d.day_pnl, 4)} SOL</b> · ${td.trades} Trades
+      (${td.wins} ✅ / ${td.trades - td.wins} ❌)<br>Gesamt: <b class="${cls(d.stats.pnl)}">${signed(d.stats.pnl, 4)} SOL</b> · ${fmtN(d.stats.trades)} Trades</div>`
+      + (d.history.length ? d.history.map(h => tradeRow(h, false)).join("") : `<div class="empty">Noch keine Trades.</div>`);
+  }
   else if (tradeTab === "probe") {
     const ps = d.probe_stats;
     html = (ps.trades ? `<div class="note" style="margin:0 0 12px">🧪 ${ps.trades} Probe-Trades · ${ps.wins} Gewinner · Ø ${signed(ps.avg, 1)} % – virtuell, kostet nichts.</div>` : "")

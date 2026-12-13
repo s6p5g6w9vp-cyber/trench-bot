@@ -51,8 +51,14 @@ TG_COMMANDS = [("status", "Aktueller Stand"), ("trades", "Letzte Trades"), ("reg
                ("pause", "Keine neuen Käufe"), ("weiter", "Wieder kaufen"), ("hilfe", "Alle Befehle")]
 
 
-def utc_day():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+def local_day():
+    """Heutiger Tag in deiner Zeitzone (TZ_NAME, Standard Europe/Vienna) – „heute“ beginnt um Mitternacht bei dir."""
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo(os.getenv("TZ_NAME") or "Europe/Vienna")
+    except Exception:  # noqa: BLE001
+        tz = timezone.utc
+    return datetime.now(tz).strftime("%Y-%m-%d")
 
 
 def norm(x):
@@ -136,7 +142,8 @@ class Sniper:
         self.buy_times = deque()
         self.probe_times = deque()
         self.stats = {"seen": 0, "filtered": 0, "watched": 0, "rejected": 0, "trades": 0, "wins": 0, "pnl": 0.0}
-        self.day, self.day_pnl = utc_day(), 0.0
+        self.day, self.day_pnl = local_day(), 0.0
+        self.day_n = {"trades": 0, "wins": 0}
         self.settings = {}                        # in der App geänderte Werte
         self.tg_chat = cfg.TELEGRAM_CHAT_ID       # wird sonst beim ersten /start automatisch erkannt
         self.tg_ok = None
@@ -201,7 +208,7 @@ class Sniper:
     # ------------------------------------------------------------ Speichern
     def state_dict(self):
         data = {"v": 2, "stats": self.stats, "history": list(self.history), "probe_history": list(self.probe_history),
-                "day": self.day, "day_pnl": self.day_pnl, "traded": list(self.traded)[-3000:],
+                "day": self.day, "day_pnl": self.day_pnl, "day_n": self.day_n, "traded": list(self.traded)[-3000:],
                 "report": self.report, "banned": self.banned, "rule_results": self.rule_results,
                 "probe_results": self.probe_results, "confirmed": self.confirmed, "probe_stats": self.probe_stats,
                 "settings": self.settings, "bought_names": self.bought_names, "tg_chat": self.tg_chat,
@@ -275,8 +282,9 @@ class Sniper:
                 self.settings[k] = v
             except (KeyError, ValueError):
                 pass
-        if d.get("day") == utc_day():
+        if d.get("day") == local_day():
             self.day_pnl = d.get("day_pnl", 0.0)
+            self.day_n.update(d.get("day_n") or {})
         if not self.trader.live and "paper_balance" in d:
             self.trader.balance = d["paper_balance"]
         try:
@@ -343,8 +351,7 @@ class Sniper:
         probe = mode == "probe"
         free = mode == "snipe" and not self.trader.live      # Sofort-Sniper mit Spielgeld: ohne Mengen-Limits
         if not probe:
-            if self.day != utc_day():
-                self.day, self.day_pnl = utc_day(), 0.0
+            self.roll_day()
             if self.day_pnl <= -c.DAILY_LOSS_LIMIT_SOL:
                 return "Tagesverlust-Limit erreicht"
         if not free and sum(1 for p in self.positions.values() if p.virtual == probe) >= c.MAX_OPEN:
@@ -358,6 +365,11 @@ class Sniper:
         if not probe and self.trader.balance < c.BUY_SOL + c.PRIORITY_FEE_SOL:
             return "Guthaben zu klein"
         return None
+
+    def roll_day(self):
+        """Um Mitternacht „heute“ neu beginnen – egal, ob gerade gekauft wird oder nicht."""
+        if self.day != local_day():
+            self.day, self.day_pnl, self.day_n = local_day(), 0.0, {"trades": 0, "wins": 0}
 
     def lat(self):
         """Verzögerung Entscheidung → Kurs, zu dem wirklich gekauft/verkauft wird (gemessen, sonst eingestellt)."""
@@ -809,7 +821,10 @@ class Sniper:
         self.stats["trades"] += 1
         self.stats["wins"] += pnl > 0
         self.stats["pnl"] = round(self.stats["pnl"] + pnl, 6)
+        self.roll_day()
         self.day_pnl += pnl
+        self.day_n["trades"] += 1
+        self.day_n["wins"] += pnl > 0
         self.history.appendleft(entry)
         self.event(f"{'✅' if pnl > 0 else '❌'} VERKAUF {p.symbol}: {why} · "
                    f"{pnl:+.4f} SOL ({pct:+.1f} %)", notify=self.loud())
@@ -845,7 +860,7 @@ class Sniper:
         self.trader.balance = self.cfg.PAPER_START_SOL
         self.stats.update(trades=0, wins=0, pnl=0.0)
         self.history.clear()
-        self.day_pnl = 0.0
+        self.day_pnl, self.day_n = 0.0, {"trades": 0, "wins": 0}
         self.rule_results.clear()
         self.event(f"Papier-Konto auf {self.cfg.PAPER_START_SOL:g} SOL zurückgesetzt")
         self.save()
@@ -1051,6 +1066,7 @@ class Sniper:
                      self.wallet_info["smart"], self.wallet_info["known"], self.rpc.calls, src)
 
     def view(self):
+        self.roll_day()
         st = self.stats
         rule, mode = self.rule_state()
         rep = self.report or {}
@@ -1075,7 +1091,7 @@ class Sniper:
                 "balance": round(self.trader.balance, 4), "start": self.cfg.PAPER_START_SOL,
                 "buy_sol": self.cfg.BUY_SOL, "uptime": int(now - self.started), "stats": st,
                 "winrate": round(st["wins"] / st["trades"] * 100) if st["trades"] else 0,
-                "day_pnl": round(self.day_pnl, 4), "blocked": self.why_not_buy(), "equity": equity,
+                "day_pnl": round(self.day_pnl, 4), "today": dict(self.day_n), "blocked": self.why_not_buy(), "equity": equity,
                 "learn": {"auto": self.cfg.AUTO_TUNE, "recs": len(self.recordings), "need": self.cfg.MIN_RECORDINGS,
                           "max": self.cfg.MAX_RECORDINGS, "tracking": len(self.tracks), "flowing": flowing,
                           "tuning": self.tuning, "mode": mode,
