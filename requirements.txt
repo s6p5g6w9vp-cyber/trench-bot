@@ -1,2 +1,4 @@
 aiohttp>=3.9
-tzdata
+solders>=0.21
+numpy>=1.26
+redis>=5.0
