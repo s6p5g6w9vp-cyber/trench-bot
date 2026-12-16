@@ -13,6 +13,7 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local StateRemote = remotes:WaitForChild("State") :: RemoteEvent
 local NotifyRemote = remotes:WaitForChild("Notify") :: RemoteEvent
 local ActionRemote = remotes:WaitForChild("Action") :: RemoteEvent
+local PetCatchRemote = remotes:WaitForChild("PetCatch") :: RemoteEvent
 
 local state: any = nil
 local displayedCoins = 0
@@ -166,7 +167,7 @@ end
 -- Upgrades
 local upgradePanel = panel("⚡ Upgrades")
 local upgradeButtons = {}
-for i, key in { "Capacity", "Luck", "Speed", "AutoMerge" } do
+for i, key in { "Capacity", "Luck", "Speed", "AutoMerge", "Pet" } do
 	local b = button(upgradePanel.Body, "", Color3.fromRGB(80, 170, 255), function()
 		ActionRemote:FireServer("Upgrade", key)
 	end)
@@ -308,7 +309,7 @@ local function refresh()
 		return
 	end
 	incomeLabel.Text = "+" .. Util.format(state.income) .. "/s  (x" .. state.multiplier .. ")"
-	capLabel.Text = "Schleime: " .. Util.slimeCount(state.slimes) .. "/" .. state.capacity
+	capLabel.Text = "Schleime: " .. Util.totalSlimes(state) .. "/" .. state.capacity
 
 	for key, b in upgradeButtons do
 		local u = Config.Upgrades[key]
@@ -335,7 +336,14 @@ local function refresh()
 
 	for tier, r in indexRows do
 		if tier <= state.bestTier then
-			r.row.Text = tier .. ". " .. r.info.name .. "  x" .. state.slimes[tier] .. "   (+" .. Util.format(r.info.income) .. "/s)"
+			local extra = ""
+			if state.golden[tier] > 0 then
+				extra ..= "  ✨" .. state.golden[tier]
+			end
+			if state.shadow[tier] > 0 then
+				extra ..= "  🌑" .. state.shadow[tier]
+			end
+			r.row.Text = tier .. ". " .. r.info.name .. "  x" .. state.slimes[tier] .. extra .. "   (+" .. Util.format(r.info.income) .. "/s)"
 			r.row.TextColor3 = r.info.color
 		else
 			r.row.Text = tier .. ". ???"
@@ -395,5 +403,105 @@ RunService.RenderStepped:Connect(function(dt)
 		local w = t * 4 + info.phase
 		local h = math.abs(math.sin(w)) * 1.2
 		p.CFrame = info.base * CFrame.new(0, h, 0) * CFrame.Angles(0, w * 0.2, 0)
+	end
+end)
+
+------------------------------------------------------------------------
+-- Haustiere: lokal gerendert für alle Spieler (flüssig, kein Server-Lag)
+------------------------------------------------------------------------
+local petFolder = Instance.new("Folder")
+petFolder.Name = "Pets"
+petFolder.Parent = workspace
+
+type Pet = { part: Part, tier: number, pos: Vector3, jumpTo: Vector3?, jumpStart: number }
+local pets: { [Player]: Pet } = {}
+
+local function makePet(tier: number): Part
+	local info = Config.Tiers[tier]
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType.Ball
+	p.Size = Vector3.new(2.2, 1.9, 2.2)
+	p.Color = info.color
+	p.Material = Enum.Material.Glass
+	p.Transparency = 0.1
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	for _, side in { -1, 1 } do
+		local eye = Instance.new("Part")
+		eye.Shape = Enum.PartType.Ball
+		eye.Size = Vector3.new(0.45, 0.45, 0.45)
+		eye.Color = Color3.new(0, 0, 0)
+		eye.Anchored = false
+		eye.CanCollide = false
+		eye.Massless = true
+		eye.CFrame = p.CFrame * CFrame.new(side * 0.45, 0.25, -0.95)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = p
+		weld.Part1 = eye
+		weld.Parent = eye
+		eye.Parent = p
+	end
+	p.Parent = petFolder
+	return p
+end
+
+PetCatchRemote.OnClientEvent:Connect(function(owner: Player, pos: Vector3)
+	local pet = pets[owner]
+	if pet then
+		pet.jumpTo = pos
+		pet.jumpStart = os.clock()
+	end
+end)
+
+RunService.RenderStepped:Connect(function(dt)
+	local t = os.clock()
+	for _, other in Players:GetPlayers() do
+		local level = other:GetAttribute("PetLevel") or 0
+		local tier = other:GetAttribute("PetTier") or 1
+		local root = other.Character and other.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local pet = pets[other]
+		if level <= 0 or not root then
+			if pet then
+				pet.part:Destroy()
+				pets[other] = nil
+			end
+			continue
+		end
+		if not pet or pet.tier ~= tier then
+			if pet then
+				pet.part:Destroy()
+			end
+			pet = { part = makePet(tier), tier = tier, pos = root.Position, jumpTo = nil, jumpStart = 0 }
+			pets[other] = pet
+		end
+		-- Folgt seitlich hinter dem Spieler, hüpft dabei
+		local target = (root.CFrame * CFrame.new(3, -1.5, 3)).Position
+		pet.pos = pet.pos:Lerp(target, math.min(dt * 6, 1))
+		local pos = pet.pos + Vector3.new(0, math.abs(math.sin(t * 6)) * 0.8, 0)
+		-- Fang-Sprung: 0.35s hin zum Schleim und zurück
+		if pet.jumpTo then
+			local k = (t - pet.jumpStart) / 0.35
+			if k >= 1 then
+				pet.jumpTo = nil
+			else
+				local arc = math.sin(k * math.pi)
+				pos = pos:Lerp(pet.jumpTo, arc) + Vector3.new(0, arc * 4, 0)
+			end
+		end
+		local look = Vector3.new(root.Position.X, pos.Y, root.Position.Z)
+		if (look - pos).Magnitude > 0.1 then
+			pet.part.CFrame = CFrame.lookAt(pos, look)
+		else
+			pet.part.CFrame = CFrame.new(pos)
+		end
+	end
+	for other, pet in pets do
+		if not other.Parent then
+			pet.part:Destroy()
+			pets[other] = nil
+		end
 	end
 end)

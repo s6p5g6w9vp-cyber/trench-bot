@@ -24,9 +24,10 @@ end
 local StateRemote = remote("State") -- Server -> Client: kompletter Zustand
 local NotifyRemote = remote("Notify") -- Server -> Client: Meldung
 local ActionRemote = remote("Action") -- Client -> Server: Aktion
+local PetCatchRemote = remote("PetCatch") -- Server -> alle Clients: Haustier hat gefangen
 
 -- Laufzeitdaten pro Spieler (nicht gespeichert)
-type Session = { plot: any?, double: boolean, vip: boolean, lastAction: number }
+type Session = { plot: any?, double: boolean, vip: boolean, lastAction: number, lastFullWarning: number, nextPetCatch: number }
 local live: { [Player]: Session } = {}
 
 local function notify(player: Player, text: string, color: Color3?)
@@ -43,14 +44,17 @@ local function pushState(player: Player)
 		coins = data.coins,
 		rebirths = data.rebirths,
 		slimes = data.slimes,
+		golden = data.golden,
+		shadow = data.shadow,
 		bestTier = data.bestTier,
 		upgrades = data.upgrades,
 		daily = data.daily,
 		capacity = Util.capacity(data, s.vip),
-		income = Util.baseIncome(data.slimes) * Util.multiplier(data, s.double),
+		income = Util.totalIncome(data) * Util.multiplier(data, s.double),
 		multiplier = Util.multiplier(data, s.double),
 		serverTime = os.time(),
 	})
+	player:SetAttribute("PetTier", data.bestTier)
 	local ls = player:FindFirstChild("leaderstats")
 	if ls then
 		local coinsValue = ls:FindFirstChild("Münzen") :: StringValue?
@@ -75,21 +79,25 @@ local function renderPlot(player: Player)
 	plot.slimes:ClearAllChildren()
 	local shown = 0
 	local half = Config.PlotSize / 2 - 4
-	for tier = Config.MaxTier, 1, -1 do
-		for _ = 1, data.slimes[tier] do
-			if shown >= Config.MaxVisibleSlimesPerPlot then
-				break
+	-- Seltenste zuerst: Schatten, Gold, dann normale
+	local groups = { { list = data.shadow, mutation = "shadow" }, { list = data.golden, mutation = "golden" }, { list = data.slimes } }
+	for _, group in groups do
+		for tier = Config.MaxTier, 1, -1 do
+			for _ = 1, group.list[tier] do
+				if shown >= Config.MaxVisibleSlimesPerPlot then
+					break
+				end
+				shown += 1
+				local slime = World.makeSlime(tier, nil, group.mutation)
+				local x = math.random() * half * 2 - half
+				local z = math.random() * half * 2 - half
+				slime.CFrame = plot.base.CFrame * CFrame.new(x, slime.Size.Y / 2 + 0.5, z)
+				CollectionService:AddTag(slime, "Bouncy")
+				slime.Parent = plot.slimes
 			end
-			shown += 1
-			local slime = World.makeSlime(tier)
-			local x = math.random() * half * 2 - half
-			local z = math.random() * half * 2 - half
-			slime.CFrame = plot.base.CFrame * CFrame.new(x, slime.Size.Y / 2 + 0.5, z)
-			CollectionService:AddTag(slime, "Bouncy")
-			slime.Parent = plot.slimes
 		end
 	end
-	plot.signText.Text = player.DisplayName .. "s Schleimfarm\n" .. Util.format(Util.baseIncome(data.slimes) * Util.multiplier(data, s.double)) .. "/s"
+	plot.signText.Text = player.DisplayName .. "s Schleimfarm\n" .. Util.format(Util.totalIncome(data) * Util.multiplier(data, s.double)) .. "/s"
 end
 
 local function addSlime(player: Player, tier: number): boolean
@@ -98,14 +106,24 @@ local function addSlime(player: Player, tier: number): boolean
 	if not data or not s then
 		return false
 	end
-	if Util.slimeCount(data.slimes) >= Util.capacity(data, s.vip) then
+	if Util.totalSlimes(data) >= Util.capacity(data, s.vip) then
 		return false
 	end
-	data.slimes[tier] += 1
 	if tier > data.bestTier then
 		data.bestTier = tier
 		notify(player, "NEU ENTDECKT: " .. Config.Tiers[tier].name .. "!", Config.Tiers[tier].color)
 	end
+	-- Mutation würfeln (seltenste zuerst, Glück erhöht die Chance)
+	local luckBoost = 1 + Util.luck(data, s.vip)
+	for i = #Config.Mutations, 1, -1 do
+		local m = Config.Mutations[i]
+		if math.random() < m.chance * luckBoost then
+			data[m.key][tier] += 1
+			notify(player, "✨ MUTATION! " .. m.name .. "-" .. Config.Tiers[tier].name .. " (x" .. m.mult .. ")", m.textColor)
+			return true
+		end
+	end
+	data.slimes[tier] += 1
 	return true
 end
 
@@ -145,6 +163,8 @@ local function rollTier(luck: number, rebirths: number): number
 	return tier
 end
 
+local catchWild: (Player, BasePart) -> boolean
+
 local function spawnWild()
 	local roll = math.random()
 	local tier = roll < 0.03 and 3 or roll < 0.15 and 2 or 1
@@ -156,40 +176,44 @@ local function spawnWild()
 	CollectionService:AddTag(slime, "Bouncy")
 	slime.Parent = world.wild
 
-	local taken = false
 	slime.Touched:Connect(function(hit)
-		if taken then
-			return
-		end
 		local player = Players:GetPlayerFromCharacter(hit.Parent)
-		if not player then
-			return
+		if player then
+			catchWild(player, slime)
 		end
-		local data = DataService.get(player)
-		local s = live[player]
-		if not data or not s then
-			return
-		end
-		-- Wild-Stufe + Bonus vom eigenen Glück/Rebirth
-		local bonus = rollTier(Util.luck(data, s.vip), data.rebirths) - 1
-		local finalTier = math.min(tier + bonus, Config.MaxTier)
-		if not addSlime(player, finalTier) then
-			if os.clock() - s.lastAction > 2 then
-				s.lastAction = os.clock()
-				notify(player, "Farm voll! Fusioniere oder kaufe mehr Platz.", Color3.fromRGB(255, 120, 120))
-			end
-			return
-		end
-		taken = true
-		slime:Destroy()
-		local d = DataService.get(player)
-		if d.upgrades.AutoMerge > 0 then
-			mergeAll(player)
-		end
-		renderPlot(player)
-		pushState(player)
-		task.delay(Config.WildRespawnSeconds, spawnWild)
 	end)
+end
+
+-- Fangen per Berührung oder durch das Haustier. Gibt true zurück, wenn gefangen.
+catchWild = function(player: Player, slime: BasePart): boolean
+	if slime:GetAttribute("Taken") or not slime.Parent then
+		return false
+	end
+	local data = DataService.get(player)
+	local s = live[player]
+	if not data or not s then
+		return false
+	end
+	-- Wild-Stufe + Bonus vom eigenen Glück/Rebirth
+	local tier = slime:GetAttribute("Tier") :: number
+	local bonus = rollTier(Util.luck(data, s.vip), data.rebirths) - 1
+	local finalTier = math.min(tier + bonus, Config.MaxTier)
+	if not addSlime(player, finalTier) then
+		if os.clock() - s.lastFullWarning > 2 then
+			s.lastFullWarning = os.clock()
+			notify(player, "Farm voll! Fusioniere oder kaufe mehr Platz.", Color3.fromRGB(255, 120, 120))
+		end
+		return false
+	end
+	slime:SetAttribute("Taken", true)
+	slime:Destroy()
+	if data.upgrades.AutoMerge > 0 then
+		mergeAll(player)
+	end
+	renderPlot(player)
+	pushState(player)
+	task.delay(Config.WildRespawnSeconds, spawnWild)
+	return true
 end
 
 for _ = 1, Config.WildSlimeCount do
@@ -233,6 +257,12 @@ function actions.Upgrade(player: Player, key: any)
 			hum.WalkSpeed = u.start + data.upgrades.Speed * u.step
 		end
 	end
+	if key == "Pet" then
+		player:SetAttribute("PetLevel", data.upgrades.Pet)
+		if data.upgrades.Pet == 1 then
+			return notify(player, "🐾 Dein Schleim-Haustier fängt jetzt für dich!", Color3.fromRGB(150, 255, 150))
+		end
+	end
 	notify(player, u.label .. " gekauft!", Color3.fromRGB(150, 255, 150))
 end
 
@@ -245,10 +275,12 @@ function actions.Rebirth(player: Player)
 	local fresh = DataService.defaultData()
 	data.coins = 0
 	data.slimes = fresh.slimes
+	data.golden = fresh.golden
+	data.shadow = fresh.shadow
 	data.upgrades.Capacity = 0
 	data.upgrades.Luck = 0
 	data.upgrades.Speed = 0
-	-- AutoMerge bleibt als Belohnung erhalten
+	-- Auto-Fusion und Haustier bleiben als Belohnung erhalten
 	data.rebirths += 1
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
@@ -356,7 +388,10 @@ local function onPlayerAdded(player: Player)
 		double = ownsPass(player, Config.GamePasses.DoubleCoins),
 		vip = ownsPass(player, Config.GamePasses.VIP),
 		lastAction = 0,
+		lastFullWarning = 0,
+		nextPetCatch = 0,
 	}
+	player:SetAttribute("PetLevel", data.upgrades.Pet)
 	live[player] = s
 
 	for _, plot in world.plots do
@@ -426,10 +461,45 @@ task.spawn(function()
 		for player, s in live do
 			local data = DataService.get(player)
 			if data then
-				local gain = Util.baseIncome(data.slimes) * Util.multiplier(data, s.double)
+				local gain = Util.totalIncome(data) * Util.multiplier(data, s.double)
 				data.coins += gain
 				data.totalCoins += gain
 				pushState(player)
+			end
+		end
+	end
+end)
+
+------------------------------------------------------------------------
+-- Haustier: fängt den nächsten wilden Schleim im Radius
+------------------------------------------------------------------------
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		local now = os.clock()
+		for player, s in live do
+			local data = DataService.get(player)
+			local level = data and data.upgrades.Pet or 0
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if level > 0 and root and now >= s.nextPetCatch then
+				local radius = Util.petRadius(level)
+				local best, bestDist = nil, radius
+				for _, slime in world.wild:GetChildren() do
+					local d = (slime.Position - root.Position).Magnitude
+					if d < bestDist and not slime:GetAttribute("Taken") then
+						best, bestDist = slime, d
+					end
+				end
+				if best then
+					local pos = best.Position
+					if catchWild(player, best) then
+						-- Client zeigt den Sprung des Haustiers zum gefangenen Schleim
+						PetCatchRemote:FireAllClients(player, pos)
+						s.nextPetCatch = now + Util.petInterval(level)
+					else
+						s.nextPetCatch = now + 1
+					end
+				end
 			end
 		end
 	end

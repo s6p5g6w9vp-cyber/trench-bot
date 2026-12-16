@@ -22,13 +22,16 @@ local function defaultData()
 	for i = 1, Config.MaxTier do
 		slimes[i] = 0
 	end
+	local golden, shadow = table.clone(slimes), table.clone(slimes)
 	return {
+		golden = golden,
+		shadow = shadow,
 		coins = 0,
 		totalCoins = 0,
 		rebirths = 0,
 		slimes = slimes,
 		bestTier = 1,
-		upgrades = { Capacity = 0, Luck = 0, Speed = 0, AutoMerge = 0 },
+		upgrades = { Capacity = 0, Luck = 0, Speed = 0, AutoMerge = 0, Pet = 0 },
 		daily = { last = 0, streak = 0 },
 		codes = {},
 	}

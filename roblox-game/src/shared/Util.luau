@@ -55,4 +55,29 @@ function Util.slimeCount(slimes: { number }): number
 	return total
 end
 
+-- Einkommen inkl. Mutationen (ohne Multiplikator)
+function Util.totalIncome(data: any): number
+	local total = Util.baseIncome(data.slimes)
+	for _, m in Config.Mutations do
+		total += Util.baseIncome(data[m.key]) * m.mult
+	end
+	return total
+end
+
+function Util.totalSlimes(data: any): number
+	local total = Util.slimeCount(data.slimes)
+	for _, m in Config.Mutations do
+		total += Util.slimeCount(data[m.key])
+	end
+	return total
+end
+
+function Util.petRadius(level: number): number
+	return Config.PetBaseRadius + (level - 1) * Config.PetRadiusStep
+end
+
+function Util.petInterval(level: number): number
+	return Config.PetBaseInterval - (level - 1) * Config.PetIntervalStep
+end
+
 return Util

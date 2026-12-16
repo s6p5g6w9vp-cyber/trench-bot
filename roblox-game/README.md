@@ -7,7 +7,9 @@ Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schl
 2. **Fusionieren**: 2 gleiche ergeben die nächste Stufe (12 Stufen, von *Glibber* bis *Regenbogen-Gott*).
 3. **Verdienen**: Jeder Schleim auf deiner Farm bringt jede Sekunde Münzen.
 4. **Upgraden**: mehr Platz, mehr Glück (seltenere Fänge), mehr Tempo, Auto-Fusion.
-5. **Rebirth**: Fortschritt zurücksetzen und dafür dauerhaft +50 % Einkommen. Alle 3 Rebirths gibt es bessere wilde Schleime.
+5. **Mutationen**: Beim Fangen kann ein ✨ **Gold**-Schleim (2 %, x3 Einkommen) oder ein 🌑 **Schatten**-Schleim (0,4 %, x10) entstehen. Mehr Glück erhöht die Chance. Mutierte Schleime glänzen bzw. haben eine lila Aura und stehen ganz vorne auf der Farm.
+6. **Haustier** 🐾: ein Schleim mit Augen, der dir hinterherhüpft und Schleime in deiner Nähe von selbst fängt. 5 Stufen bringen mehr Reichweite und schnelleres Fangen. Er hat die Farbe deiner besten Schleim-Stufe und bleibt beim Rebirth erhalten.
+7. **Rebirth**: Fortschritt zurücksetzen und dafür dauerhaft +50 % Einkommen. Alle 3 Rebirths gibt es bessere wilde Schleime.
 
 Dazu: tägliche Belohnung mit Streak, Codes, ein Schleim-Index zum Sammeln, eine globale Bestenliste und zwei Game Passes.
 
@@ -44,8 +46,8 @@ Der Code liefert die Spielmechanik. Ob ein Spiel groß wird, hängt auf Roblox v
 - **Werbung**: Mit kleinem Budget über Roblox Sponsored Experiences testen und dann auf das beste Thumbnail setzen.
 
 ### Ideen für die nächsten Updates
-- Mutationen (goldene oder Schatten-Varianten jeder Stufe, 1 % Chance)
 - Handel zwischen Spielern
 - Neue Welten mit eigenen Schleimen (Lava-Insel, Eis-Welt)
 - Zeitlich begrenzte Event-Schleime (Weihnachten, Halloween)
-- Haustier-Schleim, der dir folgt und automatisch fängt
+- Mehrere Haustiere gleichzeitig ausrüsten
+- Mutationen in einer „Mutations-Maschine“ gezielt erzeugen

@@ -31,7 +31,21 @@ Config.Upgrades = {
 	Luck = { label = "Glück +5%", base = 200, growth = 2.0, max = 20, step = 0.05 },
 	Speed = { label = "Tempo +2", base = 100, growth = 1.8, max = 10, start = 16, step = 2 },
 	AutoMerge = { label = "Auto-Fusion", base = 5000, growth = 1, max = 1 },
+	Pet = { label = "Schleim-Haustier", base = 2000, growth = 2.5, max = 5 },
 }
+
+-- Mutationen: seltene Varianten beim Fangen. Können nicht fusioniert werden,
+-- bringen aber ein Vielfaches an Einkommen (Sammler-Jagd!).
+Config.Mutations = {
+	{ key = "golden", name = "Gold", chance = 0.02, mult = 3, color = Color3.fromRGB(255, 205, 40), textColor = Color3.fromRGB(255, 215, 60) },
+	{ key = "shadow", name = "Schatten", chance = 0.004, mult = 10, color = Color3.fromRGB(35, 15, 55), textColor = Color3.fromRGB(190, 120, 255) },
+}
+
+-- Haustier: folgt dir und fängt automatisch Schleime in der Nähe
+Config.PetBaseRadius = 12
+Config.PetRadiusStep = 4
+Config.PetBaseInterval = 3
+Config.PetIntervalStep = 0.4
 
 -- Rebirth
 Config.RebirthBaseCost = 25000

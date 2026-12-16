@@ -164,7 +164,7 @@ function World.build()
 	}
 end
 
-function World.makeSlime(tier: number, size: number?): Part
+function World.makeSlime(tier: number, size: number?, mutation: string?): Part
 	local info = Config.Tiers[tier]
 	local s = size or (2 + tier * 0.35)
 	local p = Instance.new("Part")
@@ -191,6 +191,36 @@ function World.makeSlime(tier: number, size: number?): Part
 		sparkle.Speed = NumberRange.new(2)
 		sparkle.Size = NumberSequence.new(0.4, 0)
 		sparkle.Parent = p
+	end
+	if mutation == "golden" then
+		p.Name = "Gold-" .. info.name
+		p.Color = Color3.fromRGB(255, 205, 40)
+		p.Material = Enum.Material.Neon
+		p.Transparency = 0
+		local shine = Instance.new("Sparkles")
+		shine.SparkleColor = Color3.fromRGB(255, 230, 120)
+		shine.Parent = p
+	elseif mutation == "shadow" then
+		p.Name = "Schatten-" .. info.name
+		p.Color = Color3.fromRGB(35, 15, 55)
+		p.Material = Enum.Material.Neon
+		p.Transparency = 0
+		local aura = Instance.new("ParticleEmitter")
+		aura.Color = ColorSequence.new(Color3.fromRGB(150, 60, 255))
+		aura.LightEmission = 1
+		aura.Rate = 12
+		aura.Lifetime = NumberRange.new(0.8, 1.5)
+		aura.Speed = NumberRange.new(1, 3)
+		aura.Size = NumberSequence.new(0.8, 0)
+		aura.Parent = p
+		local glow = Instance.new("PointLight")
+		glow.Color = Color3.fromRGB(150, 60, 255)
+		glow.Range = 12
+		glow.Parent = p
+	end
+	if mutation then
+		p.Size *= 1.25
+		p:SetAttribute("Mutation", mutation)
 	end
 	return p
 end
