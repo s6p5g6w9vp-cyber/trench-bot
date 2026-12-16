@@ -47,6 +47,16 @@ Config.PetRadiusStep = 4
 Config.PetBaseInterval = 3
 Config.PetIntervalStep = 0.4
 
+-- Spieler gegen Spieler
+Config.Steal = {
+	holdTime = 2, -- Sekunden gedrückt halten am fremden Nest
+	carrySpeed = 13, -- Dieb ist langsam -> kann eingeholt werden
+	timeout = 40, -- so lange hat er Zeit, zur eigenen Farm zu kommen
+	minIncomeRatio = 0.5, -- nur Spieler mit mind. 50% deines Einkommens beklaubar
+}
+Config.Push = { cooldown = 1.5, range = 10, force = 70 }
+Config.Shield = { duration = 60, cooldown = 180, joinProtection = 120 }
+
 -- Rebirth
 Config.RebirthBaseCost = 25000
 Config.RebirthCostGrowth = 4

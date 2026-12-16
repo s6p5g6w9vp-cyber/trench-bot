@@ -59,6 +59,16 @@ Config.PetRadiusStep = 4
 Config.PetBaseInterval = 3
 Config.PetIntervalStep = 0.4
 
+-- Spieler gegen Spieler
+Config.Steal = {
+	holdTime = 2, -- Sekunden gedrückt halten am fremden Nest
+	carrySpeed = 13, -- Dieb ist langsam -> kann eingeholt werden
+	timeout = 40, -- so lange hat er Zeit, zur eigenen Farm zu kommen
+	minIncomeRatio = 0.5, -- nur Spieler mit mind. 50% deines Einkommens beklaubar
+}
+Config.Push = { cooldown = 1.5, range = 10, force = 70 }
+Config.Shield = { duration = 60, cooldown = 180, joinProtection = 120 }
+
 -- Rebirth
 Config.RebirthBaseCost = 25000
 Config.RebirthCostGrowth = 4
@@ -364,6 +374,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local DataService = require(script.Parent.DataService)
 local World = require(script.Parent.World)
+local PvP = require(script.Parent.PvP)
 
 local world = World.build()
 
@@ -381,6 +392,8 @@ local StateRemote = remote("State") -- Server -> Client: kompletter Zustand
 local NotifyRemote = remote("Notify") -- Server -> Client: Meldung
 local ActionRemote = remote("Action") -- Client -> Server: Aktion
 local PetCatchRemote = remote("PetCatch") -- Server -> alle Clients: Haustier hat gefangen
+local KnockRemote = remote("Knock") -- Server -> Client: du wurdest geschubst
+local PushFxRemote = remote("PushFx") -- Server -> alle Clients: Schubs-Effekt
 
 -- Laufzeitdaten pro Spieler (nicht gespeichert)
 type Session = { plot: any?, double: boolean, vip: boolean, lastAction: number, lastFullWarning: number, nextPetCatch: number }
@@ -396,7 +409,12 @@ local function pushState(player: Player)
 	if not data or not s then
 		return
 	end
+	local pvp = PvP.status(player)
 	StateRemote:FireClient(player, {
+		shieldLeft = pvp.shieldLeft,
+		shieldCooldown = pvp.shieldCooldown,
+		carrying = pvp.carrying,
+		carryLeft = pvp.carryLeft,
 		coins = data.coins,
 		rebirths = data.rebirths,
 		slimes = data.slimes,
@@ -505,6 +523,17 @@ local function mergeAll(player: Player): number
 	return merges
 end
 
+PvP.init({
+	live = live,
+	notify = notify,
+	renderPlot = renderPlot,
+	pushState = pushState,
+	DataService = DataService,
+	World = World,
+	KnockRemote = KnockRemote,
+	PushFxRemote = PushFxRemote,
+})
+
 ------------------------------------------------------------------------
 -- Wilde Schleime
 ------------------------------------------------------------------------
@@ -607,7 +636,7 @@ function actions.Upgrade(player: Player, key: any)
 	end
 	data.coins -= cost
 	data.upgrades[key] = level + 1
-	if key == "Speed" then
+	if key == "Speed" and not PvP.status(player).carrying then
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		if hum then
 			hum.WalkSpeed = u.start + data.upgrades.Speed * u.step
@@ -679,6 +708,14 @@ function actions.Code(player: Player, code: any)
 	data.coins += reward
 	data.totalCoins += reward
 	notify(player, "Code eingelöst: +" .. Util.format(reward), Color3.fromRGB(150, 255, 150))
+end
+
+function actions.Push(player: Player)
+	PvP.push(player)
+end
+
+function actions.Shield(player: Player)
+	PvP.shield(player)
 end
 
 function actions.BuyPass(player: Player, name: any)
@@ -760,6 +797,8 @@ local function onPlayerAdded(player: Player)
 		s.plot = world.addPlot()
 	end
 	s.plot.owner = player
+	s.plot.prompt = PvP.attachPrompt(s.plot.nest, player)
+	PvP.onJoin(player)
 
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
@@ -801,8 +840,17 @@ for _, p in Players:GetPlayers() do
 end
 
 Players.PlayerRemoving:Connect(function(player)
+	PvP.onLeave(player)
 	local s = live[player]
 	if s and s.plot then
+		if s.plot.prompt then
+			s.plot.prompt:Destroy()
+			s.plot.prompt = nil
+		end
+		if s.plot.bubble then
+			s.plot.bubble:Destroy()
+			s.plot.bubble = nil
+		end
 		s.plot.owner = nil
 		s.plot.slimes:ClearAllChildren()
 		s.plot.signText.Text = "Freies Grundstück"
@@ -824,6 +872,29 @@ task.spawn(function()
 				data.coins += gain
 				data.totalCoins += gain
 				pushState(player)
+				-- Schild-Blase über der Farm zeigen
+				local plot = s.plot
+				if plot then
+					local shielded = PvP.isShielded(player)
+					if shielded and not plot.bubble then
+						local bubble = Instance.new("Part")
+						bubble.Name = "Shield"
+						bubble.Shape = Enum.PartType.Ball
+						bubble.Size = Vector3.one * Config.PlotSize * 1.15
+						bubble.CFrame = plot.base.CFrame
+						bubble.Material = Enum.Material.ForceField
+						bubble.Color = Color3.fromRGB(120, 200, 255)
+						bubble.Anchored = true
+						bubble.CanCollide = false
+						bubble.CanQuery = false
+						bubble.CanTouch = false
+						bubble.Parent = plot.base
+						plot.bubble = bubble
+					elseif not shielded and plot.bubble then
+						plot.bubble:Destroy()
+						plot.bubble = nil
+					end
+				end
 			end
 		end
 	end
@@ -886,6 +957,336 @@ end)
         </Properties>
       </Item>
       <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">PvP</string>
+          <string name="Source"><![CDATA[-- Spieler gegen Spieler: Schubsen, Klauen, Schild.
+-- Gleichgewicht: Klauen ist spannend, aber nie unfair (Schild, Neulingsschutz, Rückholen per Schubs).
+local Players = game:GetService("Players")
+
+local Config = require(game.ReplicatedStorage.Shared.Config)
+local Util = require(game.ReplicatedStorage.Shared.Util)
+
+local PvP = {}
+
+type Carry = { owner: Player, tier: number, mutation: string?, part: BasePart, highlight: Highlight, startedAt: number }
+type State = { pushReadyAt: number, shieldUntil: number, shieldReadyAt: number, carrying: Carry? }
+
+local ctx: any -- { live, notify, renderPlot, pushState, DataService, World, KnockRemote, PushFxRemote }
+local states: { [Player]: State } = {}
+
+local RED = Color3.fromRGB(255, 110, 110)
+local GREEN = Color3.fromRGB(150, 255, 150)
+local ORANGE = Color3.fromRGB(255, 200, 120)
+
+local function getState(player: Player): State
+	local st = states[player]
+	if not st then
+		st = { pushReadyAt = 0, shieldUntil = 0, shieldReadyAt = 0, carrying = nil }
+		states[player] = st
+	end
+	return st
+end
+
+local function root(player: Player): BasePart?
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		return nil
+	end
+	return char:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+local function normalSpeed(player: Player): number
+	local data = ctx.DataService.get(player)
+	local u = Config.Upgrades.Speed
+	return u.start + (data and data.upgrades.Speed or 0) * u.step
+end
+
+local function setSpeed(player: Player, speed: number)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = speed
+	end
+end
+
+local function listFor(data: any, mutation: string?)
+	return mutation and data[mutation] or data.slimes
+end
+
+local function slimeName(tier: number, mutation: string?): string
+	local name = Config.Tiers[tier].name
+	if mutation == "golden" then
+		return "Gold-" .. name
+	elseif mutation == "shadow" then
+		return "Schatten-" .. name
+	end
+	return name
+end
+
+local function income(player: Player): number
+	local data = ctx.DataService.get(player)
+	local s = ctx.live[player]
+	if not data or not s then
+		return 0
+	end
+	return Util.totalIncome(data) * Util.multiplier(data, s.double)
+end
+
+-- Getragenen Schleim beenden: zurück zum Besitzer (returned) oder an den Dieb (delivered)
+local function endCarry(thief: Player, delivered: boolean, reason: string?)
+	local st = states[thief]
+	local carry = st and st.carrying
+	if not carry then
+		return
+	end
+	st.carrying = nil
+	carry.part:Destroy()
+	carry.highlight:Destroy()
+	setSpeed(thief, normalSpeed(thief))
+	local name = slimeName(carry.tier, carry.mutation)
+
+	local thiefData = ctx.DataService.get(thief)
+	local thiefSession = ctx.live[thief]
+	if delivered and thiefData and thiefSession then
+		if Util.totalSlimes(thiefData) < Util.capacity(thiefData, thiefSession.vip) then
+			listFor(thiefData, carry.mutation)[carry.tier] += 1
+			if carry.tier > thiefData.bestTier then
+				thiefData.bestTier = carry.tier
+			end
+			ctx.notify(thief, "🦹 Geklaut: " .. name .. "!", GREEN)
+			if carry.owner.Parent then
+				ctx.notify(carry.owner, "😡 " .. thief.DisplayName .. " hat deinen " .. name .. " geklaut! Hol ihn dir zurück!", RED)
+			end
+			ctx.renderPlot(thief)
+			ctx.pushState(thief)
+			return
+		end
+		ctx.notify(thief, "Farm voll, der Schleim hüpft zurück!", ORANGE)
+	elseif reason and thief.Parent then
+		ctx.notify(thief, reason, RED)
+	end
+
+	-- Zurück zum Besitzer
+	local ownerData = ctx.DataService.get(carry.owner)
+	if ownerData then
+		listFor(ownerData, carry.mutation)[carry.tier] += 1
+		ctx.notify(carry.owner, "💚 Dein " .. name .. " ist zurück!", GREEN)
+		ctx.renderPlot(carry.owner)
+		ctx.pushState(carry.owner)
+	end
+end
+
+function PvP.init(context)
+	ctx = context
+
+	-- Träger prüfen: angekommen, Zeit abgelaufen oder gestorben?
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			local now = os.clock()
+			for thief, st in states do
+				local carry = st.carrying
+				if carry then
+					local r = root(thief)
+					local s = ctx.live[thief]
+					if not r then
+						endCarry(thief, false, "Du hast den Schleim verloren!")
+					elseif now - carry.startedAt > Config.Steal.timeout then
+						endCarry(thief, false, "Zu langsam! Der Schleim ist zurückgehüpft.")
+					elseif s and s.plot then
+						local rel = s.plot.base.CFrame:PointToObjectSpace(r.Position)
+						local half = Config.PlotSize / 2 + 1
+						if math.abs(rel.X) < half and math.abs(rel.Z) < half then
+							endCarry(thief, true)
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
+function PvP.onJoin(player: Player)
+	-- Neulingsschutz: Schild direkt beim Beitreten
+	local st = getState(player)
+	st.shieldUntil = os.clock() + Config.Shield.joinProtection
+end
+
+function PvP.onLeave(player: Player)
+	endCarry(player, false)
+	states[player] = nil
+end
+
+-- Klau-Aufforderung am Schleimnest einer Farm
+function PvP.attachPrompt(nest: BasePart, owner: Player): ProximityPrompt
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Zufälligen Schleim klauen"
+	prompt.ObjectText = owner.DisplayName .. "s Nest"
+	prompt.HoldDuration = Config.Steal.holdTime
+	prompt.MaxActivationDistance = 9
+	prompt.RequiresLineOfSight = false
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt:SetAttribute("OwnerId", owner.UserId)
+	prompt.Parent = nest
+	prompt.Triggered:Connect(function(thief)
+		PvP.trySteal(thief, owner)
+	end)
+	return prompt
+end
+
+-- Zufälliger Schleim, gewichtet nach Anzahl
+local function randomSlime(data: any): (number?, string?)
+	local total = Util.totalSlimes(data)
+	if total <= 0 then
+		return nil, nil
+	end
+	local pick = math.random(1, total)
+	local groups = { { list = data.slimes }, { list = data.golden, mutation = "golden" }, { list = data.shadow, mutation = "shadow" } }
+	for _, g in groups do
+		for tier, count in g.list do
+			pick -= count
+			if pick <= 0 then
+				return tier, g.mutation
+			end
+		end
+	end
+	return nil, nil
+end
+
+function PvP.trySteal(thief: Player, owner: Player)
+	if thief == owner or not owner.Parent then
+		return
+	end
+	local tst, ost = getState(thief), getState(owner)
+	local thiefData, ownerData = ctx.DataService.get(thief), ctx.DataService.get(owner)
+	local ts = ctx.live[thief]
+	if not thiefData or not ownerData or not ts or not root(thief) then
+		return
+	end
+	if tst.carrying then
+		return ctx.notify(thief, "Du trägst schon einen!", ORANGE)
+	end
+	if os.clock() < ost.shieldUntil then
+		return ctx.notify(thief, "🛡️ Diese Farm ist geschützt!", ORANGE)
+	end
+	if os.clock() < tst.shieldUntil then
+		return ctx.notify(thief, "Mit aktivem Schild kannst du nicht klauen.", ORANGE)
+	end
+	-- Fair bleiben: keine viel kleineren Spieler ausrauben
+	if income(owner) < income(thief) * Config.Steal.minIncomeRatio then
+		return ctx.notify(thief, "Such dir jemanden in deiner Größe! 😉", ORANGE)
+	end
+	if Util.totalSlimes(thiefData) >= Util.capacity(thiefData, ts.vip) then
+		return ctx.notify(thief, "Deine Farm ist voll!", ORANGE)
+	end
+
+	local tier, mutation = randomSlime(ownerData)
+	if not tier then
+		return ctx.notify(thief, "Hier gibt es nichts zu holen.", ORANGE)
+	end
+	listFor(ownerData, mutation)[tier] -= 1
+	ctx.renderPlot(owner)
+	ctx.pushState(owner)
+
+	-- Schleim über dem Kopf tragen
+	local head = thief.Character and thief.Character:FindFirstChild("Head") :: BasePart?
+	local carried = ctx.World.makeSlime(tier, 2.5, mutation)
+	carried.Anchored = false
+	carried.Massless = true
+	carried.CanCollide = false
+	carried.CanTouch = false
+	if head then
+		carried.CFrame = head.CFrame * CFrame.new(0, 2.6, 0)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = head
+		weld.Part1 = carried
+		weld.Parent = carried
+	end
+	carried.Parent = thief.Character
+
+	-- Dieb ist für alle sichtbar markiert
+	local hl = Instance.new("Highlight")
+	hl.FillColor = Color3.fromRGB(255, 40, 40)
+	hl.FillTransparency = 0.6
+	hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+	hl.Parent = thief.Character
+
+	tst.carrying = { owner = owner, tier = tier, mutation = mutation, part = carried, highlight = hl, startedAt = os.clock() }
+	setSpeed(thief, Config.Steal.carrySpeed)
+
+	local name = slimeName(tier, mutation)
+	ctx.notify(thief, "🦹 " .. name .. " erwischt! Lauf zu deiner Farm! (" .. Config.Steal.timeout .. "s)", Color3.fromRGB(255, 220, 80))
+	ctx.notify(owner, "🚨 " .. thief.DisplayName .. " klaut deinen " .. name .. "! SCHUBS IHN!", RED)
+end
+
+-- Aktion: Schubsen (Taste F oder Button)
+function PvP.push(player: Player)
+	local st = getState(player)
+	local now = os.clock()
+	if now < st.pushReadyAt then
+		return
+	end
+	local r = root(player)
+	if not r then
+		return
+	end
+	st.pushReadyAt = now + Config.Push.cooldown
+	ctx.PushFxRemote:FireAllClients(r.Position)
+
+	for _, other in Players:GetPlayers() do
+		local orr = other ~= player and root(other)
+		if orr then
+			local offset = orr.Position - r.Position
+			if offset.Magnitude <= Config.Push.range then
+				local flat = Vector3.new(offset.X, 0, offset.Z)
+				local dir = flat.Magnitude > 0.1 and flat.Unit or r.CFrame.LookVector
+				ctx.KnockRemote:FireClient(other, dir * Config.Push.force)
+				local ost = states[other]
+				if ost and ost.carrying then
+					endCarry(other, false, "💥 Geschubst! Du hast den Schleim fallen lassen!")
+					ctx.notify(player, "💪 Dieb gestoppt!", GREEN)
+				end
+			end
+		end
+	end
+end
+
+-- Aktion: Schild für die eigene Farm
+function PvP.shield(player: Player)
+	local st = getState(player)
+	local now = os.clock()
+	if now < st.shieldReadyAt then
+		return ctx.notify(player, "Schild lädt noch: " .. math.ceil(st.shieldReadyAt - now) .. "s", ORANGE)
+	end
+	if st.carrying then
+		return ctx.notify(player, "Nicht während du klaust!", ORANGE)
+	end
+	st.shieldUntil = now + Config.Shield.duration
+	st.shieldReadyAt = now + Config.Shield.cooldown
+	ctx.notify(player, "🛡️ Farm " .. Config.Shield.duration .. "s geschützt!", GREEN)
+end
+
+-- Für die Anzeige im Client
+function PvP.status(player: Player)
+	local st = getState(player)
+	local now = os.clock()
+	return {
+		shieldLeft = math.max(0, math.ceil(st.shieldUntil - now)),
+		shieldCooldown = math.max(0, math.ceil(st.shieldReadyAt - now)),
+		carrying = st.carrying ~= nil,
+		carryLeft = st.carrying and math.max(0, math.ceil(Config.Steal.timeout - (now - st.carrying.startedAt))) or 0,
+	}
+end
+
+function PvP.isShielded(player: Player): boolean
+	return os.clock() < getState(player).shieldUntil
+end
+
+return PvP
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">World</string>
           <string name="Source"><![CDATA[-- Baut die komplette Welt per Code: Spielfeld, Grundstücke, Spawn, Bestenliste.
@@ -1035,7 +1436,18 @@ function World.build()
 		slimes.Name = "Slimes"
 		slimes.Parent = base
 
-		local plot = { base = base, signText = signText, slimes = slimes, owner = nil }
+		-- Schleimnest: hier klauen andere Spieler
+		local nest = part({
+			Name = "Nest",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(1.5, 8, 8),
+			CFrame = base.CFrame * CFrame.new(0, 1.2, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(255, 120, 200),
+			Material = Enum.Material.Neon,
+			Parent = base,
+		})
+
+		local plot = { base = base, signText = signText, slimes = slimes, nest = nest, owner = nil, prompt = nil, bubble = nil }
 		plots[i] = plot
 		return plot
 	end
@@ -1143,19 +1555,19 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="9">
+  <Item class="StarterPlayer" referent="10">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="10">
+    <Item class="StarterPlayerScripts" referent="11">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="11">
+      <Item class="Folder" referent="12">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="LocalScript" referent="12">
+        <Item class="LocalScript" referent="13">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[-- Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
@@ -1665,6 +2077,159 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 end)
+
+------------------------------------------------------------------------
+-- Spieler gegen Spieler: Schubsen, Schild, Klau-Anzeige
+------------------------------------------------------------------------
+local UserInputService = game:GetService("UserInputService")
+local KnockRemote = remotes:WaitForChild("Knock") :: RemoteEvent
+local PushFxRemote = remotes:WaitForChild("PushFx") :: RemoteEvent
+
+-- Große Aktionsknöpfe rechts (gut mit dem Daumen am Handy erreichbar)
+local actionsFrame = Instance.new("Frame")
+-- Rechts mittig: frei vom Sprung-Knopf (rechts unten) am Handy
+actionsFrame.AnchorPoint = Vector2.new(1, 0.5)
+actionsFrame.Position = UDim2.new(1, -12, 0.5, -30)
+actionsFrame.Size = UDim2.fromOffset(90, 190)
+actionsFrame.BackgroundTransparency = 1
+actionsFrame.Parent = gui
+local actionsList = Instance.new("UIListLayout")
+actionsList.Padding = UDim.new(0, 10)
+actionsList.VerticalAlignment = Enum.VerticalAlignment.Center
+actionsList.SortOrder = Enum.SortOrder.LayoutOrder
+actionsList.Parent = actionsFrame
+
+local pushReadyAt = 0
+local function doPush()
+	if os.clock() < pushReadyAt then
+		return
+	end
+	pushReadyAt = os.clock() + Config.Push.cooldown
+	ActionRemote:FireServer("Push")
+end
+
+local shieldBtn = button(actionsFrame, "🛡️\nSchild", Color3.fromRGB(80, 160, 255), function()
+	ActionRemote:FireServer("Shield")
+end)
+shieldBtn.LayoutOrder = 1
+shieldBtn.Size = UDim2.fromOffset(88, 88)
+local pushBtn = button(actionsFrame, "👊\nSchubsen", Color3.fromRGB(255, 90, 90), doPush)
+pushBtn.LayoutOrder = 2
+pushBtn.Size = UDim2.fromOffset(88, 88)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonX then
+		doPush()
+	end
+end)
+
+-- Großer Hinweis, während man einen geklauten Schleim trägt
+local carryLabel = text(gui, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 125),
+	Size = UDim2.fromOffset(420, 44),
+	Text = "",
+	TextColor3 = Color3.fromRGB(255, 220, 80),
+	Visible = false,
+})
+
+local function refreshPvP()
+	if not state then
+		return
+	end
+	if state.shieldLeft > 0 then
+		shieldBtn.Text = "🛡️\n" .. state.shieldLeft .. "s"
+		shieldBtn.BackgroundColor3 = Color3.fromRGB(80, 200, 255)
+	elseif state.shieldCooldown > 0 then
+		shieldBtn.Text = "🛡️\n⏳" .. state.shieldCooldown .. "s"
+		shieldBtn.BackgroundColor3 = Color3.fromRGB(90, 100, 130)
+	else
+		shieldBtn.Text = "🛡️\nSchild"
+		shieldBtn.BackgroundColor3 = Color3.fromRGB(80, 160, 255)
+	end
+	carryLabel.Visible = state.carrying
+	carryLabel.Text = "🦹 Bring ihn zu deiner Farm! " .. state.carryLeft .. "s"
+	toastHolder.Position = UDim2.new(0.5, 0, 0, state.carrying and 175 or 130)
+end
+StateRemote.OnClientEvent:Connect(refreshPvP)
+
+RunService.Heartbeat:Connect(function()
+	local left = pushReadyAt - os.clock()
+	pushBtn.Text = left > 0 and ("👊\n" .. string.format("%.1f", left)) or "👊\nSchubsen"
+	pushBtn.BackgroundColor3 = left > 0 and Color3.fromRGB(130, 90, 90) or Color3.fromRGB(255, 90, 90)
+end)
+
+-- Geschubst werden: Rückstoß auf den eigenen Charakter (der Client steuert seine Physik)
+KnockRemote.OnClientEvent:Connect(function(velocity: Vector3)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then
+		return
+	end
+	hum.PlatformStand = true
+	hrp.AssemblyLinearVelocity = velocity + Vector3.new(0, 35, 0)
+	hrp.AssemblyAngularVelocity = Vector3.new(math.random(-8, 8), 0, math.random(-8, 8))
+	task.delay(0.7, function()
+		hum.PlatformStand = false
+		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end)
+end)
+
+-- Schubs-Effekt: Druckwelle
+PushFxRemote.OnClientEvent:Connect(function(pos: Vector3)
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.3, 2, 2)
+	ring.CFrame = CFrame.new(pos - Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Material = Enum.Material.Neon
+	ring.Color = Color3.fromRGB(255, 255, 255)
+	ring.Transparency = 0.2
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.Parent = workspace
+	local d = Config.Push.range * 2
+	TweenService:Create(ring, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.3, d, d),
+		Transparency = 1,
+	}):Play()
+	task.delay(0.4, function()
+		ring:Destroy()
+	end)
+end)
+
+-- Am eigenen Nest keine "Klauen"-Aufforderung zeigen
+local function hideOwnPrompt(inst: Instance)
+	if inst:IsA("ProximityPrompt") and inst:GetAttribute("OwnerId") == player.UserId then
+		inst.Enabled = false
+	end
+end
+local worldFolder = workspace:WaitForChild("SchleimWelt")
+for _, inst in worldFolder:GetDescendants() do
+	hideOwnPrompt(inst)
+end
+worldFolder.DescendantAdded:Connect(hideOwnPrompt)
+
+-- Handy/Tablet: Menüleiste als Spalte links mittig, damit sie nicht über dem Joystick liegt
+if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+	bar.AnchorPoint = Vector2.new(0, 0.5)
+	bar.Position = UDim2.new(0, 8, 0.5, 10)
+	bar.Size = UDim2.fromOffset(92, 290)
+	sizeLimit.MaxSize = Vector2.new(92, 290)
+	barList.FillDirection = Enum.FillDirection.Vertical
+	barList.VerticalAlignment = Enum.VerticalAlignment.Center
+	barList.Padding = UDim.new(0, 6)
+	for _, child in bar:GetChildren() do
+		if child:IsA("TextButton") then
+			child.Size = UDim2.new(1, 0, 1 / 6, -6)
+		end
+	end
+end
 ]]></string>
           </Properties>
         </Item>

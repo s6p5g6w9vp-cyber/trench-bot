@@ -145,7 +145,18 @@ function World.build()
 		slimes.Name = "Slimes"
 		slimes.Parent = base
 
-		local plot = { base = base, signText = signText, slimes = slimes, owner = nil }
+		-- Schleimnest: hier klauen andere Spieler
+		local nest = part({
+			Name = "Nest",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(1.5, 8, 8),
+			CFrame = base.CFrame * CFrame.new(0, 1.2, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(255, 120, 200),
+			Material = Enum.Material.Neon,
+			Parent = base,
+		})
+
+		local plot = { base = base, signText = signText, slimes = slimes, nest = nest, owner = nil, prompt = nil, bubble = nil }
 		plots[i] = plot
 		return plot
 	end

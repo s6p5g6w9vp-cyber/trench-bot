@@ -505,3 +505,156 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 end)
+
+------------------------------------------------------------------------
+-- Spieler gegen Spieler: Schubsen, Schild, Klau-Anzeige
+------------------------------------------------------------------------
+local UserInputService = game:GetService("UserInputService")
+local KnockRemote = remotes:WaitForChild("Knock") :: RemoteEvent
+local PushFxRemote = remotes:WaitForChild("PushFx") :: RemoteEvent
+
+-- Große Aktionsknöpfe rechts (gut mit dem Daumen am Handy erreichbar)
+local actionsFrame = Instance.new("Frame")
+-- Rechts mittig: frei vom Sprung-Knopf (rechts unten) am Handy
+actionsFrame.AnchorPoint = Vector2.new(1, 0.5)
+actionsFrame.Position = UDim2.new(1, -12, 0.5, -30)
+actionsFrame.Size = UDim2.fromOffset(90, 190)
+actionsFrame.BackgroundTransparency = 1
+actionsFrame.Parent = gui
+local actionsList = Instance.new("UIListLayout")
+actionsList.Padding = UDim.new(0, 10)
+actionsList.VerticalAlignment = Enum.VerticalAlignment.Center
+actionsList.SortOrder = Enum.SortOrder.LayoutOrder
+actionsList.Parent = actionsFrame
+
+local pushReadyAt = 0
+local function doPush()
+	if os.clock() < pushReadyAt then
+		return
+	end
+	pushReadyAt = os.clock() + Config.Push.cooldown
+	ActionRemote:FireServer("Push")
+end
+
+local shieldBtn = button(actionsFrame, "🛡️\nSchild", Color3.fromRGB(80, 160, 255), function()
+	ActionRemote:FireServer("Shield")
+end)
+shieldBtn.LayoutOrder = 1
+shieldBtn.Size = UDim2.fromOffset(88, 88)
+local pushBtn = button(actionsFrame, "👊\nSchubsen", Color3.fromRGB(255, 90, 90), doPush)
+pushBtn.LayoutOrder = 2
+pushBtn.Size = UDim2.fromOffset(88, 88)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonX then
+		doPush()
+	end
+end)
+
+-- Großer Hinweis, während man einen geklauten Schleim trägt
+local carryLabel = text(gui, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 125),
+	Size = UDim2.fromOffset(420, 44),
+	Text = "",
+	TextColor3 = Color3.fromRGB(255, 220, 80),
+	Visible = false,
+})
+
+local function refreshPvP()
+	if not state then
+		return
+	end
+	if state.shieldLeft > 0 then
+		shieldBtn.Text = "🛡️\n" .. state.shieldLeft .. "s"
+		shieldBtn.BackgroundColor3 = Color3.fromRGB(80, 200, 255)
+	elseif state.shieldCooldown > 0 then
+		shieldBtn.Text = "🛡️\n⏳" .. state.shieldCooldown .. "s"
+		shieldBtn.BackgroundColor3 = Color3.fromRGB(90, 100, 130)
+	else
+		shieldBtn.Text = "🛡️\nSchild"
+		shieldBtn.BackgroundColor3 = Color3.fromRGB(80, 160, 255)
+	end
+	carryLabel.Visible = state.carrying
+	carryLabel.Text = "🦹 Bring ihn zu deiner Farm! " .. state.carryLeft .. "s"
+	toastHolder.Position = UDim2.new(0.5, 0, 0, state.carrying and 175 or 130)
+end
+StateRemote.OnClientEvent:Connect(refreshPvP)
+
+RunService.Heartbeat:Connect(function()
+	local left = pushReadyAt - os.clock()
+	pushBtn.Text = left > 0 and ("👊\n" .. string.format("%.1f", left)) or "👊\nSchubsen"
+	pushBtn.BackgroundColor3 = left > 0 and Color3.fromRGB(130, 90, 90) or Color3.fromRGB(255, 90, 90)
+end)
+
+-- Geschubst werden: Rückstoß auf den eigenen Charakter (der Client steuert seine Physik)
+KnockRemote.OnClientEvent:Connect(function(velocity: Vector3)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then
+		return
+	end
+	hum.PlatformStand = true
+	hrp.AssemblyLinearVelocity = velocity + Vector3.new(0, 35, 0)
+	hrp.AssemblyAngularVelocity = Vector3.new(math.random(-8, 8), 0, math.random(-8, 8))
+	task.delay(0.7, function()
+		hum.PlatformStand = false
+		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end)
+end)
+
+-- Schubs-Effekt: Druckwelle
+PushFxRemote.OnClientEvent:Connect(function(pos: Vector3)
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.3, 2, 2)
+	ring.CFrame = CFrame.new(pos - Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Material = Enum.Material.Neon
+	ring.Color = Color3.fromRGB(255, 255, 255)
+	ring.Transparency = 0.2
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.Parent = workspace
+	local d = Config.Push.range * 2
+	TweenService:Create(ring, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.3, d, d),
+		Transparency = 1,
+	}):Play()
+	task.delay(0.4, function()
+		ring:Destroy()
+	end)
+end)
+
+-- Am eigenen Nest keine "Klauen"-Aufforderung zeigen
+local function hideOwnPrompt(inst: Instance)
+	if inst:IsA("ProximityPrompt") and inst:GetAttribute("OwnerId") == player.UserId then
+		inst.Enabled = false
+	end
+end
+local worldFolder = workspace:WaitForChild("SchleimWelt")
+for _, inst in worldFolder:GetDescendants() do
+	hideOwnPrompt(inst)
+end
+worldFolder.DescendantAdded:Connect(hideOwnPrompt)
+
+-- Handy/Tablet: Menüleiste als Spalte links mittig, damit sie nicht über dem Joystick liegt
+if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+	bar.AnchorPoint = Vector2.new(0, 0.5)
+	bar.Position = UDim2.new(0, 8, 0.5, 10)
+	bar.Size = UDim2.fromOffset(92, 290)
+	sizeLimit.MaxSize = Vector2.new(92, 290)
+	barList.FillDirection = Enum.FillDirection.Vertical
+	barList.VerticalAlignment = Enum.VerticalAlignment.Center
+	barList.Padding = UDim.new(0, 6)
+	for _, child in bar:GetChildren() do
+		if child:IsA("TextButton") then
+			child.Size = UDim2.new(1, 0, 1 / 6, -6)
+		end
+	end
+end

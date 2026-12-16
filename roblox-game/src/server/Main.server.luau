@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
 local DataService = require(script.Parent.DataService)
 local World = require(script.Parent.World)
+local PvP = require(script.Parent.PvP)
 
 local world = World.build()
 
@@ -25,6 +26,8 @@ local StateRemote = remote("State") -- Server -> Client: kompletter Zustand
 local NotifyRemote = remote("Notify") -- Server -> Client: Meldung
 local ActionRemote = remote("Action") -- Client -> Server: Aktion
 local PetCatchRemote = remote("PetCatch") -- Server -> alle Clients: Haustier hat gefangen
+local KnockRemote = remote("Knock") -- Server -> Client: du wurdest geschubst
+local PushFxRemote = remote("PushFx") -- Server -> alle Clients: Schubs-Effekt
 
 -- Laufzeitdaten pro Spieler (nicht gespeichert)
 type Session = { plot: any?, double: boolean, vip: boolean, lastAction: number, lastFullWarning: number, nextPetCatch: number }
@@ -40,7 +43,12 @@ local function pushState(player: Player)
 	if not data or not s then
 		return
 	end
+	local pvp = PvP.status(player)
 	StateRemote:FireClient(player, {
+		shieldLeft = pvp.shieldLeft,
+		shieldCooldown = pvp.shieldCooldown,
+		carrying = pvp.carrying,
+		carryLeft = pvp.carryLeft,
 		coins = data.coins,
 		rebirths = data.rebirths,
 		slimes = data.slimes,
@@ -149,6 +157,17 @@ local function mergeAll(player: Player): number
 	return merges
 end
 
+PvP.init({
+	live = live,
+	notify = notify,
+	renderPlot = renderPlot,
+	pushState = pushState,
+	DataService = DataService,
+	World = World,
+	KnockRemote = KnockRemote,
+	PushFxRemote = PushFxRemote,
+})
+
 ------------------------------------------------------------------------
 -- Wilde Schleime
 ------------------------------------------------------------------------
@@ -251,7 +270,7 @@ function actions.Upgrade(player: Player, key: any)
 	end
 	data.coins -= cost
 	data.upgrades[key] = level + 1
-	if key == "Speed" then
+	if key == "Speed" and not PvP.status(player).carrying then
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		if hum then
 			hum.WalkSpeed = u.start + data.upgrades.Speed * u.step
@@ -323,6 +342,14 @@ function actions.Code(player: Player, code: any)
 	data.coins += reward
 	data.totalCoins += reward
 	notify(player, "Code eingelöst: +" .. Util.format(reward), Color3.fromRGB(150, 255, 150))
+end
+
+function actions.Push(player: Player)
+	PvP.push(player)
+end
+
+function actions.Shield(player: Player)
+	PvP.shield(player)
 end
 
 function actions.BuyPass(player: Player, name: any)
@@ -404,6 +431,8 @@ local function onPlayerAdded(player: Player)
 		s.plot = world.addPlot()
 	end
 	s.plot.owner = player
+	s.plot.prompt = PvP.attachPrompt(s.plot.nest, player)
+	PvP.onJoin(player)
 
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
@@ -445,8 +474,17 @@ for _, p in Players:GetPlayers() do
 end
 
 Players.PlayerRemoving:Connect(function(player)
+	PvP.onLeave(player)
 	local s = live[player]
 	if s and s.plot then
+		if s.plot.prompt then
+			s.plot.prompt:Destroy()
+			s.plot.prompt = nil
+		end
+		if s.plot.bubble then
+			s.plot.bubble:Destroy()
+			s.plot.bubble = nil
+		end
 		s.plot.owner = nil
 		s.plot.slimes:ClearAllChildren()
 		s.plot.signText.Text = "Freies Grundstück"
@@ -468,6 +506,29 @@ task.spawn(function()
 				data.coins += gain
 				data.totalCoins += gain
 				pushState(player)
+				-- Schild-Blase über der Farm zeigen
+				local plot = s.plot
+				if plot then
+					local shielded = PvP.isShielded(player)
+					if shielded and not plot.bubble then
+						local bubble = Instance.new("Part")
+						bubble.Name = "Shield"
+						bubble.Shape = Enum.PartType.Ball
+						bubble.Size = Vector3.one * Config.PlotSize * 1.15
+						bubble.CFrame = plot.base.CFrame
+						bubble.Material = Enum.Material.ForceField
+						bubble.Color = Color3.fromRGB(120, 200, 255)
+						bubble.Anchored = true
+						bubble.CanCollide = false
+						bubble.CanQuery = false
+						bubble.CanTouch = false
+						bubble.Parent = plot.base
+						plot.bubble = bubble
+					elseif not shielded and plot.bubble then
+						plot.bubble:Destroy()
+						plot.bubble = nil
+					end
+				end
 			end
 		end
 	end

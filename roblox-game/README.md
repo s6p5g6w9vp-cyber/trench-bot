@@ -9,7 +9,12 @@ Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schl
 4. **Upgraden**: mehr Platz, mehr Glück (seltenere Fänge), mehr Tempo, Auto-Fusion.
 5. **Mutationen**: Beim Fangen kann ein ✨ **Gold**-Schleim (2 %, x3 Einkommen) oder ein 🌑 **Schatten**-Schleim (0,4 %, x10) entstehen. Mehr Glück erhöht die Chance. Mutierte Schleime glänzen bzw. haben eine lila Aura und stehen ganz vorne auf der Farm.
 6. **Haustier** 🐾: ein Schleim mit Augen, der dir hinterherhüpft und Schleime in deiner Nähe von selbst fängt. 5 Stufen bringen mehr Reichweite und schnelleres Fangen. Er hat die Farbe deiner besten Schleim-Stufe und bleibt beim Rebirth erhalten.
-7. **Rebirth**: Fortschritt zurücksetzen und dafür dauerhaft +50 % Einkommen. Alle 3 Rebirths gibt es bessere wilde Schleime.
+7. **Spieler gegen Spieler** 😈:
+   - 👊 **Schubsen** (Taste F oder Button): stößt alle Spieler in der Nähe weg. Trägt einer gerade einen geklauten Schleim, lässt er ihn fallen und der Schleim hüpft zurück zum Besitzer.
+   - 🦹 **Klauen**: Am rosa **Nest** einer fremden Farm 2 Sekunden gedrückt halten, um einen zufälligen Schleim zu klauen. Der Dieb leuchtet rot, ist langsamer und hat 40 Sekunden Zeit, zur eigenen Farm zu kommen. Der Besitzer wird sofort alarmiert.
+   - 🛡️ **Schild**: schützt die eigene Farm 60 Sekunden lang (Abklingzeit 3 Minuten). Neue Spieler sind beim Beitreten 2 Minuten geschützt.
+   - Fair bleiben: Spieler mit weniger als der Hälfte deines Einkommens kannst du nicht beklauen. Mit aktivem Schild kannst du selbst nicht klauen.
+8. **Rebirth**: Fortschritt zurücksetzen und dafür dauerhaft +50 % Einkommen. Alle 3 Rebirths gibt es bessere wilde Schleime.
 
 Dazu: tägliche Belohnung mit Streak, Codes, ein Schleim-Index zum Sammeln, eine globale Bestenliste und zwei Game Passes.
 
