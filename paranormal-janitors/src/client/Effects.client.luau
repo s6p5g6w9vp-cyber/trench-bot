@@ -148,8 +148,8 @@ end)
 ------------------------------------------------------------------------
 local frozenLabel = Instance.new("TextLabel")
 frozenLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-frozenLabel.Position = UDim2.fromScale(0.5, 0.42)
-frozenLabel.Size = UDim2.fromScale(0.7, 0.2)
+frozenLabel.Position = UDim2.fromScale(0.5, 0.66)
+frozenLabel.Size = UDim2.fromScale(0.6, 0.14)
 frozenLabel.BackgroundTransparency = 1
 frozenLabel.Font = Enum.Font.Creepster
 frozenLabel.TextScaled = true

@@ -46,22 +46,23 @@ Config.UpgradeOrder = { "Mop", "Vacuum", "Speed", "Flashlight" }
 
 -- Angst
 Config.Fear = {
-	sightRate = 16, -- pro Sekunde, während der Geist dich sieht
-	darkRate = 1.2, -- pro Sekunde im dunklen Haus ohne Taschenlampe
+	sightRate = 7, -- pro Sekunde, während der Geist dich sieht
+	darkRate = 0.5, -- pro Sekunde im dunklen Haus ohne Taschenlampe
 	vanRecover = 15, -- pro Sekunde im Van
-	litRecover = 2, -- pro Sekunde in hellen Räumen
-	scareAmount = 35, -- wenn der Geist ganz nah kommt
+	litRecover = 3, -- pro Sekunde in hellen Räumen
+	scareAmount = 25, -- wenn der Geist ganz nah kommt
 	scareDistance = 7,
-	scareCooldown = 6,
-	selfRecover = 25, -- Sekunden: danach steht man allein wieder auf (sonst wäre man allein für immer eingefroren)
+	scareCooldown = 8,
+	selfRecover = 15, -- Sekunden: danach steht man allein wieder auf (sonst wäre man allein für immer eingefroren)
 	rescueHold = 1.5, -- Sekunden anleuchten oder Knopf halten zum Retten
 	afterRescue = 40,
 }
 
 -- Geist
 Config.Ghost = {
+	startDelay = 25, -- Sekunden nach Schichtbeginn, bis der Geist erscheint
 	speed = 7,
-	chaseSpeed = 10,
+	chaseSpeed = 9,
 	sightRange = 45,
 	chaseTime = 6,
 	banishedFor = 10,

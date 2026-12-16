@@ -207,7 +207,7 @@ function actions.Admin(player: Player, cmd: any)
 end
 
 -- Aktionen, die oft kommen dürfen (gedrückt halten / zielen)
-local frequent = { Vacuum = true, FlashAim = true, Mop = true }
+local frequent = { Vacuum = true, FlashAim = true, Mop = true, TakeTool = true }
 
 ActionRemote.OnServerEvent:Connect(function(player, action, arg)
 	if type(action) ~= "string" or not actions[action] then
@@ -375,7 +375,8 @@ task.spawn(function()
 		end
 		notifyAll("🧹 Shift started! Clean the haunted house before time runs out. Watch out for the ghost...", Color3.fromRGB(150, 255, 170))
 		fx(nil, "RoundStart")
-		task.delay(4, function()
+		-- Geist kommt erst nach einer Weile, damit man in Ruhe anfangen kann
+		task.delay(Config.Ghost.startDelay, function()
 			if state == "Playing" then
 				Ghost.start()
 			end

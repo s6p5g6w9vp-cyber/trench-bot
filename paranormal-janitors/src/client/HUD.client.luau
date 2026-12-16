@@ -100,14 +100,16 @@ local function button(parent: Instance, label: string, color: Color3, onClick: (
 	local scale = Instance.new("UIScale")
 	scale.Parent = b
 	b.MouseEnter:Connect(function()
-		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = 1.05 }):Play()
+		local base = scale:GetAttribute("Base") or 1
+		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = base * 1.05 }):Play()
 	end)
 	b.MouseLeave:Connect(function()
-		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = 1 }):Play()
+		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = scale:GetAttribute("Base") or 1 }):Play()
 	end)
 	b.Activated:Connect(function()
-		scale.Scale = 0.92
-		TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		local base = scale:GetAttribute("Base") or 1
+		scale.Scale = base * 0.92
+		TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = base }):Play()
 		onClick()
 	end)
 	b.Parent = parent
@@ -144,6 +146,20 @@ end
 local function mmss(sec: number): string
 	sec = math.max(0, math.floor(sec))
 	return string.format("%d:%02d", sec // 60, sec % 60)
+end
+
+-- Kleine Bildschirme (Handy quer): alles verkleinern
+local camera = workspace.CurrentCamera
+for _ = 1, 20 do
+	if camera and camera.ViewportSize.Y > 10 then
+		break
+	end
+	task.wait(0.1)
+	camera = workspace.CurrentCamera
+end
+local UI_K = 1
+if camera and camera.ViewportSize.Y > 0 and camera.ViewportSize.Y < 560 then
+	UI_K = math.clamp(camera.ViewportSize.Y / 600, 0.55, 0.85)
 end
 
 local gui = Instance.new("ScreenGui")
@@ -289,8 +305,8 @@ local function open(f: Frame)
 	f.Visible = true
 	local s = f:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
 	s.Parent = f
-	s.Scale = 0.8
-	TweenService:Create(s, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	s.Scale = 0.8 * UI_K
+	TweenService:Create(s, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = UI_K }):Play()
 end
 
 -- Spind
@@ -528,4 +544,25 @@ player:GetAttributeChangedSignal("Cash"):Connect(function()
 end)
 for _, key in Config.UpgradeOrder do
 	player:GetAttributeChangedSignal("Up_" .. key):Connect(refreshShop)
+end
+
+-- Handy: Anzeigen verkleinern und Abstände mit anpassen (Fenster skalieren sich beim Öffnen)
+if UI_K < 1 then
+	local isWindow = {}
+	for _, w in windows do
+		isWindow[w] = true
+	end
+	for _, c in gui:GetChildren() do
+		if c:IsA("GuiObject") and not isWindow[c] then
+			local sc = c:FindFirstChildOfClass("UIScale")
+			if not sc then
+				sc = Instance.new("UIScale")
+				sc.Parent = c
+			end
+			sc.Scale = UI_K
+			sc:SetAttribute("Base", UI_K)
+			local p = c.Position
+			c.Position = UDim2.new(p.X.Scale, p.X.Offset * UI_K, p.Y.Scale, p.Y.Offset * UI_K)
+		end
+	end
 end
