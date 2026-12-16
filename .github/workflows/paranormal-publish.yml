@@ -2,9 +2,8 @@
 # Benötigte Repository-Secrets (Settings → Secrets and variables → Actions):
 #   ROBLOX_API_KEY  derselbe API-Key wie für Slime Fusion; beim Key unter "universe-places → write"
 #                   auch dieses zweite Erlebnis auswählen
-#   PJ_UNIVERSE_ID  Universe ID von Paranormal Janitors
-#   PJ_PLACE_ID     Start Place ID von Paranormal Janitors
-# Fehlen die PJ_-Secrets, wird nur geprüft und gebaut (kein Fehler).
+#   PJ_UNIVERSE_ID / PJ_PLACE_ID  optional; Standard sind die IDs unten
+# Fehlt der API-Key, wird nur geprüft und gebaut (kein Fehler).
 name: Paranormal Janitors veröffentlichen
 
 on:
@@ -47,11 +46,12 @@ jobs:
         working-directory: paranormal-janitors
         env:
           API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-          UNIVERSE_ID: ${{ secrets.PJ_UNIVERSE_ID }}
-          PLACE_ID: ${{ secrets.PJ_PLACE_ID }}
+          # IDs sind nicht geheim; Secrets überschreiben sie, falls gesetzt
+          UNIVERSE_ID: ${{ secrets.PJ_UNIVERSE_ID || '10788799118' }}
+          PLACE_ID: ${{ secrets.PJ_PLACE_ID || '119295147881448' }}
         run: |
           if [ -z "$API_KEY" ] || [ -z "$UNIVERSE_ID" ] || [ -z "$PLACE_ID" ]; then
-            echo "::notice::Noch keine Secrets für Paranormal Janitors (PJ_UNIVERSE_ID, PJ_PLACE_ID). Nur geprüft und gebaut."
+            echo "::notice::Noch kein ROBLOX_API_KEY. Nur geprüft und gebaut."
             exit 0
           fi
           status=$(curl -s -o response.json -w '%{http_code}' -X POST \
