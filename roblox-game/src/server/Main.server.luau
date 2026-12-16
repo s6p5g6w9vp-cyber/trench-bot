@@ -32,6 +32,7 @@ local KnockRemote = remote("Knock") -- Server -> Client: du wurdest geschubst
 local PushFxRemote = remote("PushFx") -- Server -> alle Clients: Schubs-Effekt
 local HeistFxRemote = remote("HeistFx") -- Server -> alle Clients: Diebes-Fusion-Effekt
 local FxRemote = remote("Fx") -- Server -> Client(s): Sound/Effekt (art, position?, farbe?)
+local RevealRemote = remote("Reveal") -- Server -> Client: großer Fusions-Moment (stufe, neu?, anzahl)
 
 -- Laufzeitdaten pro Spieler (nicht gespeichert)
 type Session = {
@@ -222,6 +223,9 @@ local function addSlime(player: Player, tier: number): boolean
 	end
 	-- Mutation würfeln (seltenste zuerst, Glück erhöht die Chance)
 	local luckBoost = 1 + Util.luck(data, s.vip)
+	if workspace:GetAttribute("EventKey") == "Golden" then
+		luckBoost *= Config.Events.goldenMult
+	end
 	for i = #Config.Mutations, 1, -1 do
 		local m = Config.Mutations[i]
 		if math.random() < m.chance * luckBoost then
@@ -236,25 +240,26 @@ local function addSlime(player: Player, tier: number): boolean
 end
 
 -- Fusioniert alle Paare von unten nach oben (kaskadiert)
-local function mergeAll(player: Player): number
+local function mergeAll(player: Player): (number, number, boolean)
 	local data = DataService.get(player)
 	if not data then
-		return 0
+		return 0, 0, false
 	end
-	local merges = 0
+	local merges, best, isNew = 0, 0, false
 	for tier = 1, Config.MaxTier - 1 do
 		local pairsCount = data.slimes[tier] // 2
 		if pairsCount > 0 then
 			data.slimes[tier] -= pairsCount * 2
 			data.slimes[tier + 1] += pairsCount
 			merges += pairsCount
+			best = tier + 1
 			if tier + 1 > data.bestTier then
 				data.bestTier = tier + 1
-				notify(player, "NEW DISCOVERY: " .. Config.Tiers[tier + 1].name .. "!", Config.Tiers[tier + 1].color)
+				isNew = true
 			end
 		end
 	end
-	return merges
+	return merges, best, isNew
 end
 
 PvP.init({
@@ -286,7 +291,7 @@ end
 
 local catchWild: (Player, BasePart) -> boolean
 
-local function spawnWild()
+local function spawnWild(eventSlime: boolean?)
 	local roll = math.random()
 	local tier = roll < 0.03 and 3 or roll < 0.15 and 2 or 1
 	local slime = World.makeSlime(tier, 3)
@@ -295,6 +300,9 @@ local function spawnWild()
 	local a = math.random() * math.pi * 2
 	slime.CFrame = CFrame.new(math.cos(a) * r, 2.6, math.sin(a) * r)
 	slime.CanTouch = true
+	if eventSlime then
+		slime:SetAttribute("EventSlime", true)
+	end
 	CollectionService:AddTag(slime, "Bouncy")
 	slime.Parent = world.wild
 
@@ -328,15 +336,21 @@ catchWild = function(player: Player, slime: BasePart): boolean
 		return false
 	end
 	slime:SetAttribute("Taken", true)
+	local wasEvent = slime:GetAttribute("EventSlime")
 	fx(nil, "Catch", slime.Position, slime.Color)
 	slime:Destroy()
 	tutorialEvent(player, "catch")
 	if data.upgrades.AutoMerge > 0 then
-		mergeAll(player)
+		local merges, best, isNew = mergeAll(player)
+		if merges > 0 and isNew then
+			RevealRemote:FireClient(player, best, true, merges)
+		end
 	end
 	renderPlot(player)
 	pushState(player)
-	task.delay(Config.WildRespawnSeconds, spawnWild)
+	if not wasEvent then
+		task.delay(Config.WildRespawnSeconds, spawnWild)
+	end
 	return true
 end
 
@@ -345,15 +359,66 @@ for _ = 1, Config.WildSlimeCount do
 end
 
 ------------------------------------------------------------------------
+-- Server-Events (Slime Rain, Golden Hour) mit Countdown für alle
+------------------------------------------------------------------------
+local eventIndex = 0
+local function startEvent(ev)
+	workspace:SetAttribute("EventKey", ev.key)
+	workspace:SetAttribute("EventEnds", workspace:GetServerTimeNow() + Config.Events.duration)
+	for _, p in Players:GetPlayers() do
+		notify(p, ev.name .. "! " .. ev.desc, Color3.fromRGB(255, 220, 80))
+	end
+	fx(nil, "Discover")
+	if ev.key == "Rain" then
+		task.spawn(function()
+			for _ = 1, Config.Events.rainExtra do
+				if workspace:GetAttribute("EventKey") ~= "Rain" then
+					break
+				end
+				spawnWild(true)
+				task.wait(Config.Events.duration / Config.Events.rainExtra * 0.8)
+			end
+		end)
+	end
+	task.wait(Config.Events.duration)
+	workspace:SetAttribute("EventKey", nil)
+	-- übrige Regen-Schleime verschwinden wieder
+	for _, sl in world.wild:GetChildren() do
+		if sl:GetAttribute("EventSlime") then
+			sl:Destroy()
+		end
+	end
+end
+local function nextEvent()
+	eventIndex = eventIndex % #Config.Events.list + 1
+	return Config.Events.list[eventIndex]
+end
+task.spawn(function()
+	local delay = Config.Events.firstDelay
+	while true do
+		local ev = Config.Events.list[eventIndex % #Config.Events.list + 1]
+		workspace:SetAttribute("NextEventName", ev.name)
+		workspace:SetAttribute("NextEventAt", workspace:GetServerTimeNow() + delay)
+		local untilT = os.clock() + delay
+		while os.clock() < untilT and not workspace:GetAttribute("ForceEvent") do
+			task.wait(1)
+		end
+		workspace:SetAttribute("ForceEvent", nil)
+		workspace:SetAttribute("NextEventAt", nil)
+		startEvent(nextEvent())
+		delay = Config.Events.interval
+	end
+end)
+
+------------------------------------------------------------------------
 -- Aktionen vom Client (alles serverseitig validiert)
 ------------------------------------------------------------------------
 local actions = {}
 
 function actions.Merge(player: Player)
-	local merges = mergeAll(player)
+	local merges, best, isNew = mergeAll(player)
 	if merges > 0 then
-		notify(player, merges .. "x fused!", Color3.fromRGB(150, 255, 150))
-		fx(player, "Fuse")
+		RevealRemote:FireClient(player, best, isNew, merges)
 		tutorialEvent(player, "fuse")
 		renderPlot(player)
 	else
@@ -520,6 +585,11 @@ local function isAdmin(player: Player): boolean
 end
 
 local adminCommands = {}
+function adminCommands.event()
+	if not workspace:GetAttribute("EventKey") then
+		workspace:SetAttribute("ForceEvent", true)
+	end
+end
 function adminCommands.coins(player, data)
 	local add = math.max(1e6, data.coins)
 	data.coins += add

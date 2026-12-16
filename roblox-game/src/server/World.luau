@@ -127,7 +127,7 @@ function World.buildMachine(root: Instance)
 	end
 	local anchor = part({ Name = "FusePrompt", Size = Vector3.new(1, 1, 1), Position = Vector3.new(0, 4, 15), Transparency = 1, CanCollide = false, Parent = m })
 	prompt(anchor, "Fuse all slimes", "Fusion Machine", "Action", "Merge")
-	local sign = label(anchor, "🧬 FUSION MACHINE\n3 same = 1 better!", UDim2.fromOffset(260, 70), Vector3.new(0, 6, 0))
+	local sign = label(anchor, "🧬 FUSION MACHINE\n2 same = 1 better!", UDim2.fromOffset(260, 70), Vector3.new(0, 6, 0))
 	sign.TextColor3 = Color3.fromRGB(150, 255, 170)
 end
 

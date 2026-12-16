@@ -25,6 +25,19 @@ Config.MaxTier = #Config.Tiers
 Config.WildSlimeCount = 40
 Config.WildRespawnSeconds = 2
 
+-- Server-Events: alle paar Minuten passiert etwas, auf das alle warten
+Config.Events = {
+	firstDelay = 150, -- Sekunden nach Serverstart bis zum ersten Event
+	interval = 420, -- Pause zwischen Events
+	duration = 75,
+	rainExtra = 60, -- zusätzliche wilde Schleime bei Slime Rain
+	goldenMult = 5, -- Mutations-Chance x5 bei Golden Hour
+	list = {
+		{ key = "Rain", name = "🌧️ SLIME RAIN", desc = "Slimes fall from the sky!" },
+		{ key = "Golden", name = "✨ GOLDEN HOUR", desc = "5x mutation chance!" },
+	},
+}
+
 -- Upgrades: cost = base * growth ^ level
 Config.Upgrades = {
 	Capacity = { label = "Space +4", base = 50, growth = 1.6, max = 40, start = 10, step = 4 },

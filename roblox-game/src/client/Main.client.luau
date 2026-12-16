@@ -169,6 +169,22 @@ local capLabel = text(gui, {
 	Size = UDim2.fromOffset(260, 28),
 	Text = "Slimes: 0/10",
 })
+-- Event-Countdown: gibt allen einen Grund zu bleiben
+local eventLabel = text(gui, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 122),
+	Size = UDim2.fromOffset(420, 26),
+	Text = "",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+})
+-- Nächstes Ziel: immer klar, worauf man hinarbeitet
+local goalLabel = text(gui, {
+	Position = UDim2.fromOffset(12, 60),
+	Size = UDim2.fromOffset(330, 26),
+	Text = "",
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextColor3 = Color3.fromRGB(255, 240, 150),
+})
 
 ------------------------------------------------------------------------
 -- Panels
@@ -353,7 +369,7 @@ end)
 ------------------------------------------------------------------------
 local toastHolder = Instance.new("Frame")
 toastHolder.AnchorPoint = Vector2.new(0.5, 0)
-toastHolder.Position = UDim2.new(0.5, 0, 0, 130)
+toastHolder.Position = UDim2.new(0.5, 0, 0, 160)
 toastHolder.Size = UDim2.fromOffset(420, 200)
 toastHolder.BackgroundTransparency = 1
 toastHolder.Parent = gui
@@ -390,6 +406,19 @@ local function refresh()
 	end
 	incomeLabel.Text = "+" .. Util.format(state.income) .. "/s  (x" .. state.multiplier .. ")" .. (state.friendBoost > 0 and "  👫" or "")
 	capLabel.Text = "Slimes: " .. Util.totalSlimes(state) .. "/" .. state.capacity
+	if state.bestTier < Config.MaxTier then
+		local have = state.slimes[state.bestTier]
+		local nextName = Config.Tiers[state.bestTier + 1].name
+		if have >= 2 then
+			goalLabel.Text = "🎯 Fuse now: NEW " .. nextName .. " slime!"
+			goalLabel.TextColor3 = Color3.fromRGB(150, 255, 150)
+		else
+			goalLabel.Text = "🎯 Next: " .. nextName .. " (" .. have .. "/2 " .. Config.Tiers[state.bestTier].name .. ")"
+			goalLabel.TextColor3 = Color3.fromRGB(255, 240, 150)
+		end
+	else
+		goalLabel.Text = "👑 All slimes found! Rebirth for more."
+	end
 
 	for key, b in upgradeButtons do
 		local u = Config.Upgrades[key]
@@ -682,7 +711,7 @@ end)
 -- Großer Hinweis, während man einen geklauten Schleim trägt
 local carryLabel = text(gui, {
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 125),
+	Position = UDim2.new(0.5, 0, 0, 152),
 	Size = UDim2.fromOffset(420, 44),
 	Text = "",
 	TextColor3 = Color3.fromRGB(255, 220, 80),
@@ -722,7 +751,7 @@ local function refreshPvP()
 	carryLabel.Visible = state.carrying
 	carryLabel.Text = "🦹 Bring it to your farm! " .. state.carryLeft .. "s"
 	local tutorialShown = state.tutorialStep < 4 and not state.carrying
-	toastHolder.Position = UDim2.new(0.5, 0, 0, 130 + (state.carrying and 45 or 0) + (tutorialShown and 62 or 0))
+	toastHolder.Position = UDim2.new(0.5, 0, 0, 160 + (state.carrying and 45 or 0) + (tutorialShown and 62 or 0))
 end
 StateRemote.OnClientEvent:Connect(refreshPvP)
 
@@ -907,6 +936,188 @@ FxRemote.OnClientEvent:Connect(function(kind: string, pos: Vector3?, color: Colo
 	end
 end)
 
+------------------------------------------------------------------------
+-- Großer Fusions-Moment: Karte mit Lichtstrahlen, Schleim mit Gesicht, Name
+------------------------------------------------------------------------
+local RevealRemote = remotes:WaitForChild("Reveal") :: RemoteEvent
+local revealToken = 0
+local function slimeIcon(parent: Instance, color: Color3, size: number)
+	local body = Instance.new("Frame")
+	body.AnchorPoint = Vector2.new(0.5, 0.5)
+	body.Position = UDim2.fromScale(0.5, 0.5)
+	body.Size = UDim2.fromOffset(size, size * 0.85)
+	body.BackgroundColor3 = color
+	corner(body, size)
+	stroke(body, Color3.fromRGB(30, 20, 40), 4)
+	body.Parent = parent
+	local function dot(c: Color3, x: number, y: number, w: number, h: number)
+		local d = Instance.new("Frame")
+		d.AnchorPoint = Vector2.new(0.5, 0.5)
+		d.Position = UDim2.fromScale(x, y)
+		d.Size = UDim2.fromScale(w, h)
+		d.BackgroundColor3 = c
+		corner(d, size)
+		d.Parent = body
+		return d
+	end
+	for _, x in { 0.33, 0.67 } do
+		dot(Color3.new(1, 1, 1), x, 0.42, 0.2, 0.26)
+		dot(Color3.fromRGB(30, 20, 40), x, 0.45, 0.12, 0.15)
+		dot(Color3.fromRGB(255, 110, 160), x + (x < 0.5 and -0.12 or 0.12), 0.64, 0.12, 0.08).BackgroundTransparency = 0.4
+	end
+	dot(Color3.fromRGB(110, 25, 55), 0.5, 0.68, 0.14, 0.13)
+	-- Glanzpunkt
+	dot(Color3.new(1, 1, 1), 0.28, 0.2, 0.14, 0.1).BackgroundTransparency = 0.35
+	return body
+end
+
+RevealRemote.OnClientEvent:Connect(function(tier: number, isNew: boolean, count: number)
+	local info = Config.Tiers[tier]
+	if not info then
+		return
+	end
+	revealToken += 1
+	local token = revealToken
+	local old = gui:FindFirstChild("Reveal")
+	if old then
+		old:Destroy()
+	end
+	local root = Instance.new("Frame")
+	root.Name = "Reveal"
+	root.AnchorPoint = Vector2.new(0.5, 0.5)
+	root.Position = UDim2.fromScale(0.5, 0.45)
+	root.Size = UDim2.fromOffset(0, 0)
+	root.BackgroundTransparency = 1
+	root.ZIndex = 40
+	root.Parent = gui
+	-- Lichtstrahlen
+	local rays = Instance.new("Frame")
+	rays.AnchorPoint = Vector2.new(0.5, 0.5)
+	rays.Position = UDim2.fromScale(0.5, 0.42)
+	rays.Size = UDim2.fromScale(1.6, 1.6)
+	rays.BackgroundTransparency = 1
+	rays.Parent = root
+	for i = 0, 7 do
+		local r = Instance.new("Frame")
+		r.AnchorPoint = Vector2.new(0.5, 0.5)
+		r.Position = UDim2.fromScale(0.5, 0.5)
+		r.Size = UDim2.new(0.09, 0, 1, 0)
+		r.Rotation = i * 22.5
+		r.BorderSizePixel = 0
+		r.BackgroundColor3 = isNew and Color3.fromRGB(255, 230, 120) or info.color
+		r.BackgroundTransparency = 0.55
+		r.Parent = rays
+	end
+	slimeIcon(root, info.color, 150).Position = UDim2.fromScale(0.5, 0.42)
+	local header = text(root, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, -0.12),
+		Size = UDim2.new(1.4, 0, 0.18, 0),
+		Text = isNew and "⭐ NEW SLIME! ⭐" or ("🧬 FUSED x" .. count .. "!"),
+		TextColor3 = isNew and Color3.fromRGB(255, 220, 60) or Color3.fromRGB(150, 255, 150),
+	})
+	header.ZIndex = 41
+	local name = text(root, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.78),
+		Size = UDim2.new(1.2, 0, 0.18, 0),
+		Text = info.name .. "  •  +" .. Util.format(info.income) .. "/s",
+		TextColor3 = info.color,
+	})
+	name.ZIndex = 41
+	TweenService:Create(root, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(260, 260) }):Play()
+	playSound("Fuse")
+	if isNew then
+		screenFlash(Color3.fromRGB(255, 230, 120))
+		for i = 0, 4 do
+			task.delay(0.15 + i * 0.09, playSound, "Coin", nil, 0.2)
+		end
+	else
+		screenFlash(Color3.fromRGB(150, 255, 150))
+	end
+	task.spawn(function()
+		local t0 = os.clock()
+		while revealToken == token and root.Parent and os.clock() - t0 < 2.2 do
+			rays.Rotation = (os.clock() - t0) * 40
+			RunService.RenderStepped:Wait()
+		end
+		if revealToken == token and root.Parent then
+			TweenService:Create(root, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Size = UDim2.fromOffset(0, 0) }):Play()
+			task.wait(0.3)
+			root:Destroy()
+		end
+	end)
+end)
+
+------------------------------------------------------------------------
+-- Server-Events: Countdown, goldener Himmel, Schleime fallen vom Himmel
+------------------------------------------------------------------------
+local Lighting = game:GetService("Lighting")
+local goldTint = Instance.new("ColorCorrectionEffect")
+goldTint.Name = "GoldenHourTint"
+goldTint.Enabled = false
+goldTint.TintColor = Color3.fromRGB(255, 225, 160)
+goldTint.Saturation = 0.15
+goldTint.Parent = Lighting
+local function mmss(sec: number): string
+	sec = math.max(0, math.floor(sec))
+	return string.format("%d:%02d", sec // 60, sec % 60)
+end
+local lastRainDrop = 0
+RunService.Heartbeat:Connect(function()
+	local now = workspace:GetServerTimeNow()
+	local key = workspace:GetAttribute("EventKey")
+	if key then
+		local ev
+		for _, e in Config.Events.list do
+			if e.key == key then
+				ev = e
+			end
+		end
+		local left = (workspace:GetAttribute("EventEnds") or now) - now
+		eventLabel.Text = (ev and ev.name or "EVENT") .. "!  " .. mmss(left) .. "  " .. (ev and ev.desc or "")
+		eventLabel.TextColor3 = Color3.fromRGB(255, 220, 60):Lerp(Color3.new(1, 1, 1), (math.sin(os.clock() * 6) + 1) / 4)
+		goldTint.Enabled = key == "Golden"
+		-- fallende Schleime als Effekt
+		if key == "Rain" and os.clock() - lastRainDrop > 0.12 then
+			lastRainDrop = os.clock()
+			local a, r = math.random() * math.pi * 2, math.sqrt(math.random()) * Config.FieldRadius
+			local target = Vector3.new(math.cos(a) * r, 2, math.sin(a) * r)
+			local cam = workspace.CurrentCamera
+			if cam and (cam.CFrame.Position - target).Magnitude < 220 then
+				local tier = Config.Tiers[math.random(1, 3)]
+				local drop = Instance.new("Part")
+				drop.Shape = Enum.PartType.Ball
+				drop.Size = Vector3.one * 2.2
+				drop.Color = tier.color
+				drop.Material = Enum.Material.Glass
+				drop.Anchored = true
+				drop.CanCollide = false
+				drop.CanQuery = false
+				drop.CanTouch = false
+				drop.Position = target + Vector3.new(0, 70, 0)
+				drop.Parent = workspace
+				local tw = TweenService:Create(drop, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = target })
+				tw.Completed:Connect(function()
+					burst(target, tier.color, 6)
+					drop:Destroy()
+				end)
+				tw:Play()
+			end
+		end
+	else
+		goldTint.Enabled = false
+		local at = workspace:GetAttribute("NextEventAt")
+		local name = workspace:GetAttribute("NextEventName")
+		if at and name then
+			eventLabel.Text = name .. " in " .. mmss(at - now)
+			eventLabel.TextColor3 = Color3.fromRGB(230, 230, 255)
+		else
+			eventLabel.Text = ""
+		end
+	end
+end)
+
 KnockRemote.OnClientEvent:Connect(function()
 	playSound("Hit")
 	screenFlash(Color3.fromRGB(255, 120, 120))
@@ -917,7 +1128,7 @@ end)
 ------------------------------------------------------------------------
 local tutorialBox = Instance.new("Frame")
 tutorialBox.AnchorPoint = Vector2.new(0.5, 0)
-tutorialBox.Position = UDim2.new(0.5, 0, 0, 128)
+tutorialBox.Position = UDim2.new(0.5, 0, 0, 154)
 tutorialBox.Size = UDim2.fromOffset(440, 54)
 tutorialBox.BackgroundColor3 = Color3.fromRGB(255, 200, 40)
 tutorialBox.Visible = false
@@ -1085,6 +1296,7 @@ local function buildAdminMenu()
 		{ "shield", "🛡️ Remove my shield (test stealing)" },
 		{ "tutorial", "🎓 Restart tutorial" },
 		{ "offline", "💤 Test offline earnings (then rejoin)" },
+		{ "event", "🌧️ Start next event now" },
 		{ "reset", "🗑️ RESET my progress" },
 	}
 	for i, c in commands do

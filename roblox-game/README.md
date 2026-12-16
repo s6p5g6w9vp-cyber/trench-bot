@@ -34,6 +34,9 @@ Bei jedem Push prüft GitHub automatisch den Code. Fehlerhafter Code wird nie ve
 - **Map** mit Terrain-Gras, Bäumen, Büschen, Riesenpilzen und Blumenring. In der Mitte steht die **Fusionsmaschine** (Glastank mit Schleimen, bunte Rohre; mit E werden alle Schleime fusioniert). Drei **Stände** (Upgrades, Shop, Rebirth) öffnen per E das Menü. Die 8 Farmen haben eigene Farben, einen Torbogen mit Laternen und einen Steinweg zum Feld. Am Himmel fliegen **Schleim-Heißluftballons**, über dem Feld schweben Seifenblasen.
 - **Licht**: Schatten (ShadowMap), Wolken, Farbkorrektur, Bloom, Sonnenstrahlen, Atmosphäre.
 - **Flüssig**: Schleime werden nur in Kameranähe und gesammelt animiert (`BulkMoveTo`). Farmen werden nur bei Änderungen angepasst, statt jedes Mal neu gebaut zu werden.
+- **Fusions-Moment:** Beim Fusionieren erscheint eine große Karte mit Lichtstrahlen, dem neuen Schleim und „⭐ NEW SLIME! ⭐“ (bei einer neuen Stufe).
+- **Server-Events** alle 7 Minuten (das erste nach 2,5 Minuten) mit Countdown für alle: 🌧️ **Slime Rain** (Schleime fallen vom Himmel, 60 zusätzliche) und ✨ **Golden Hour** (5x Mutations-Chance, goldener Himmel). Im 🛠-Menü kann man ein Event sofort starten.
+- **Nächstes Ziel** oben links: „🎯 Next: Crystal (1/2 Bouncy)“, damit man immer weiß, worauf man hinarbeitet.
 - **Tutorial** für neue Spieler: 1) 3 Schleime fangen (ein gelber Leitstrahl zeigt zum nächsten Schleim) → 2) Fusionieren → 3) Upgrade kaufen → 250 Münzen Belohnung.
 - **Sounds** für Fangen, Fusionieren, Münzen, Schubsen, Treffer, Diebstahl-Alarm und Klicks. Dazu Bildschirm-Blitze bei großen Momenten.
 
