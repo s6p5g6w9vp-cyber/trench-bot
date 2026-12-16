@@ -366,7 +366,10 @@ function Crew.fearTick(dt: number, playing: boolean)
 				else
 					local room = World.roomAt(hrp.Position)
 					if room and not World.isLit(room) and player:GetAttribute("FlashOn") ~= true then
-						f += Config.Fear.darkRate * dt
+						-- Dunkelheit allein macht nur nervös, aber nie starr
+						if f < Config.Fear.darkCap then
+							f = math.min(Config.Fear.darkCap, f + Config.Fear.darkRate * dt)
+						end
 					elseif room and World.isLit(room) then
 						f -= Config.Fear.litRecover * dt
 					end

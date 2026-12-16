@@ -47,7 +47,8 @@ Config.UpgradeOrder = { "Mop", "Vacuum", "Speed", "Flashlight" }
 -- Angst
 Config.Fear = {
 	sightRate = 7, -- pro Sekunde, während der Geist dich sieht
-	darkRate = 0.5, -- pro Sekunde im dunklen Haus ohne Taschenlampe
+	darkRate = 0.5,
+	darkCap = 50, -- höher steigt die Angst im Dunkeln nicht -- pro Sekunde im dunklen Haus ohne Taschenlampe
 	vanRecover = 15, -- pro Sekunde im Van
 	litRecover = 3, -- pro Sekunde in hellen Räumen
 	scareAmount = 25, -- wenn der Geist ganz nah kommt

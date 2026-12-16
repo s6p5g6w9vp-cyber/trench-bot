@@ -159,10 +159,16 @@ end
 local function sightTick(dt: number)
 	local room = World.roomAt(pos)
 	local seenAny = false
+	local banished = mode == "banished"
 	for _, player in Players:GetPlayers() do
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart
-		if hrp and not player:GetAttribute("Frozen") and not World.inSafeZone(hrp.Position) and canSee(player) then
+		local sees = not banished and hrp ~= nil and not player:GetAttribute("Frozen") and not World.inSafeZone(hrp.Position) and canSee(player)
+		-- Anzeige am Bildschirm: "Der Geist sieht dich!"
+		if player:GetAttribute("GhostSees") ~= (sees or nil) then
+			player:SetAttribute("GhostSees", sees or nil)
+		end
+		if sees and hrp then
 			seenAny = true
 			ctx.crew.addFear(player, Config.Fear.sightRate * dt)
 			if mode == "wander" or (mode == "chase" and chaseTarget == nil) then
@@ -397,6 +403,9 @@ end
 
 function Ghost.stop()
 	active = false
+	for _, p in Players:GetPlayers() do
+		p:SetAttribute("GhostSees", nil)
+	end
 	if model then
 		model.Parent = nil
 	end

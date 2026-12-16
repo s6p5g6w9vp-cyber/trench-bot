@@ -501,7 +501,9 @@ RunService.RenderStepped:Connect(function(dt)
 	-- Ziel-Hinweis: was soll ich gerade tun?
 	local power = ReplicatedStorage:GetAttribute("Power")
 	local hint = ""
-	if st == "Playing" and power == false then
+	if st == "Playing" and player:GetAttribute("GhostSees") then
+		hint = isTouch and "👻 THE GHOST SEES YOU! Tap 🔦 and turn the camera to it!" or "👻 THE GHOST SEES YOU! Press 3 for 🔦 and aim at it!"
+	elseif st == "Playing" and power == false then
 		hint = "⚡ POWER OUT – fix the fuse box in the hallway!"
 	elseif st == "Playing" and clean >= 100 then
 		hint = "🚐 Spotless! Everyone back to the van!"
