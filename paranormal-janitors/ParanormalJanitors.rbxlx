@@ -1,0 +1,3958 @@
+<roblox version="4">
+  <Item class="Lighting" referent="0">
+    <Properties>
+      <string name="Name">Lighting</string>
+      <Color3 name="Ambient">
+        <R>0.07</R>
+        <G>0.07</G>
+        <B>0.11</B>
+      </Color3>
+      <float name="Brightness">1</float>
+      <float name="ClockTime">0</float>
+      <float name="EnvironmentDiffuseScale">0.4</float>
+      <float name="EnvironmentSpecularScale">1</float>
+      <bool name="GlobalShadows">true</bool>
+      <Color3 name="OutdoorAmbient">
+        <R>0.16</R>
+        <G>0.16</G>
+        <B>0.24</B>
+      </Color3>
+      <float name="ShadowSoftness">0.2</float>
+      <token name="Technology">4</token>
+    </Properties>
+  </Item>
+  <Item class="ReplicatedStorage" referent="1">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="2">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="3">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[-- Paranormal Janitors: alle Zahlen an einer Stelle. Zum Balancing nur hier ändern.
+local Config = {}
+
+-- Runden
+Config.RoundTime = 360 -- 6 Minuten
+Config.LobbyTime = 45 -- startet automatisch, wenn niemand den START-Knopf drückt
+Config.ResultsTime = 12
+
+-- Aufgaben pro Runde: { min, max }
+Config.Counts = {
+	Stain = { 10, 15 }, -- Ektoplasma-Flecken (Mopp)
+	Orb = { 8, 10 }, -- Orbs, Spinnweben, Staubwolken (Staubsauger)
+	Cursed = { 5, 7 }, -- verfluchte Gegenstände (Handschuhe, in den Van tragen)
+	Furniture = { 5, 8 }, -- umgeworfene Möbel (Handschuhe, aufrichten)
+}
+Config.TaskNames = {
+	Stain = "Ectoplasm",
+	Orb = "Spooky dust",
+	Cursed = "Cursed items",
+	Furniture = "Furniture",
+}
+
+-- Werkzeuge
+Config.Tools = {
+	Mop = { label = "Mop", icon = "🧽", desc = "Wipes away green ectoplasm on floors and walls." },
+	Vacuum = { label = "Ghost Vacuum", icon = "🌀", desc = "Hold to suck up ghost orbs, cobwebs and dust." },
+	Flashlight = { label = "UV Flashlight", icon = "🔦", desc = "Lights up rooms, shows hidden footprints, scares the ghost away, frees friends." },
+	Gloves = { label = "Grabber Gloves", icon = "🧤", desc = "Pick up cursed items and lift fallen furniture." },
+}
+Config.ToolOrder = { "Mop", "Vacuum", "Flashlight", "Gloves" }
+
+Config.Mop = { range = 11, cooldown = 0.3 }
+Config.Vacuum = { cone = 0.7, pullSpeed = 6 }
+Config.Flashlight = { angle = 24, banishTime = 0.8 }
+Config.CarrySlowdown = 4
+Config.InteractRange = 14 -- Abstand zu Spind/Terminal
+
+-- Upgrades: Werte je Stufe (Stufe 0 = erster Eintrag), Preise für die nächste Stufe
+Config.Upgrades = {
+	Mop = { name = "Turbo Mop", desc = "Fewer strokes per stain", values = { 3, 2, 1 }, prices = { 150, 450 }, unit = " strokes" },
+	Vacuum = { name = "Mega Vacuum", desc = "More range and suction", values = { 12, 16, 20, 25 }, power = { 1, 1.5, 2.1, 2.8 }, prices = { 120, 320, 750 }, unit = " studs" },
+	Speed = { name = "Running Shoes", desc = "Walk faster", values = { 16, 18, 20, 22 }, prices = { 100, 260, 600 }, unit = " speed" },
+	Flashlight = { name = "Brighter Flashlight", desc = "Flashlight reaches further", values = { 40, 55, 70, 90 }, prices = { 100, 260, 600 }, unit = " studs" },
+}
+Config.UpgradeOrder = { "Mop", "Vacuum", "Speed", "Flashlight" }
+
+-- Angst
+Config.Fear = {
+	sightRate = 16, -- pro Sekunde, während der Geist dich sieht
+	darkRate = 1.2, -- pro Sekunde im dunklen Haus ohne Taschenlampe
+	vanRecover = 15, -- pro Sekunde im Van
+	litRecover = 2, -- pro Sekunde in hellen Räumen
+	scareAmount = 35, -- wenn der Geist ganz nah kommt
+	scareDistance = 7,
+	scareCooldown = 6,
+	selfRecover = 25, -- Sekunden: danach steht man allein wieder auf (sonst wäre man allein für immer eingefroren)
+	rescueHold = 1.5, -- Sekunden anleuchten oder Knopf halten zum Retten
+	afterRescue = 40,
+}
+
+-- Geist
+Config.Ghost = {
+	speed = 7,
+	chaseSpeed = 10,
+	sightRange = 45,
+	chaseTime = 6,
+	banishedFor = 10,
+	flickerCooldown = 4,
+	sabotageMin = 45,
+	sabotageMax = 75,
+	slowProgress = 0.06, -- weniger als 6 % Fortschritt in 60 s = "zu langsam" -> neuer Fleck
+}
+
+-- Bezahlung
+Config.Pay = {
+	perTask = 4, -- für alle im Team
+	personalPerTask = 2, -- extra für den, der es erledigt hat
+	perCleanPercent = 1.5,
+	fullBonus = 60,
+	timeBonusPerSecond = 0.25, -- übrige Sekunden bei 100 %
+	banish = 5,
+	rescue = 5,
+}
+
+Config.StartCash = 0
+
+return Config
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="4">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Folder" referent="5">
+      <Properties>
+        <string name="Name">Server</string>
+      </Properties>
+      <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">Crew</string>
+          <string name="Source"><![CDATA[-- Paranormal Janitors – alles rund um die Spieler: Laden/Speichern, Werkzeuge aus dem Spind,
+-- Upgrades, Laufgeschwindigkeit, Taschenlampe, Angst-Anzeige, Einfrieren und Retten.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local DataService = require(script.Parent.DataService)
+local ToolFactory = require(script.Parent.ToolFactory)
+
+local Crew = {}
+
+local World
+local ctx -- { notify, fx, tasks }
+local fear: { [Player]: number } = {}
+local frozenAt: { [Player]: number } = {}
+local rescueProgress: { [Player]: number } = {}
+local flashDir: { [Player]: Vector3 } = {}
+local lastAim: { [Player]: number } = {}
+Crew.bonus = {} :: { [Player]: number } -- Extra-Geld in dieser Runde (Geist vertrieben, Freund gerettet)
+
+function Crew.init(world, context)
+	World = world
+	ctx = context
+end
+
+local function hrpOf(player: Player): BasePart?
+	local char = player.Character
+	return char and char:FindFirstChild("HumanoidRootPart") :: BasePart
+end
+Crew.hrpOf = hrpOf
+
+local function humanoidOf(player: Player): Humanoid?
+	local char = player.Character
+	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+------------------------------------------------------------------------
+-- Daten & Upgrades
+------------------------------------------------------------------------
+local function syncData(player: Player)
+	local data = DataService.get(player)
+	if not data then
+		return
+	end
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		(ls:FindFirstChild("Cash") :: IntValue).Value = math.floor(data.cash)
+	end
+	player:SetAttribute("Cash", math.floor(data.cash))
+	for key, level in data.upgrades do
+		player:SetAttribute("Up_" .. key, level)
+	end
+end
+Crew.syncData = syncData
+
+function Crew.addCash(player: Player, amount: number)
+	local data = DataService.get(player)
+	if not data then
+		return
+	end
+	data.cash += amount
+	data.totalCash += amount
+	syncData(player)
+end
+
+function Crew.buy(player: Player, key: any)
+	local data = DataService.get(player)
+	local up = type(key) == "string" and Config.Upgrades[key]
+	if not data or not up then
+		return
+	end
+	local hrp = hrpOf(player)
+	if not hrp or (hrp.Position - World.terminal.Position).Magnitude > Config.InteractRange then
+		return ctx.notify(player, "Use the terminal in the van.", Color3.fromRGB(255, 200, 120))
+	end
+	local level = data.upgrades[key]
+	local price = up.prices[level + 1]
+	if not price then
+		return ctx.notify(player, up.name .. " is maxed out!", Color3.fromRGB(255, 200, 120))
+	end
+	if data.cash < price then
+		ctx.fx(player, "Error")
+		return ctx.notify(player, "Not enough cash. You need $" .. price .. ".", Color3.fromRGB(255, 120, 120))
+	end
+	data.cash -= price
+	data.upgrades[key] = level + 1
+	syncData(player)
+	Crew.applySpeed(player)
+	Crew.updateFlashlight(player)
+	ctx.fx(player, "Buy")
+	ctx.notify(player, "✅ " .. up.name .. " upgraded!", Color3.fromRGB(120, 255, 160))
+	task.spawn(DataService.save, player)
+end
+
+------------------------------------------------------------------------
+-- Werkzeuge aus dem Spind
+------------------------------------------------------------------------
+local function hasTool(player: Player, name: string): boolean
+	local bp = player:FindFirstChild("Backpack")
+	return (bp and bp:FindFirstChild(name) ~= nil) or (player.Character ~= nil and player.Character:FindFirstChild(name) ~= nil)
+end
+
+function Crew.takeTool(player: Player, name: any)
+	if type(name) ~= "string" or not Config.Tools[name] then
+		return
+	end
+	local hrp = hrpOf(player)
+	if not hrp or (hrp.Position - World.locker.Position).Magnitude > Config.InteractRange then
+		return ctx.notify(player, "Go to the locker in the van.", Color3.fromRGB(255, 200, 120))
+	end
+	if hasTool(player, name) then
+		return ctx.notify(player, "You already have the " .. Config.Tools[name].label .. ".", Color3.fromRGB(200, 200, 220))
+	end
+	local tool = ToolFactory.make(name)
+	if not tool then
+		return
+	end
+	if name == "Flashlight" then
+		tool.Unequipped:Connect(function()
+			Crew.setFlashlight(player, false)
+		end)
+	elseif name == "Gloves" then
+		tool.Unequipped:Connect(function()
+			ctx.tasks.drop(player)
+		end)
+	end
+	tool.Parent = player:FindFirstChild("Backpack")
+	ctx.fx(player, "Equip")
+	ctx.notify(player, Config.Tools[name].icon .. " " .. Config.Tools[name].label .. " added to your backpack!", Color3.fromRGB(150, 220, 255))
+end
+
+------------------------------------------------------------------------
+-- Geschwindigkeit
+------------------------------------------------------------------------
+function Crew.applySpeed(player: Player)
+	local hum = humanoidOf(player)
+	if not hum then
+		return
+	end
+	if player:GetAttribute("Frozen") then
+		hum.WalkSpeed = 0
+		hum.JumpPower = 0
+		return
+	end
+	local base = Config.Upgrades.Speed.values[(player:GetAttribute("Up_Speed") or 0) + 1]
+	if player:GetAttribute("Carrying") then
+		base -= Config.CarrySlowdown
+	end
+	hum.WalkSpeed = base
+	hum.JumpPower = 50
+end
+
+------------------------------------------------------------------------
+-- Taschenlampe: Lichtkegel im Kopf (zeigt immer in Blickrichtung des Charakters)
+------------------------------------------------------------------------
+local function beamOf(player: Player): SpotLight?
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	if not head then
+		return nil
+	end
+	local beam = head:FindFirstChild("UVBeam") :: SpotLight
+	if not beam then
+		beam = Instance.new("SpotLight")
+		beam.Name = "UVBeam"
+		beam.Face = Enum.NormalId.Front
+		beam.Angle = 55
+		beam.Brightness = 3
+		beam.Color = Color3.fromRGB(235, 225, 255)
+		beam.Shadows = true
+		beam.Enabled = false
+		beam.Parent = head
+	end
+	return beam
+end
+
+function Crew.updateFlashlight(player: Player)
+	local beam = beamOf(player)
+	if beam then
+		beam.Range = Config.Upgrades.Flashlight.values[(player:GetAttribute("Up_Flashlight") or 0) + 1]
+		beam.Enabled = player:GetAttribute("FlashOn") == true
+	end
+end
+
+function Crew.setFlashlight(player: Player, on: any)
+	on = on == true
+	if on and not (player.Character and player.Character:FindFirstChild("Flashlight")) then
+		return
+	end
+	player:SetAttribute("FlashOn", on)
+	Crew.updateFlashlight(player)
+	ctx.fx(nil, "Click", hrpOf(player) and (hrpOf(player) :: BasePart).Position or nil)
+end
+
+function Crew.setAim(player: Player, dir: any)
+	if typeof(dir) ~= "Vector3" or dir.Magnitude < 0.5 or dir.Magnitude > 2 then
+		return
+	end
+	local now = os.clock()
+	if now - (lastAim[player] or 0) < 0.1 then
+		return
+	end
+	lastAim[player] = now
+	flashDir[player] = dir.Unit
+end
+
+-- Ursprung + Richtung der Taschenlampe (nil = aus)
+function Crew.flashRay(player: Player): (Vector3?, Vector3?, number?)
+	if player:GetAttribute("FlashOn") ~= true then
+		return nil
+	end
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head") :: BasePart
+	if not head then
+		return nil
+	end
+	local dir = flashDir[player] or head.CFrame.LookVector
+	return head.Position, dir, Config.Upgrades.Flashlight.values[(player:GetAttribute("Up_Flashlight") or 0) + 1]
+end
+
+------------------------------------------------------------------------
+-- Angst, Einfrieren, Retten
+------------------------------------------------------------------------
+function Crew.addFear(player: Player, amount: number)
+	if player:GetAttribute("Frozen") then
+		return
+	end
+	local hrp = hrpOf(player)
+	if not hrp or World.inSafeZone(hrp.Position) then
+		return
+	end
+	fear[player] = math.clamp((fear[player] or 0) + amount, 0, 100)
+	player:SetAttribute("Fear", math.floor(fear[player]))
+	if fear[player] >= 100 then
+		Crew.freeze(player)
+	end
+end
+
+function Crew.freeze(player: Player)
+	if player:GetAttribute("Frozen") then
+		return
+	end
+	player:SetAttribute("Frozen", true)
+	frozenAt[player] = os.clock()
+	rescueProgress[player] = 0
+	ctx.tasks.drop(player)
+	Crew.setFlashlight(player, false)
+	Crew.applySpeed(player)
+	ctx.fx(player, "Frozen")
+	local hrp = hrpOf(player)
+	if hrp then
+		local pp = World.prompt(hrp, "Help up", player.DisplayName .. " is paralyzed!", Config.Fear.rescueHold, 9)
+		pp.Name = "RescuePrompt"
+		pp:SetAttribute("RescueOf", player.UserId)
+		pp.Triggered:Connect(function(rescuer)
+			if rescuer ~= player then
+				Crew.rescue(player, rescuer)
+			end
+		end)
+		-- blauer Schimmer, damit Mitspieler es sehen
+		local hl = Instance.new("Highlight")
+		hl.Name = "FrozenGlow"
+		hl.FillColor = Color3.fromRGB(120, 180, 255)
+		hl.FillTransparency = 0.6
+		hl.OutlineColor = Color3.fromRGB(200, 230, 255)
+		hl.Parent = player.Character
+	end
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			ctx.notify(other, "😱 " .. player.DisplayName .. " is paralyzed with fear! Shine your flashlight on them or help them up!", Color3.fromRGB(150, 200, 255))
+		end
+	end
+end
+
+function Crew.rescue(player: Player, rescuer: Player?)
+	if not player:GetAttribute("Frozen") then
+		return
+	end
+	player:SetAttribute("Frozen", nil)
+	frozenAt[player] = nil
+	fear[player] = Config.Fear.afterRescue
+	player:SetAttribute("Fear", fear[player])
+	local char = player.Character
+	if char then
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		local pp = hrp and hrp:FindFirstChild("RescuePrompt")
+		if pp then
+			pp:Destroy()
+		end
+		local hl = char:FindFirstChild("FrozenGlow")
+		if hl then
+			hl:Destroy()
+		end
+	end
+	Crew.applySpeed(player)
+	ctx.fx(player, "Rescued")
+	if rescuer then
+		Crew.bonus[rescuer] = (Crew.bonus[rescuer] or 0) + Config.Pay.rescue
+		ctx.notify(player, "🙌 " .. rescuer.DisplayName .. " saved you!", Color3.fromRGB(150, 255, 170))
+		ctx.notify(rescuer, "🙌 You saved " .. player.DisplayName .. "! +$" .. Config.Pay.rescue, Color3.fromRGB(150, 255, 170))
+	else
+		ctx.notify(player, "You pulled yourself together.", Color3.fromRGB(200, 200, 220))
+	end
+end
+
+-- Taschenlampe auf einen eingefrorenen Mitspieler: zählt als Rettung
+function Crew.flashRescueTick(dt: number)
+	for _, rescuer in Players:GetPlayers() do
+		local origin, dir, range = Crew.flashRay(rescuer)
+		if origin and dir and range then
+			for _, target in Players:GetPlayers() do
+				local thrp = hrpOf(target)
+				if target ~= rescuer and target:GetAttribute("Frozen") and thrp then
+					local v = thrp.Position - origin
+					if v.Magnitude <= range and v.Unit:Dot(dir) >= math.cos(math.rad(Config.Flashlight.angle)) then
+						rescueProgress[target] = (rescueProgress[target] or 0) + dt
+						if rescueProgress[target] >= Config.Fear.rescueHold then
+							Crew.rescue(target, rescuer)
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
+-- Angst pro Tick: dunkel = Angst steigt langsam, Van/Licht = sinkt
+function Crew.fearTick(dt: number, playing: boolean)
+	local now = os.clock()
+	for _, player in Players:GetPlayers() do
+		local hrp = hrpOf(player)
+		if hrp then
+			if player:GetAttribute("Frozen") then
+				if now - (frozenAt[player] or now) >= Config.Fear.selfRecover then
+					Crew.rescue(player, nil)
+				end
+			else
+				local f = fear[player] or 0
+				if World.inSafeZone(hrp.Position) or not playing then
+					f -= Config.Fear.vanRecover * dt
+				else
+					local room = World.roomAt(hrp.Position)
+					if room and not World.isLit(room) and player:GetAttribute("FlashOn") ~= true then
+						f += Config.Fear.darkRate * dt
+					elseif room and World.isLit(room) then
+						f -= Config.Fear.litRecover * dt
+					end
+				end
+				f = math.clamp(f, 0, 100)
+				fear[player] = f
+				local shown = math.floor(f)
+				if player:GetAttribute("Fear") ~= shown then
+					player:SetAttribute("Fear", shown)
+				end
+				if f >= 100 then
+					Crew.freeze(player)
+				end
+			end
+		end
+	end
+end
+
+-- Neue Runde: alle zurück in den Van, Angst weg
+function Crew.resetAll()
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("Frozen") then
+			Crew.rescue(player, nil)
+		end
+		fear[player] = 0
+		player:SetAttribute("Fear", 0)
+		Crew.setFlashlight(player, false)
+		local char = player.Character
+		if char then
+			char:PivotTo(World.spawn.CFrame * CFrame.new(math.random(-3, 3), 4, math.random(-2, 2)))
+		end
+	end
+	table.clear(Crew.bonus)
+end
+
+function Crew.allInVan(): boolean
+	local any = false
+	for _, player in Players:GetPlayers() do
+		local hrp = hrpOf(player)
+		if hrp then
+			any = true
+			if not World.inSafeZone(hrp.Position) then
+				return false
+			end
+		end
+	end
+	return any
+end
+
+------------------------------------------------------------------------
+-- Beitreten / Verlassen
+------------------------------------------------------------------------
+local function onCharacter(player: Player, char: Model)
+	local hum = char:WaitForChild("Humanoid") :: Humanoid
+	hum.UseJumpPower = true
+	player:SetAttribute("Frozen", nil)
+	player:SetAttribute("FlashOn", false)
+	player:SetAttribute("Carrying", nil)
+	frozenAt[player] = nil
+	Crew.applySpeed(player)
+	hum.Died:Connect(function()
+		ctx.tasks.drop(player)
+	end)
+end
+
+function Crew.onJoin(player: Player)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local cash = Instance.new("IntValue")
+	cash.Name = "Cash"
+	cash.Parent = ls
+	ls.Parent = player
+	player:SetAttribute("Fear", 0)
+	player.CharacterAdded:Connect(function(char)
+		onCharacter(player, char)
+	end)
+	if player.Character then
+		task.spawn(onCharacter, player, player.Character)
+	end
+	local data = DataService.load(player)
+	if not data then
+		return
+	end
+	syncData(player)
+	Crew.applySpeed(player)
+end
+
+function Crew.onLeave(player: Player)
+	ctx.tasks.drop(player)
+	fear[player] = nil
+	frozenAt[player] = nil
+	rescueProgress[player] = nil
+	flashDir[player] = nil
+	lastAim[player] = nil
+	Crew.bonus[player] = nil
+	DataService.release(player)
+end
+
+-- Studio-Hinweis, falls ohne API gespielt wird
+if RunService:IsStudio() then
+	print("[Paranormal Janitors] Studio test: open the Output window to see warnings.")
+end
+
+return Crew
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
+          <string name="Name">DataService</string>
+          <string name="Source"><![CDATA[-- Paranormal Janitors – Speichern/Laden (Geld, Upgrades) mit Sitzungssperre, Retries, Autosave und sauberem Shutdown.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Config = require(game.ReplicatedStorage.Shared.Config)
+
+local DataService = {}
+
+local STORE_NAME = "ParanormalJanitors_v1"
+local store = nil
+local leaderStore = nil
+pcall(function()
+	store = DataStoreService:GetDataStore(STORE_NAME)
+	leaderStore = DataStoreService:GetOrderedDataStore(STORE_NAME .. "_Leader")
+end)
+
+local sessions: { [Player]: any } = {}
+
+local function defaultData()
+	return {
+		cash = Config.StartCash,
+		totalCash = 0,
+		rounds = 0,
+		bestClean = 0,
+		upgrades = { Mop = 0, Vacuum = 0, Speed = 0, Flashlight = 0 },
+		lastOnline = 0,
+	}
+end
+
+-- Fehlende Felder bei älteren Spielständen ergänzen
+local function reconcile(data, template)
+	for k, v in template do
+		if data[k] == nil then
+			data[k] = v
+		elseif type(v) == "table" and type(data[k]) == "table" then
+			reconcile(data[k], v)
+		end
+	end
+	return data
+end
+
+-- Sitzungssperre: Ein Spielstand gehört immer nur einem Server.
+-- Verhindert Datenverlust, wenn jemand schnell den Server wechselt
+-- (der neue Server wartet, bis der alte fertig gespeichert hat).
+local LOCK_TIMEOUT = 90 -- Sekunden: so alte Sperren gelten als verwaist (Server abgestürzt)
+local offline: { [Player]: boolean } = {} -- Studio ohne API-Zugriff: spielen ohne Speichern
+
+local function key(player: Player): string
+	return "p_" .. player.UserId
+end
+
+function DataService.load(player: Player)
+	if not store then
+		sessions[player] = defaultData()
+		offline[player] = true
+		return sessions[player]
+	end
+	local loaded = nil
+	for attempt = 1, 8 do
+		local blocked = false
+		local ok, err = pcall(function()
+			store:UpdateAsync(key(player), function(old)
+				if type(old) == "table" and old.lock and old.lock.job ~= game.JobId
+					and os.time() - (old.lock.t or 0) < LOCK_TIMEOUT and attempt < 8 then
+					blocked = true
+					return nil -- nicht schreiben, anderer Server speichert noch
+				end
+				local data = type(old) == "table" and reconcile(old, defaultData()) or defaultData()
+				data.lock = { job = game.JobId, t = os.time() }
+				loaded = data
+				return data
+			end)
+		end)
+		if ok and not blocked and loaded then
+			break
+		end
+		if not ok then
+			warn("[DataService] Laden fehlgeschlagen: " .. tostring(err))
+			if RunService:IsStudio() then
+				-- Meist: "Enable Studio Access to API Services" ist aus -> trotzdem testen können
+				warn("[DataService] Studio ohne API-Zugriff: Es wird NICHT gespeichert.")
+				loaded = defaultData()
+				offline[player] = true
+				break
+			end
+		end
+		loaded = nil
+		task.wait(blocked and 3 or attempt)
+	end
+	if not loaded then
+		player:Kick("Could not load your data. Please rejoin in a moment.")
+		return nil
+	end
+	if not player.Parent then
+		-- Spieler ist schon wieder weg: Sperre freigeben
+		sessions[player] = loaded
+		DataService.release(player)
+		return nil
+	end
+	sessions[player] = loaded
+	return loaded
+end
+
+function DataService.get(player: Player)
+	return sessions[player]
+end
+
+local function write(player: Player, releasing: boolean)
+	local data = sessions[player]
+	if not data or not store or offline[player] then
+		return
+	end
+	data.lastOnline = os.time()
+	data.lock = (not releasing) and { job = game.JobId, t = os.time() } or nil
+	for attempt = 1, 4 do
+		local ok, err = pcall(function()
+			store:UpdateAsync(key(player), function(old)
+				-- Nie den Stand eines anderen Servers überschreiben, der die Sperre übernommen hat
+				if type(old) == "table" and old.lock and old.lock.job ~= game.JobId then
+					return nil
+				end
+				return data
+			end, { player.UserId })
+		end)
+		if ok then
+			break
+		end
+		warn("[DataService] Speichern fehlgeschlagen (" .. attempt .. "): " .. tostring(err))
+		task.wait(attempt)
+	end
+	if leaderStore then
+		pcall(function()
+			leaderStore:SetAsync(tostring(player.UserId), math.floor(data.totalCash))
+		end)
+	end
+end
+
+function DataService.save(player: Player)
+	write(player, false)
+end
+
+function DataService.release(player: Player)
+	if sessions[player] then
+		write(player, true)
+	end
+	sessions[player] = nil
+	offline[player] = nil
+end
+
+function DataService.topPlayers(count: number)
+	if not leaderStore then
+		return {}
+	end
+	local ok, pages = pcall(function()
+		return leaderStore:GetSortedAsync(false, count)
+	end)
+	if not ok then
+		return {}
+	end
+	return pages:GetCurrentPage()
+end
+
+function DataService.defaultData()
+	return defaultData()
+end
+
+-- Autosave
+task.spawn(function()
+	while true do
+		task.wait(120)
+		for player in sessions do
+			task.spawn(DataService.save, player)
+		end
+	end
+end)
+
+game:BindToClose(function()
+	if RunService:IsStudio() and not store then
+		return
+	end
+	local pending = 0
+	for _, player in Players:GetPlayers() do
+		pending += 1
+		task.spawn(function()
+			DataService.release(player)
+			pending -= 1
+		end)
+	end
+	local start = os.clock()
+	while pending > 0 and os.clock() - start < 25 do
+		task.wait(0.2)
+	end
+end)
+
+return DataService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">Ghost</string>
+          <string name="Source"><![CDATA[-- Paranormal Janitors – der Schatten-Geist: streift durchs Haus, lässt das Licht flackern,
+-- macht Angst, erschreckt Spieler aus der Nähe, sabotiert den Strom und hinterlässt neue Flecken.
+-- Mit der Taschenlampe angeleuchtet verschwindet er für eine Weile.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local Ghost = {}
+
+local World
+local ctx -- { notify, notifyAll, fx, crew, tasks }
+local model: Model
+local parts: { BasePart } = {}
+local baseTransparency: { [BasePart]: number } = {}
+local pos = Vector3.new(0, 5, 20)
+local path: { Vector3 } = {}
+local active = false
+local mode = "wander" -- wander | chase | banished
+local chaseTarget: Player? = nil
+local chaseUntil = 0
+local banishProgress = 0
+local lastFlicker = 0
+local lastScare: { [Player]: number } = {}
+local HOVER = 4.2
+local generation = 0 -- verhindert doppelte Schleifen, wenn Runden schnell wechseln
+
+local function build()
+	model = Instance.new("Model")
+	model.Name = "ShadowGhost"
+	local function p(props)
+		local part = World.part(props)
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Parent = model
+		table.insert(parts, part)
+		baseTransparency[part] = part.Transparency
+		return part
+	end
+	local body = p({ Name = "Body", Size = Vector3.new(3.6, 6.5, 3.6), Color = Color3.fromRGB(10, 8, 16), Material = Enum.Material.SmoothPlastic, Transparency = 0.2 })
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = body
+	local head = p({ Name = "Head", Shape = Enum.PartType.Ball, Size = Vector3.one * 3, CFrame = body.CFrame * CFrame.new(0, 3.6, 0), Color = Color3.fromRGB(10, 8, 16), Material = Enum.Material.SmoothPlastic, Transparency = 0.15 })
+	for _, x in { -0.55, 0.55 } do
+		p({ Name = "Eye", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.5, CFrame = head.CFrame * CFrame.new(x, 0.15, -1.3), Color = Color3.fromRGB(255, 40, 40), Material = Enum.Material.Neon })
+	end
+	for _, x in { -1, 1 } do
+		p({ Name = "Arm", Size = Vector3.new(0.6, 4, 0.6), CFrame = body.CFrame * CFrame.new(x * 2, 0.5, -0.4) * CFrame.Angles(math.rad(-30), 0, math.rad(x * 20)), Color = Color3.fromRGB(10, 8, 16), Transparency = 0.3 })
+	end
+	for _, part in parts do
+		if part ~= body then
+			local w = Instance.new("WeldConstraint")
+			w.Part0, w.Part1 = body, part
+			w.Parent = part
+		end
+	end
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Name = "Smoke"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(15, 10, 25))
+	smoke.Rate = 30
+	smoke.Lifetime = NumberRange.new(0.8, 1.6)
+	smoke.Speed = NumberRange.new(0.5, 1.5)
+	smoke.SpreadAngle = Vector2.new(40, 40)
+	smoke.EmissionDirection = Enum.NormalId.Bottom
+	smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 3.5) })
+	smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	smoke.Parent = body
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 40, 60)
+	glow.Range = 9
+	glow.Brightness = 0.8
+	glow.Parent = head
+	model.PrimaryPart = body
+	model:SetAttribute("Ghost", true)
+end
+
+local function setVisible(v: boolean, time: number?)
+	for _, part in parts do
+		local goal = v and baseTransparency[part] or 1
+		if time and time > 0 then
+			TweenService:Create(part, TweenInfo.new(time), { Transparency = goal }):Play()
+		else
+			part.Transparency = goal
+		end
+	end
+	local smoke = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Smoke") :: ParticleEmitter
+	if smoke then
+		smoke.Enabled = v
+	end
+	local head = model:FindFirstChild("Head")
+	local glow = head and head:FindFirstChildOfClass("PointLight")
+	if glow then
+		glow.Enabled = v
+	end
+end
+
+------------------------------------------------------------------------
+-- Wege: Raum -> Tür -> Flur -> Tür -> Raum
+------------------------------------------------------------------------
+local function hover(v: Vector3): Vector3
+	return Vector3.new(v.X, World.FLOOR_Y + HOVER, v.Z)
+end
+
+local function routeTo(targetRoom)
+	path = {}
+	local here = World.roomAt(pos) or World.rooms[1]
+	local dest = World.randomPointIn(targetRoom, 4)
+	if here ~= targetRoom then
+		if here.door then
+			table.insert(path, hover(here.door.inner))
+			table.insert(path, hover(here.door.outer))
+		end
+		if targetRoom.door then
+			table.insert(path, hover(targetRoom.door.outer))
+			table.insert(path, hover(targetRoom.door.inner))
+		end
+	end
+	table.insert(path, hover(dest))
+end
+
+local function randomRoom(except)
+	local list = {}
+	for _, r in World.rooms do
+		if r ~= except then
+			table.insert(list, r)
+		end
+	end
+	return list[math.random(1, #list)]
+end
+
+------------------------------------------------------------------------
+-- Sehen und Erschrecken
+------------------------------------------------------------------------
+local sightParams = RaycastParams.new()
+sightParams.FilterType = Enum.RaycastFilterType.Include
+
+local function canSee(player: Player): boolean
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head") :: BasePart
+	if not head then
+		return false
+	end
+	local from = pos + Vector3.new(0, 3.6, 0)
+	local v = head.Position - from
+	if v.Magnitude > Config.Ghost.sightRange then
+		return false
+	end
+	-- nur Wände, Türen und Möbel blockieren die Sicht
+	sightParams.FilterDescendantsInstances = { World.house }
+	local hit = workspace:Raycast(from, v, sightParams)
+	return hit == nil
+end
+
+local function sightTick(dt: number)
+	local room = World.roomAt(pos)
+	local seenAny = false
+	for _, player in Players:GetPlayers() do
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart
+		if hrp and not player:GetAttribute("Frozen") and not World.inSafeZone(hrp.Position) and canSee(player) then
+			seenAny = true
+			ctx.crew.addFear(player, Config.Fear.sightRate * dt)
+			if mode == "wander" or (mode == "chase" and chaseTarget == nil) then
+				mode = "chase"
+				chaseTarget = player
+				chaseUntil = os.clock() + Config.Ghost.chaseTime
+			end
+			-- ganz nah: Schreck!
+			local dist = (hrp.Position - pos).Magnitude
+			if dist < Config.Fear.scareDistance and os.clock() - (lastScare[player] or 0) > Config.Fear.scareCooldown then
+				lastScare[player] = os.clock()
+				ctx.crew.addFear(player, Config.Fear.scareAmount)
+				ctx.fx(player, "Scare")
+			end
+		end
+	end
+	if seenAny and room and os.clock() - lastFlicker > Config.Ghost.flickerCooldown then
+		lastFlicker = os.clock()
+		World.flicker(room, 1.6)
+		ctx.fx(nil, "Flicker", pos)
+	end
+end
+
+------------------------------------------------------------------------
+-- Vertreiben mit der Taschenlampe
+------------------------------------------------------------------------
+local function banish(by: Player)
+	mode = "banished"
+	banishProgress = 0
+	ctx.fx(nil, "Banish", pos)
+	setVisible(false, 0.4)
+	ctx.crew.bonus[by] = (ctx.crew.bonus[by] or 0) + Config.Pay.banish
+	ctx.notifyAll("🔦 " .. by.DisplayName .. " banished the ghost! (+$" .. Config.Pay.banish .. ")", Color3.fromRGB(200, 170, 255))
+	local gen = generation
+	task.delay(Config.Ghost.banishedFor, function()
+		if not active or gen ~= generation then
+			return
+		end
+		-- weit weg von den Spielern wieder auftauchen
+		local best, bestDist = World.rooms[1], -1
+		for _, room in World.rooms do
+			local nearest = math.huge
+			for _, p in Players:GetPlayers() do
+				local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart
+				if hrp then
+					nearest = math.min(nearest, (hrp.Position - room.center).Magnitude)
+				end
+			end
+			if nearest > bestDist then
+				best, bestDist = room, nearest
+			end
+		end
+		pos = hover(World.randomPointIn(best, 4))
+		model:PivotTo(CFrame.new(pos))
+		path = {}
+		mode = "wander"
+		setVisible(true, 1)
+	end)
+end
+
+local function flashTick(dt: number)
+	if mode == "banished" then
+		return
+	end
+	local cosA = math.cos(math.rad(Config.Flashlight.angle))
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { World.house }
+	for _, player in Players:GetPlayers() do
+		local origin, dir, range = ctx.crew.flashRay(player)
+		if origin and dir and range then
+			local target = pos + Vector3.new(0, 1.5, 0)
+			local v = target - origin
+			if v.Magnitude <= range and v.Unit:Dot(dir) >= cosA and workspace:Raycast(origin, v, params) == nil then
+				banishProgress += dt
+				if banishProgress >= Config.Flashlight.banishTime then
+					banish(player)
+				end
+				return
+			end
+		end
+	end
+	banishProgress = math.max(0, banishProgress - dt * 0.5)
+end
+
+------------------------------------------------------------------------
+-- Bewegung
+------------------------------------------------------------------------
+local function moveTick(dt: number)
+	if mode == "banished" then
+		return
+	end
+	local speed = Config.Ghost.speed
+	local goal: Vector3?
+	if mode == "chase" then
+		local char = chaseTarget and chaseTarget.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart
+		if not hrp or os.clock() > chaseUntil or World.inSafeZone(hrp.Position) or not World.roomAt(hrp.Position) or (chaseTarget :: Player):GetAttribute("Frozen") then
+			mode = "wander"
+			chaseTarget = nil
+			path = {}
+		else
+			speed = Config.Ghost.chaseSpeed
+			goal = hover(hrp.Position)
+		end
+	end
+	if not goal then
+		if #path == 0 then
+			routeTo(randomRoom(World.roomAt(pos)))
+		end
+		goal = path[1]
+	end
+	local v = (goal :: Vector3) - pos
+	local step = speed * dt
+	if v.Magnitude <= step then
+		pos = goal :: Vector3
+		if mode ~= "chase" then
+			table.remove(path, 1)
+		end
+	else
+		pos += v.Unit * step
+	end
+	local bob = math.sin(os.clock() * 2) * 0.4
+	local look = Vector3.new(v.X, 0, v.Z)
+	local cf = look.Magnitude > 0.1 and CFrame.lookAt(pos, pos + look) or CFrame.new(pos)
+	model:PivotTo(cf + Vector3.new(0, bob, 0))
+end
+
+------------------------------------------------------------------------
+-- Sabotage
+------------------------------------------------------------------------
+local cleanHistory: { { t: number, c: number } } = {}
+
+local function sabotageLoop(gen: number)
+	while active and gen == generation do
+		task.wait(math.random(Config.Ghost.sabotageMin, Config.Ghost.sabotageMax))
+		if not active or gen ~= generation then
+			break
+		end
+		-- Fortschritt der letzten 60 s
+		local now = os.clock()
+		local clean = ctx.tasks.cleanliness() / 100
+		local old = clean
+		for _, h in cleanHistory do
+			if now - h.t >= 60 then
+				old = h.c
+			end
+		end
+		local slow = clean - old < Config.Ghost.slowProgress and clean < 1
+		if World.power and math.random() < 0.5 then
+			World.setPower(false)
+			ctx.fx(nil, "PowerOut")
+			ctx.notifyAll("⚡ The ghost cut the power! Restore it at the FUSE BOX in the hallway.", Color3.fromRGB(255, 220, 90))
+		elseif slow then
+			local room = World.roomAt(pos) or World.rooms[math.random(1, #World.rooms)]
+			if ctx.tasks.spawnStain(room) then
+				ctx.notifyAll("👻 Too slow! The ghost left fresh ectoplasm in the " .. room.name .. ".", Color3.fromRGB(150, 255, 120))
+			end
+		else
+			-- kleiner Streich: ein Möbelstück fällt um
+			if math.random() < 0.4 and ctx.tasks.tipRandom() then
+				ctx.notifyAll("💥 Something fell over in the house...", Color3.fromRGB(220, 200, 255))
+			end
+		end
+	end
+end
+
+------------------------------------------------------------------------
+-- Steuerung von außen
+------------------------------------------------------------------------
+function Ghost.init(world, context)
+	World = world
+	ctx = context
+	build()
+	model.Parent = nil
+	local acc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		if not active then
+			return
+		end
+		moveTick(dt)
+		acc += dt
+		if acc >= 0.2 then
+			sightTick(acc)
+			flashTick(acc)
+			acc = 0
+		end
+	end)
+	-- Fortschritt merken (für "zu langsam")
+	task.spawn(function()
+		while true do
+			task.wait(10)
+			if active then
+				table.insert(cleanHistory, { t = os.clock(), c = ctx.tasks.cleanliness() / 100 })
+				while #cleanHistory > 0 and os.clock() - cleanHistory[1].t > 70 do
+					table.remove(cleanHistory, 1)
+				end
+			end
+		end
+	end)
+end
+
+function Ghost.start()
+	generation += 1
+	active = true
+	mode = "wander"
+	chaseTarget = nil
+	banishProgress = 0
+	table.clear(cleanHistory)
+	table.clear(lastScare)
+	-- Startet im hintersten Raum
+	pos = hover(World.randomPointIn(World.rooms[4], 4))
+	path = {}
+	model.Parent = World.house
+	model:PivotTo(CFrame.new(pos))
+	setVisible(true)
+	task.spawn(sabotageLoop, generation)
+end
+
+function Ghost.stop()
+	active = false
+	if model then
+		model.Parent = nil
+	end
+end
+
+return Ghost
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="9">
+        <Properties>
+          <string name="Name">Main</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[-- Paranormal Janitors – Hauptskript (Server): baut die Welt, verbindet alle Module,
+-- steuert die Runden (Lobby -> Einsatz 6 Min. -> Auswertung -> Reset) und prüft alle Aktionen.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local DataService = require(script.Parent.DataService)
+local World = require(script.Parent.World)
+local Tasks = require(script.Parent.Tasks)
+local Crew = require(script.Parent.Crew)
+local Ghost = require(script.Parent.Ghost)
+
+------------------------------------------------------------------------
+-- Remotes
+------------------------------------------------------------------------
+local remotes = Instance.new("Folder")
+remotes.Name = "Remotes"
+remotes.Parent = ReplicatedStorage
+local function remote(name: string): RemoteEvent
+	local r = Instance.new("RemoteEvent")
+	r.Name = name
+	r.Parent = remotes
+	return r
+end
+local ActionRemote = remote("Action") -- Client -> Server
+local NotifyRemote = remote("Notify") -- Server -> Client: Meldung (text, farbe)
+local FxRemote = remote("Fx") -- Server -> Client: Effekt (art, position?)
+local ResultsRemote = remote("Results") -- Server -> Client: Auswertung am Rundenende
+
+local function notify(player: Player, msg: string, color: Color3?)
+	NotifyRemote:FireClient(player, msg, color or Color3.new(1, 1, 1))
+end
+local function notifyAll(msg: string, color: Color3?)
+	NotifyRemote:FireAllClients(msg, color or Color3.new(1, 1, 1))
+end
+local function fx(player: Player?, kind: string, pos: Vector3?)
+	if player then
+		FxRemote:FireClient(player, kind, pos)
+	else
+		FxRemote:FireAllClients(kind, pos)
+	end
+end
+
+------------------------------------------------------------------------
+-- Welt + Module
+------------------------------------------------------------------------
+World.build()
+local context = { notify = notify, notifyAll = notifyAll, fx = fx }
+context.crew = Crew
+context.tasks = Tasks
+Tasks.init(World, context)
+Crew.init(World, context)
+Ghost.init(World, context)
+
+------------------------------------------------------------------------
+-- Runden-Zustand (für alle Clients als Attribute an ReplicatedStorage)
+------------------------------------------------------------------------
+local state = "Lobby"
+local startRequested = false
+local departRequested = false
+
+local function setState(s: string, endsAt: number?)
+	state = s
+	ReplicatedStorage:SetAttribute("RoundState", s)
+	ReplicatedStorage:SetAttribute("RoundEnds", endsAt or 0)
+	if s == "Lobby" then
+		World.startPrompt.ActionText = "Start shift"
+		World.startLabel.Text = "▶ START"
+		World.startPrompt.Enabled = true
+	elseif s == "Playing" then
+		World.startPrompt.ActionText = "Leave (all in van)"
+		World.startLabel.Text = "🚐 LEAVE"
+		World.startPrompt.Enabled = true
+	else
+		World.startPrompt.Enabled = false
+	end
+end
+
+World.startPrompt.Triggered:Connect(function(player)
+	if state == "Lobby" then
+		startRequested = true
+	elseif state == "Playing" then
+		if Crew.allInVan() then
+			departRequested = true
+		else
+			notify(player, "🚐 Everyone has to be at the van before you can leave!", Color3.fromRGB(255, 200, 120))
+		end
+	end
+end)
+
+------------------------------------------------------------------------
+-- Aktionen vom Client (alles serverseitig geprüft)
+------------------------------------------------------------------------
+local actions = {}
+local lastAction: { [Player]: number } = {}
+
+function actions.TakeTool(player: Player, name: any)
+	Crew.takeTool(player, name)
+end
+function actions.Buy(player: Player, key: any)
+	Crew.buy(player, key)
+end
+function actions.Mop(player: Player, target: any)
+	if state == "Playing" then
+		Tasks.mop(player, target)
+	end
+end
+function actions.Vacuum(player: Player, aim: any)
+	if state == "Playing" then
+		Tasks.vacuum(player, aim)
+	end
+end
+function actions.Flash(player: Player, on: any)
+	Crew.setFlashlight(player, on)
+end
+function actions.FlashAim(player: Player, dir: any)
+	Crew.setAim(player, dir)
+end
+function actions.Drop(player: Player)
+	Tasks.drop(player)
+end
+
+-- Aktionen, die oft kommen dürfen (gedrückt halten / zielen)
+local frequent = { Vacuum = true, FlashAim = true, Mop = true }
+
+ActionRemote.OnServerEvent:Connect(function(player, action, arg)
+	if type(action) ~= "string" or not actions[action] then
+		return
+	end
+	if not frequent[action] then
+		local now = os.clock()
+		if now - (lastAction[player] or 0) < 0.2 then
+			return
+		end
+		lastAction[player] = now
+	end
+	actions[action](player, arg)
+end)
+
+------------------------------------------------------------------------
+-- Spieler
+------------------------------------------------------------------------
+Players.PlayerAdded:Connect(Crew.onJoin)
+for _, p in Players:GetPlayers() do
+	task.spawn(Crew.onJoin, p)
+end
+Players.PlayerRemoving:Connect(function(p)
+	lastAction[p] = nil
+	Crew.onLeave(p)
+end)
+
+------------------------------------------------------------------------
+-- Regelmäßige Checks: Angst, Rettung per Taschenlampe, Abgaben
+------------------------------------------------------------------------
+task.spawn(function()
+	local last = os.clock()
+	while true do
+		task.wait(0.2)
+		local now = os.clock()
+		local dt = now - last
+		last = now
+		Crew.fearTick(dt, state == "Playing")
+		Crew.flashRescueTick(dt)
+		if state == "Playing" then
+			Tasks.checkDeliveries()
+		end
+	end
+end)
+
+------------------------------------------------------------------------
+-- Bezahlung + Auswertung
+------------------------------------------------------------------------
+local function payout(reason: string, timeUsed: number, timeLeft: number)
+	local done, totalTasks = Tasks.totals()
+	local clean = Tasks.cleanliness()
+	local team = done * Config.Pay.perTask + math.floor(clean * Config.Pay.perCleanPercent)
+	local full = clean >= 100
+	if full then
+		team += Config.Pay.fullBonus + math.floor(timeLeft * Config.Pay.timeBonusPerSecond)
+	end
+	for _, player in Players:GetPlayers() do
+		local personalTasks = Tasks.personal[player] or 0
+		local personal = personalTasks * Config.Pay.personalPerTask + (Crew.bonus[player] or 0)
+		local earned = team + personal
+		Crew.addCash(player, earned)
+		local data = DataService.get(player)
+		if data then
+			data.rounds += 1
+			data.bestClean = math.max(data.bestClean, clean)
+		end
+		ResultsRemote:FireClient(player, {
+			reason = reason,
+			timeUsed = math.floor(timeUsed),
+			clean = clean,
+			done = done,
+			total = totalTasks,
+			byKind = Tasks.byKind(),
+			personalTasks = personalTasks,
+			team = team,
+			personal = personal,
+			earned = earned,
+			cash = data and math.floor(data.cash) or 0,
+		})
+		task.spawn(DataService.save, player)
+	end
+end
+
+------------------------------------------------------------------------
+-- Runden-Schleife
+------------------------------------------------------------------------
+task.spawn(function()
+	while true do
+		-- LOBBY: am Van ausrüsten, START drücken (oder automatisch nach Ablauf)
+		Tasks.clear()
+		Ghost.stop()
+		World.resetHouse()
+		startRequested = false
+		local lobbyEnds = workspace:GetServerTimeNow() + Config.LobbyTime
+		setState("Lobby", lobbyEnds)
+		while true do
+			task.wait(0.25)
+			if #Players:GetPlayers() == 0 then
+				lobbyEnds = workspace:GetServerTimeNow() + Config.LobbyTime
+				ReplicatedStorage:SetAttribute("RoundEnds", lobbyEnds)
+			elseif startRequested or workspace:GetServerTimeNow() >= lobbyEnds then
+				break
+			end
+		end
+
+		-- EINSATZ
+		World.resetHouse()
+		Tasks.spawnAll()
+		departRequested = false
+		local started = workspace:GetServerTimeNow()
+		local roundEnds = started + Config.RoundTime
+		setState("Playing", roundEnds)
+		notifyAll("🧹 Shift started! Clean the haunted house before time runs out. Watch out for the ghost...", Color3.fromRGB(150, 255, 170))
+		fx(nil, "RoundStart")
+		task.delay(4, function()
+			if state == "Playing" then
+				Ghost.start()
+			end
+		end)
+		local reason = "time"
+		local warned = false
+		while true do
+			task.wait(0.5)
+			local now = workspace:GetServerTimeNow()
+			if #Players:GetPlayers() == 0 then
+				reason = "empty"
+				break
+			end
+			if now >= roundEnds then
+				reason = "time"
+				break
+			end
+			if Tasks.cleanliness() >= 100 then
+				if not warned then
+					warned = true
+					notifyAll("✨ 100% clean! Everyone back to the van to finish the job!", Color3.fromRGB(120, 255, 160))
+				end
+				if Crew.allInVan() then
+					reason = "clean"
+					break
+				end
+			end
+			if departRequested then
+				reason = "left"
+				break
+			end
+		end
+
+		-- AUSWERTUNG
+		local now = workspace:GetServerTimeNow()
+		Ghost.stop()
+		setState("Results", now + Config.ResultsTime)
+		payout(reason, now - started, math.max(0, roundEnds - now))
+		Crew.resetAll()
+		task.wait(Config.ResultsTime)
+	end
+end)
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="10">
+        <Properties>
+          <string name="Name">Tasks</string>
+          <string name="Source"><![CDATA[-- Paranormal Janitors – Aufgaben & Chaos: verteilt bei jedem Rundenstart zufällig
+-- Ektoplasma-Flecken, Orbs/Spinnweben/Staub, verfluchte Gegenstände und umgeworfene Möbel.
+-- Prüft alle Werkzeug-Aktionen serverseitig und berechnet die Sauberkeit.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local Tasks = {}
+
+local World
+local ctx -- { notify, fx, crew }
+local folder: Folder
+
+-- Zähler
+local total = { Stain = 0, Orb = 0, Cursed = 0, Furniture = 0 }
+local done = { Stain = 0, Orb = 0, Cursed = 0, Furniture = 0 }
+Tasks.personal = {} :: { [Player]: number }
+local stains: { BasePart } = {}
+local orbs: { BasePart } = {}
+local tipped = {} -- { entry, prompt }
+local carried: { [Player]: Model } = {}
+local lastMop: { [Player]: number } = {}
+local lastVacuum: { [Player]: number } = {}
+
+local function removeValue(t, v)
+	local i = table.find(t, v)
+	if i then
+		table.remove(t, i)
+	end
+end
+
+function Tasks.init(world, context)
+	World = world
+	ctx = context
+	folder = world.tasksFolder
+end
+
+------------------------------------------------------------------------
+-- Fortschritt
+------------------------------------------------------------------------
+function Tasks.totals()
+	local t, d = 0, 0
+	for k, v in total do
+		t += v
+		d += done[k]
+	end
+	return d, t
+end
+
+function Tasks.cleanliness(): number
+	local d, t = Tasks.totals()
+	if t == 0 then
+		return 0
+	end
+	return math.floor(d / t * 100 + 0.0001)
+end
+
+function Tasks.byKind()
+	local out = {}
+	for k, v in total do
+		out[k] = { done = done[k], total = v }
+	end
+	return out
+end
+
+local function publish()
+	local d, t = Tasks.totals()
+	ReplicatedStorage:SetAttribute("TasksDone", d)
+	ReplicatedStorage:SetAttribute("TasksTotal", t)
+	ReplicatedStorage:SetAttribute("Clean", Tasks.cleanliness())
+end
+
+local function complete(kind: string, player: Player?, pos: Vector3?)
+	done[kind] += 1
+	if player then
+		Tasks.personal[player] = (Tasks.personal[player] or 0) + 1
+	end
+	if pos then
+		ctx.fx(nil, "Clean", pos)
+	end
+	publish()
+end
+
+------------------------------------------------------------------------
+-- Platzierung
+------------------------------------------------------------------------
+-- Zufälliger freier Bodenpunkt in einem Raum (nicht unter Möbeln)
+local function floorPoint(room): Vector3?
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { folder }
+	for _ = 1, 15 do
+		local p = World.randomPointIn(room, 3)
+		local hit = workspace:Raycast(Vector3.new(p.X, World.FLOOR_Y + 12, p.Z), Vector3.new(0, -14, 0), params)
+		if hit and hit.Instance.Parent == World.floors then
+			return hit.Position
+		end
+	end
+	return nil
+end
+
+-- Punkt auf einer Wand im Raum (für Wandflecken)
+local function wallPoint(room): (Vector3?, Vector3?)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { World.walls }
+	for _ = 1, 10 do
+		local origin = World.randomPointIn(room, 4) + Vector3.new(0, math.random(25, 75) / 10, 0)
+		local a = math.random() * math.pi * 2
+		local hit = workspace:Raycast(origin, Vector3.new(math.cos(a), 0, math.sin(a)) * 30, params)
+		if hit and hit.Instance.Name == "Wall" and math.abs(hit.Normal.Y) < 0.1 then
+			return hit.Position, hit.Normal
+		end
+	end
+	return nil, nil
+end
+
+local function randomRoom(includeHall: boolean)
+	local list = {}
+	for i, r in World.rooms do
+		if includeHall or i ~= 1 then
+			table.insert(list, r)
+		end
+	end
+	return list[math.random(1, #list)]
+end
+
+------------------------------------------------------------------------
+-- Ektoplasma-Flecken (Mopp)
+------------------------------------------------------------------------
+local SLIME = Color3.fromRGB(110, 255, 90)
+
+function Tasks.spawnStain(room): boolean
+	room = room or randomRoom(true)
+	local pos, normal
+	if math.random() < 0.3 then
+		pos, normal = wallPoint(room)
+	end
+	if not pos then
+		pos = floorPoint(room)
+		normal = Vector3.new(0, 1, 0)
+	end
+	if not pos then
+		return false
+	end
+	local size = math.random(30, 55) / 10
+	local cf
+	if normal.Y > 0.9 then
+		cf = CFrame.new(pos + Vector3.new(0, 0.06, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	else
+		cf = CFrame.lookAt(pos + normal * 0.06, pos + normal * 2) * CFrame.Angles(0, math.rad(90), 0)
+	end
+	local stain = World.part({
+		Name = "Ectoplasm",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.12, size, size),
+		CFrame = cf,
+		Color = SLIME,
+		Material = Enum.Material.Glass,
+		Transparency = 0.1,
+		CanCollide = false,
+		Parent = folder,
+	})
+	-- Kleine Spritzer drumherum
+	for _ = 1, 3 do
+		local off = Vector3.new(0, (math.random() - 0.5) * size * 1.2, (math.random() - 0.5) * size * 1.2)
+		local s = World.part({
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.1, size * 0.3, size * 0.3),
+			CFrame = cf * CFrame.new(off),
+			Color = SLIME,
+			Material = Enum.Material.Glass,
+			Transparency = 0.15,
+			CanCollide = false,
+			CanQuery = false,
+			Parent = stain,
+		})
+		local w = Instance.new("WeldConstraint")
+		w.Part0, w.Part1 = stain, s
+		w.Parent = s
+	end
+	local glow = Instance.new("PointLight")
+	glow.Color = SLIME
+	glow.Range = 6
+	glow.Brightness = 0.6
+	glow.Parent = stain
+	stain:SetAttribute("Kind", "Stain")
+	stain:SetAttribute("HP", 3)
+	stain:SetAttribute("BaseSize", size)
+	table.insert(stains, stain)
+	total.Stain += 1
+	publish()
+	return true
+end
+
+function Tasks.mop(player: Player, target: Instance?)
+	if typeof(target) ~= "Instance" or not target:IsA("BasePart") or target:GetAttribute("Kind") ~= "Stain" or not target.Parent then
+		return
+	end
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart
+	if not hrp or not char:FindFirstChild("Mop") or player:GetAttribute("Frozen") then
+		return
+	end
+	if (hrp.Position - target.Position).Magnitude > Config.Mop.range then
+		return
+	end
+	local now = os.clock()
+	if now - (lastMop[player] or 0) < Config.Mop.cooldown then
+		return
+	end
+	lastMop[player] = now
+	local strokes = Config.Upgrades.Mop.values[(player:GetAttribute("Up_Mop") or 0) + 1]
+	local hp = (target:GetAttribute("HP") :: number) - 3 / strokes
+	ctx.fx(nil, "Mop", target.Position)
+	if hp <= 0.01 then
+		target:SetAttribute("Kind", "Done")
+		removeValue(stains, target)
+		complete("Stain", player, target.Position)
+		TweenService:Create(target, TweenInfo.new(0.25), { Transparency = 1, Size = Vector3.new(0.12, 0.1, 0.1) }):Play()
+		task.delay(0.3, function()
+			target:Destroy()
+		end)
+	else
+		target:SetAttribute("HP", hp)
+		local s = (target:GetAttribute("BaseSize") :: number) * (0.4 + 0.6 * hp / 3)
+		TweenService:Create(target, TweenInfo.new(0.15), { Size = Vector3.new(0.12, s, s) }):Play()
+	end
+end
+
+------------------------------------------------------------------------
+-- Orbs, Spinnweben, Staubwolken (Staubsauger)
+------------------------------------------------------------------------
+local function spawnOrb()
+	local room = randomRoom(true)
+	local kindRoll = math.random()
+	local p: BasePart
+	if kindRoll < 0.4 then
+		-- Geister-Orb: schwebende Leuchtkugel
+		local pos = World.randomPointIn(room, 3) + Vector3.new(0, math.random(30, 70) / 10, 0)
+		p = World.part({ Name = "Ghost Orb", Shape = Enum.PartType.Ball, Size = Vector3.one * 1.4, Position = pos, Color = Color3.fromRGB(140, 230, 255), Material = Enum.Material.Neon, Transparency = 0.2, CanCollide = false, Parent = folder })
+		local l = Instance.new("PointLight")
+		l.Color = p.Color
+		l.Range = 10
+		l.Brightness = 1.2
+		l.Parent = p
+		local pe = Instance.new("ParticleEmitter")
+		pe.Color = ColorSequence.new(p.Color)
+		pe.LightEmission = 1
+		pe.Rate = 8
+		pe.Lifetime = NumberRange.new(0.8, 1.4)
+		pe.Speed = NumberRange.new(0.5, 1.5)
+		pe.Size = NumberSequence.new(0.4, 0)
+		pe.Parent = p
+	elseif kindRoll < 0.7 then
+		-- Spinnweben in einer Raumecke unter der Decke
+		local corners = {
+			Vector3.new(room.min.X + 1.2, 0, room.min.Z + 1.2),
+			Vector3.new(room.max.X - 1.2, 0, room.min.Z + 1.2),
+			Vector3.new(room.min.X + 1.2, 0, room.max.Z - 1.2),
+			Vector3.new(room.max.X - 1.2, 0, room.max.Z - 1.2),
+		}
+		local c = corners[math.random(1, 4)]
+		local pos = Vector3.new(c.X, World.FLOOR_Y + math.random(95, 120) / 10, c.Z)
+		local toCenter = (room.center - Vector3.new(pos.X, room.center.Y, pos.Z)).Unit
+		p = World.part({ Name = "Cobweb", Size = Vector3.new(4, 3, 0.1), CFrame = CFrame.lookAt(pos, pos + toCenter), Color = Color3.fromRGB(230, 230, 235), Material = Enum.Material.ForceField, Transparency = 0.1, CanCollide = false, Parent = folder })
+		for i = -1, 1 do
+			World.part({ Size = Vector3.new(0.08, 3.2, 0.08), CFrame = p.CFrame * CFrame.Angles(0, 0, math.rad(i * 45)), Color = Color3.fromRGB(240, 240, 245), Material = Enum.Material.Neon, Transparency = 0.5, CanCollide = false, CanQuery = false, Parent = p })
+		end
+	else
+		-- Staubwolke
+		local pos = World.randomPointIn(room, 3) + Vector3.new(0, 2.5, 0)
+		p = World.part({ Name = "Dust Cloud", Shape = Enum.PartType.Ball, Size = Vector3.one * 3, Position = pos, Color = Color3.fromRGB(150, 140, 130), Material = Enum.Material.SmoothPlastic, Transparency = 0.85, CanCollide = false, Parent = folder })
+		local pe = Instance.new("ParticleEmitter")
+		pe.Color = ColorSequence.new(Color3.fromRGB(150, 140, 130))
+		pe.Rate = 14
+		pe.Lifetime = NumberRange.new(1.5, 2.5)
+		pe.Speed = NumberRange.new(0.3, 0.8)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 2.5) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+		pe.Parent = p
+	end
+	p:SetAttribute("Kind", "Orb")
+	p:SetAttribute("HP", 1.5)
+	table.insert(orbs, p)
+	total.Orb += 1
+end
+
+local function removeOrb(orb: BasePart, player: Player?)
+	orb:SetAttribute("Kind", "Done")
+	removeValue(orbs, orb)
+	complete("Orb", player, orb.Position)
+	orb:Destroy()
+end
+
+function Tasks.vacuum(player: Player, aim: any)
+	if typeof(aim) ~= "Vector3" then
+		return
+	end
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart
+	if not hrp or not char:FindFirstChild("Vacuum") or player:GetAttribute("Frozen") then
+		return
+	end
+	local now = os.clock()
+	local dt = math.min(now - (lastVacuum[player] or 0), 0.2)
+	if dt < 0.05 then
+		return
+	end
+	lastVacuum[player] = now
+	local level = (player:GetAttribute("Up_Vacuum") or 0) + 1
+	local range = Config.Upgrades.Vacuum.values[level]
+	local power = Config.Upgrades.Vacuum.power[level]
+	local aimDir = aim - hrp.Position
+	if aimDir.Magnitude < 0.1 then
+		return
+	end
+	aimDir = aimDir.Unit
+	for i = #orbs, 1, -1 do
+		local orb = orbs[i]
+		local v = orb.Position - hrp.Position
+		local dist = v.Magnitude
+		if dist <= range and (dist < 3 or v.Unit:Dot(aimDir) >= Config.Vacuum.cone) then
+			local hp = (orb:GetAttribute("HP") :: number) - power * dt
+			-- zum Sauger ziehen
+			local pull = math.min(Config.Vacuum.pullSpeed * dt, dist)
+			orb.CFrame = orb.CFrame + (-v.Unit) * pull
+			if hp <= 0 or dist < 2.5 then
+				removeOrb(orb, player)
+			else
+				orb:SetAttribute("HP", hp)
+			end
+		end
+	end
+end
+
+------------------------------------------------------------------------
+-- Verfluchte Gegenstände (Handschuhe, in den Van tragen)
+------------------------------------------------------------------------
+local CURSED = {
+	{
+		name = "Creepy Doll",
+		build = function(m: Model)
+			local body = World.part({ Size = Vector3.new(1, 1.6, 0.8), Color = Color3.fromRGB(230, 150, 170), Material = Enum.Material.Fabric, Parent = m })
+			local head = World.part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.2, CFrame = body.CFrame * CFrame.new(0, 1.3, 0), Color = Color3.fromRGB(245, 225, 210), Parent = m })
+			for _, x in { -0.25, 0.25 } do
+				World.part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.22, CFrame = head.CFrame * CFrame.new(x, 0.1, -0.52), Color = Color3.fromRGB(255, 30, 30), Material = Enum.Material.Neon, Parent = m })
+			end
+			return body
+		end,
+	},
+	{
+		name = "Cursed Book",
+		build = function(m: Model)
+			local b = World.part({ Size = Vector3.new(1.6, 0.5, 2.2), Color = Color3.fromRGB(90, 20, 30), Material = Enum.Material.Leather, Parent = m })
+			World.part({ Size = Vector3.new(0.6, 0.55, 0.6), CFrame = b.CFrame, Color = Color3.fromRGB(255, 200, 60), Material = Enum.Material.Neon, Parent = m })
+			return b
+		end,
+	},
+	{
+		name = "Haunted Mirror",
+		build = function(m: Model)
+			local f = World.part({ Size = Vector3.new(2, 3, 0.3), Color = Color3.fromRGB(120, 90, 40), Material = Enum.Material.Wood, Parent = m })
+			World.part({ Size = Vector3.new(1.6, 2.6, 0.32), CFrame = f.CFrame, Color = Color3.fromRGB(170, 190, 210), Material = Enum.Material.Glass, Reflectance = 0.5, Parent = m })
+			return f
+		end,
+	},
+	{
+		name = "Music Box",
+		build = function(m: Model)
+			local b = World.part({ Size = Vector3.new(1.4, 1, 1), Color = Color3.fromRGB(70, 40, 90), Material = Enum.Material.Wood, Parent = m })
+			World.part({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.5, CFrame = b.CFrame * CFrame.new(0, 0.6, 0), Color = Color3.fromRGB(255, 200, 255), Material = Enum.Material.Neon, Parent = m })
+			return b
+		end,
+	},
+	{
+		name = "Old Portrait",
+		build = function(m: Model)
+			local f = World.part({ Size = Vector3.new(2.2, 2.6, 0.25), Color = Color3.fromRGB(60, 40, 20), Material = Enum.Material.Wood, Parent = m })
+			World.part({ Size = Vector3.new(1.7, 2.1, 0.27), CFrame = f.CFrame, Color = Color3.fromRGB(40, 35, 50), Parent = m })
+			return f
+		end,
+	},
+}
+
+-- Unsichtbare UV-Fußspuren, die zu einem Gegenstand führen (der Client macht sie mit der Taschenlampe sichtbar)
+local function footprints(target: Vector3)
+	local a = math.random() * math.pi * 2
+	local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+	local start = target + dir * 14
+	for i = 0, 9 do
+		local p = start:Lerp(target, i / 10)
+		local side = (i % 2 == 0) and 0.5 or -0.5
+		local right = dir:Cross(Vector3.new(0, 1, 0))
+		local pos = p + right * side
+		local fp = World.part({
+			Name = "Footprint",
+			Size = Vector3.new(0.7, 0.05, 1.3),
+			CFrame = CFrame.lookAt(Vector3.new(pos.X, World.FLOOR_Y + 0.04, pos.Z), Vector3.new(pos.X, World.FLOOR_Y + 0.04, pos.Z) - dir),
+			Color = Color3.fromRGB(190, 120, 255),
+			Material = Enum.Material.Neon,
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			Parent = folder,
+		})
+		fp:SetAttribute("UV", true)
+	end
+end
+
+local function spawnCursed(def)
+	local room = randomRoom(false)
+	local pos = floorPoint(room)
+	if not pos then
+		return false
+	end
+	local m = Instance.new("Model")
+	m.Name = def.name
+	local primary = def.build(m)
+	m.PrimaryPart = primary
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") and p ~= primary then
+			local w = Instance.new("WeldConstraint")
+			w.Part0, w.Part1 = primary, p
+			w.Parent = p
+		end
+	end
+	local _, size = m:GetBoundingBox()
+	m:PivotTo(CFrame.new(pos + Vector3.new(0, size.Y / 2 + 0.05, 0)) * CFrame.Angles(0, math.random() * math.pi * 2, 0))
+	local aura = Instance.new("ParticleEmitter")
+	aura.Color = ColorSequence.new(Color3.fromRGB(170, 80, 255))
+	aura.LightEmission = 1
+	aura.Rate = 10
+	aura.Lifetime = NumberRange.new(0.8, 1.6)
+	aura.Speed = NumberRange.new(0.5, 1.5)
+	aura.Size = NumberSequence.new(0.5, 0)
+	aura.Parent = primary
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromRGB(170, 80, 255)
+	l.Range = 9
+	l.Brightness = 0.8
+	l.Parent = primary
+	m:SetAttribute("Kind", "Cursed")
+	m.Parent = folder
+	local pp = World.prompt(primary, "Pick up", def.name .. " (Gloves)", 0.3, 8)
+	pp.Triggered:Connect(function(player)
+		Tasks.pickUp(player, m, pp)
+	end)
+	total.Cursed += 1
+	if math.random() < 0.6 then
+		footprints(pos)
+	end
+	return true
+end
+
+local function setCarryPhysics(m: Model, carrying: boolean)
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored = not carrying
+			p.CanCollide = false
+			p.Massless = carrying
+		end
+	end
+end
+
+function Tasks.pickUp(player: Player, m: Model, pp: ProximityPrompt)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart
+	if not hrp or not m.Parent or m:GetAttribute("Carrier") then
+		return
+	end
+	if player:GetAttribute("Frozen") then
+		return
+	end
+	if not char:FindFirstChild("Gloves") then
+		ctx.notify(player, "🧤 Equip the Grabber Gloves first! (Locker in the van)", Color3.fromRGB(255, 200, 120))
+		return
+	end
+	if carried[player] then
+		ctx.notify(player, "You are already carrying something.", Color3.fromRGB(255, 200, 120))
+		return
+	end
+	carried[player] = m
+	m:SetAttribute("Carrier", player.UserId)
+	pp.Enabled = false
+	setCarryPhysics(m, true)
+	m:PivotTo(hrp.CFrame * CFrame.new(0, 0.6, -2.4))
+	local weld = Instance.new("WeldConstraint")
+	weld.Name = "CarryWeld"
+	weld.Part0 = hrp
+	weld.Part1 = m.PrimaryPart
+	weld.Parent = m.PrimaryPart
+	player:SetAttribute("Carrying", m.Name)
+	ctx.crew.applySpeed(player)
+	ctx.notify(player, "📦 Bring the " .. m.Name .. " to the green drop zone at the van!", Color3.fromRGB(190, 140, 255))
+end
+
+-- Gegenstand vor die Füße legen
+function Tasks.drop(player: Player)
+	local m = carried[player]
+	if not m then
+		return
+	end
+	carried[player] = nil
+	player:SetAttribute("Carrying", nil)
+	ctx.crew.applySpeed(player)
+	if not m.Parent then
+		return
+	end
+	local w = m.PrimaryPart and m.PrimaryPart:FindFirstChild("CarryWeld")
+	if w then
+		w:Destroy()
+	end
+	m:SetAttribute("Carrier", nil)
+	local pos = m:GetPivot().Position
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local exclude = { m }
+	if player.Character then
+		table.insert(exclude, player.Character)
+	end
+	params.FilterDescendantsInstances = exclude
+	local hit = workspace:Raycast(pos + Vector3.new(0, 2, 0), Vector3.new(0, -20, 0), params)
+	local _, size = m:GetBoundingBox()
+	local y = hit and hit.Position.Y or World.FLOOR_Y
+	setCarryPhysics(m, false)
+	m:PivotTo(CFrame.new(pos.X, y + size.Y / 2 + 0.05, pos.Z))
+	local pp = m.PrimaryPart and m.PrimaryPart:FindFirstChildOfClass("ProximityPrompt")
+	if pp then
+		pp.Enabled = true
+	end
+end
+
+-- Wird regelmäßig aufgerufen: Gegenstände in der Abgabezone abliefern
+function Tasks.checkDeliveries()
+	for player, m in carried do
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart
+		if not m.Parent then
+			carried[player] = nil
+			player:SetAttribute("Carrying", nil)
+		elseif not hrp then
+			Tasks.drop(player) -- Spieler gestorben: Gegenstand bleibt liegen
+		elseif World.inDropZone(hrp.Position) then
+			carried[player] = nil
+			player:SetAttribute("Carrying", nil)
+			ctx.crew.applySpeed(player)
+			local pos = m:GetPivot().Position
+			m:Destroy()
+			complete("Cursed", player, pos)
+			ctx.notify(player, "✅ Cursed item secured!", Color3.fromRGB(120, 255, 160))
+		end
+	end
+end
+
+function Tasks.isCarrying(player: Player): boolean
+	return carried[player] ~= nil
+end
+
+------------------------------------------------------------------------
+-- Umgeworfene Möbel (Handschuhe, aufrichten)
+------------------------------------------------------------------------
+local function tip(entry)
+	local m: Model = entry.model
+	local w = m:GetExtentsSize()
+	-- ausgehend von der aufrechten Position einmal auf die Seite legen
+	m:PivotTo(entry.upright)
+	w = m:GetExtentsSize()
+	local tippedCF = entry.upright * CFrame.new(0, w.X / 2, 0) * CFrame.Angles(0, 0, math.rad(90))
+	m:PivotTo(tippedCF)
+	local pp = World.prompt(m.PrimaryPart, "Lift up", m.Name .. " (Gloves)", 1, 9)
+	local record = { entry = entry, prompt = pp }
+	table.insert(tipped, record)
+	pp.Triggered:Connect(function(player)
+		local char = player.Character
+		if not char or player:GetAttribute("Frozen") then
+			return
+		end
+		if not char:FindFirstChild("Gloves") then
+			ctx.notify(player, "🧤 Equip the Grabber Gloves to lift furniture!", Color3.fromRGB(255, 200, 120))
+			return
+		end
+		pp:Destroy()
+		removeValue(tipped, record)
+		-- sanft aufrichten
+		task.spawn(function()
+			local from = m:GetPivot()
+			for i = 1, 10 do
+				m:PivotTo(from:Lerp(entry.upright, i / 10))
+				task.wait(0.03)
+			end
+		end)
+		complete("Furniture", player, entry.upright.Position + Vector3.new(0, 2, 0))
+	end)
+	total.Furniture += 1
+end
+
+-- Gibt dem Geist die Möglichkeit, Möbel umzuwerfen (für spätere Sabotage-Ideen)
+function Tasks.tipRandom(): boolean
+	local free = {}
+	for _, e in World.tippables do
+		local used = false
+		for _, r in tipped do
+			if r.entry == e then
+				used = true
+			end
+		end
+		if not used then
+			table.insert(free, e)
+		end
+	end
+	if #free == 0 then
+		return false
+	end
+	tip(free[math.random(1, #free)])
+	publish()
+	return true
+end
+
+------------------------------------------------------------------------
+-- Rundenstart / -ende
+------------------------------------------------------------------------
+function Tasks.spawnAll()
+	Tasks.clear()
+	local c = Config.Counts
+	for _ = 1, math.random(c.Stain[1], c.Stain[2]) do
+		Tasks.spawnStain(nil)
+	end
+	for _ = 1, math.random(c.Orb[1], c.Orb[2]) do
+		spawnOrb()
+	end
+	local defs = table.clone(CURSED)
+	for i = 1, math.random(c.Cursed[1], c.Cursed[2]) do
+		spawnCursed(defs[(i - 1) % #defs + 1])
+	end
+	-- Möbel zufällig auswählen
+	local pool = table.clone(World.tippables)
+	for _ = 1, math.min(math.random(c.Furniture[1], c.Furniture[2]), #pool) do
+		local e = table.remove(pool, math.random(1, #pool))
+		tip(e)
+	end
+	publish()
+end
+
+function Tasks.clear()
+	for player in carried do
+		player:SetAttribute("Carrying", nil)
+		ctx.crew.applySpeed(player)
+	end
+	table.clear(carried)
+	for _, r in tipped do
+		r.prompt:Destroy()
+	end
+	table.clear(tipped)
+	for _, e in World.tippables do
+		e.model:PivotTo(e.upright)
+	end
+	folder:ClearAllChildren()
+	table.clear(stains)
+	table.clear(orbs)
+	for k in total do
+		total[k] = 0
+		done[k] = 0
+	end
+	table.clear(Tasks.personal)
+	publish()
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	Tasks.drop(player)
+	lastMop[player] = nil
+	lastVacuum[player] = nil
+end)
+
+return Tasks
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="11">
+        <Properties>
+          <string name="Name">ToolFactory</string>
+          <string name="Source"><![CDATA[-- Paranormal Janitors – baut die 4 Werkzeuge per Code (keine Modelle aus der Toolbox nötig).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local ToolFactory = {}
+
+local function piece(tool: Tool, handle: BasePart, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?)
+	local p = Instance.new("Part")
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	if shape then
+		p.Shape = shape
+	end
+	p.CanCollide = false
+	p.Massless = true
+	p.CFrame = handle.CFrame * offset
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = handle
+	w.Part1 = p
+	w.Parent = p
+	p.Parent = tool
+	return p
+end
+
+function ToolFactory.make(name: string): Tool?
+	local info = Config.Tools[name]
+	if not info then
+		return nil
+	end
+	local tool = Instance.new("Tool")
+	tool.Name = name
+	tool.ToolTip = info.label
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Parent = tool
+
+	if name == "Mop" then
+		handle.Size = Vector3.new(0.3, 0.3, 2)
+		handle.Color = Color3.fromRGB(150, 110, 70)
+		handle.Material = Enum.Material.Wood
+		piece(tool, handle, Vector3.new(0.3, 0.3, 4), CFrame.new(0, 0, -3), Color3.fromRGB(150, 110, 70), Enum.Material.Wood)
+		piece(tool, handle, Vector3.new(2.2, 0.5, 0.8), CFrame.new(0, 0, -5.2), Color3.fromRGB(120, 220, 120), Enum.Material.Fabric)
+		tool.GripPos = Vector3.new(0, 0, 0.6)
+	elseif name == "Vacuum" then
+		handle.Size = Vector3.new(0.5, 0.5, 1.6)
+		handle.Color = Color3.fromRGB(60, 60, 70)
+		piece(tool, handle, Vector3.new(1.6, 1.6, 2.4), CFrame.new(0, 0.3, 1.2), Color3.fromRGB(70, 200, 120), Enum.Material.Metal)
+		piece(tool, handle, Vector3.new(0.5, 0.5, 3), CFrame.new(0, -0.1, -2.2), Color3.fromRGB(150, 150, 160), Enum.Material.Metal)
+		local nozzle = piece(tool, handle, Vector3.new(1.2, 0.6, 0.6), CFrame.new(0, -0.1, -3.8), Color3.fromRGB(40, 40, 45))
+		nozzle.Name = "Nozzle"
+		local pe = Instance.new("ParticleEmitter")
+		pe.Name = "Suction"
+		pe.Enabled = false
+		pe.Color = ColorSequence.new(Color3.fromRGB(180, 240, 255))
+		pe.LightEmission = 0.6
+		pe.Rate = 40
+		pe.Lifetime = NumberRange.new(0.3, 0.5)
+		pe.Speed = NumberRange.new(-12, -8)
+		pe.SpreadAngle = Vector2.new(25, 25)
+		pe.EmissionDirection = Enum.NormalId.Front
+		pe.Size = NumberSequence.new(0.3, 0)
+		pe.Parent = nozzle
+	elseif name == "Flashlight" then
+		handle.Size = Vector3.new(0.45, 0.45, 1.8)
+		handle.Color = Color3.fromRGB(40, 40, 50)
+		handle.Material = Enum.Material.Metal
+		local lens = piece(tool, handle, Vector3.new(0.7, 0.7, 0.4), CFrame.new(0, 0, -1), Color3.fromRGB(190, 160, 255), Enum.Material.Neon)
+		lens.Name = "Lens"
+	elseif name == "Gloves" then
+		handle.Size = Vector3.new(1, 0.4, 1.2)
+		handle.Color = Color3.fromRGB(255, 200, 60)
+		handle.Material = Enum.Material.Rubber
+		piece(tool, handle, Vector3.new(0.3, 0.3, 0.9), CFrame.new(-0.35, 0, -0.9), Color3.fromRGB(255, 200, 60), Enum.Material.Rubber)
+		piece(tool, handle, Vector3.new(0.3, 0.3, 0.9), CFrame.new(0, 0, -0.95), Color3.fromRGB(255, 200, 60), Enum.Material.Rubber)
+		piece(tool, handle, Vector3.new(0.3, 0.3, 0.9), CFrame.new(0.35, 0, -0.9), Color3.fromRGB(255, 200, 60), Enum.Material.Rubber)
+	end
+	return tool
+end
+
+return ToolFactory
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="12">
+        <Properties>
+          <string name="Name">World</string>
+          <string name="Source"><![CDATA[-- Paranormal Janitors – baut die komplette Welt per Code:
+-- Straße, Garten, Einsatzwagen (Van) mit Spind, Terminal, Start-Knopf und Abgabezone,
+-- Spukhaus mit Flur, Wohnzimmer, Küche, Schlafzimmer, Türen, Lichtschaltern und Sicherungskasten.
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
+
+local World = {}
+
+local FLOOR_Y = 1 -- Oberkante Hausboden
+local WALL_H = 14
+World.FLOOR_Y = FLOOR_Y
+
+local function part(props): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for k, v in props do
+		(p :: any)[k] = v
+	end
+	return p
+end
+World.part = part
+
+local function prompt(parent: Instance, action: string, object: string, hold: number?, range: number?): ProximityPrompt
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = action
+	pp.ObjectText = object
+	pp.HoldDuration = hold or 0
+	pp.MaxActivationDistance = range or 9
+	pp.RequiresLineOfSight = false
+	pp.Parent = parent
+	return pp
+end
+World.prompt = prompt
+
+local function billboard(parent: Instance, text: string, size: UDim2, offset: Vector3, color: Color3?, font: Enum.Font?)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = size
+	gui.StudsOffset = offset
+	gui.MaxDistance = 120
+	gui.LightInfluence = 0
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Font = font or Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.TextColor3 = color or Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0
+	t.Text = text
+	t.Parent = gui
+	gui.Parent = parent
+	return t
+end
+World.billboard = billboard
+
+------------------------------------------------------------------------
+-- Wände mit Öffnungen (Türen, Fenster)
+------------------------------------------------------------------------
+type Gap = { at: number, width: number, bottom: number, top: number, kind: string }
+
+local function wall(parent: Instance, a: Vector3, b: Vector3, color: Color3, gaps: { Gap }): CFrame
+	local cf0 = CFrame.lookAt(Vector3.new(a.X, FLOOR_Y, a.Z), Vector3.new(b.X, FLOOR_Y, b.Z))
+	local len = (Vector3.new(b.X, 0, b.Z) - Vector3.new(a.X, 0, a.Z)).Magnitude
+	local function piece(from: number, to: number, y0: number, y1: number)
+		if to - from < 0.05 or y1 - y0 < 0.05 then
+			return
+		end
+		part({
+			Name = "Wall",
+			Size = Vector3.new(1, y1 - y0, to - from),
+			CFrame = cf0 * CFrame.new(0, (y0 + y1) / 2, -(from + to) / 2),
+			Color = color,
+			Material = Enum.Material.Plaster,
+			Parent = parent,
+		})
+	end
+	table.sort(gaps, function(x, y)
+		return x.at < y.at
+	end)
+	local cursor = 0
+	for _, g in gaps do
+		local g0, g1 = g.at - g.width / 2, g.at + g.width / 2
+		piece(cursor, g0, 0, WALL_H)
+		piece(g0, g1, g.top, WALL_H)
+		if g.bottom > 0 then
+			piece(g0, g1, 0, g.bottom)
+		end
+		if g.kind == "window" then
+			-- Glas + dunkler Rahmen
+			part({
+				Name = "Window",
+				Size = Vector3.new(0.3, g.top - g.bottom, g.width),
+				CFrame = cf0 * CFrame.new(0, (g.bottom + g.top) / 2, -g.at),
+				Color = Color3.fromRGB(40, 60, 90),
+				Material = Enum.Material.Glass,
+				Transparency = 0.55,
+				Parent = parent,
+			})
+			part({
+				Size = Vector3.new(1.3, 0.4, g.width + 0.8),
+				CFrame = cf0 * CFrame.new(0, g.bottom, -g.at),
+				Color = Color3.fromRGB(70, 50, 40),
+				Material = Enum.Material.Wood,
+				Parent = parent,
+			})
+		end
+		cursor = g1
+	end
+	piece(cursor, len, 0, WALL_H)
+	return cf0
+end
+
+------------------------------------------------------------------------
+-- Türen, Lichtschalter, Lampen
+------------------------------------------------------------------------
+World.doors = {}
+World.rooms = {}
+World.power = true
+
+local function makeDoor(parent: Instance, cf0: CFrame, at: number, color: Color3)
+	local closed = cf0 * CFrame.new(0, 4.5, -at)
+	local door = part({
+		Name = "Door",
+		Size = Vector3.new(0.4, 9, 5),
+		CFrame = closed,
+		Color = color,
+		Material = Enum.Material.WoodPlanks,
+		Parent = parent,
+	})
+	local knob = part({
+		Name = "Knob",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.one * 0.5,
+		CFrame = closed * CFrame.new(0, -0.5, 1.8),
+		Color = Color3.fromRGB(200, 170, 80),
+		Material = Enum.Material.Metal,
+		CanCollide = false,
+		Anchored = false,
+		Parent = door,
+	})
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = door
+	weld.Part1 = knob
+	weld.Parent = door
+	local hinge = closed * CFrame.new(0, 0, -2.5)
+	local open = hinge * CFrame.Angles(0, math.rad(95), 0) * CFrame.new(0, 0, 2.5)
+	local pp = prompt(door, "Open", "Door", 0, 8)
+	local d = { part = door, closedCF = closed, openCF = open, isOpen = false, prompt = pp }
+	local function set(isOpen: boolean)
+		d.isOpen = isOpen
+		pp.ActionText = isOpen and "Close" or "Open"
+		TweenService:Create(door, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { CFrame = isOpen and open or closed }):Play()
+	end
+	d.set = set
+	pp.Triggered:Connect(function()
+		set(not d.isOpen)
+	end)
+	table.insert(World.doors, d)
+	return d
+end
+
+local function addLamp(room, pos: Vector3)
+	local lamp = part({
+		Name = "Lamp",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(2, 2, 2),
+		Position = pos,
+		Color = Color3.fromRGB(255, 225, 170),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+		Parent = room.folder,
+	})
+	part({ Size = Vector3.new(0.2, 1.4, 0.2), Position = pos + Vector3.new(0, 1.4, 0), Color = Color3.fromRGB(40, 40, 40), CanCollide = false, Parent = lamp })
+	local light = Instance.new("PointLight")
+	light.Range = 32
+	light.Brightness = 1.4
+	light.Color = Color3.fromRGB(255, 215, 160)
+	light.Shadows = true
+	light.Parent = lamp
+	table.insert(room.lamps, { part = lamp, light = light })
+end
+
+-- sichtbarer Lichtzustand: Strom an UND Schalter an
+local function applyRoomLight(room)
+	local on = World.power and room.lightOn and not room.flickering
+	for _, l in room.lamps do
+		l.light.Enabled = on
+		l.part.Material = on and Enum.Material.Neon or Enum.Material.SmoothPlastic
+		l.part.Color = on and Color3.fromRGB(255, 225, 170) or Color3.fromRGB(80, 75, 70)
+	end
+	if room.switchLed then
+		room.switchLed.Color = room.lightOn and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 80, 80)
+	end
+end
+
+function World.setRoomLight(room, on: boolean)
+	room.lightOn = on
+	applyRoomLight(room)
+end
+
+function World.isLit(room): boolean
+	return World.power and room.lightOn and not room.flickering
+end
+
+function World.setPower(on: boolean)
+	World.power = on
+	game.ReplicatedStorage:SetAttribute("Power", on)
+	for _, room in World.rooms do
+		applyRoomLight(room)
+	end
+	if World.fuse then
+		World.fuse.led.Color = on and Color3.fromRGB(120, 255, 120) or Color3.fromRGB(255, 60, 60)
+		World.fuse.prompt.Enabled = not on
+	end
+end
+
+-- Licht flackern lassen (Geist in der Nähe)
+function World.flicker(room, duration: number)
+	if room.flickering then
+		return
+	end
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < duration do
+			room.flickering = math.random() < 0.55
+			applyRoomLight(room)
+			task.wait(math.random(4, 12) / 100)
+		end
+		room.flickering = false
+		applyRoomLight(room)
+	end)
+end
+
+local function makeSwitch(room, cf0: CFrame, at: number)
+	-- Schalter auf die Seite der Wand setzen, auf der der Raum liegt
+	local a = cf0 * CFrame.new(0.6, 5, -at)
+	local b = cf0 * CFrame.new(-0.6, 5, -at)
+	local center = (room.min + room.max) / 2
+	local cf = ((a.Position - center).Magnitude < (b.Position - center).Magnitude) and a or b
+	local plate = part({
+		Name = "LightSwitch",
+		Size = Vector3.new(0.2, 1.2, 0.8),
+		CFrame = cf,
+		Color = Color3.fromRGB(235, 230, 220),
+		CanCollide = false,
+		Parent = room.folder,
+	})
+	local led = part({ Size = Vector3.new(0.25, 0.3, 0.3), CFrame = cf, Color = Color3.fromRGB(120, 255, 120), Material = Enum.Material.Neon, CanCollide = false, Parent = plate })
+	room.switchLed = led
+	local pp = prompt(plate, "Light", room.name, 0, 8)
+	pp.Triggered:Connect(function()
+		World.setRoomLight(room, not room.lightOn)
+	end)
+end
+
+------------------------------------------------------------------------
+-- Möbel
+------------------------------------------------------------------------
+World.tippables = {}
+
+local function furniture(parent: Instance, name: string, x: number, z: number, yaw: number, pieces, tippable: boolean)
+	local m = Instance.new("Model")
+	m.Name = name
+	local base = CFrame.new(x, FLOOR_Y, z) * CFrame.Angles(0, math.rad(yaw), 0)
+	local first
+	for _, p in pieces do
+		-- p = { size, offset (über Boden-Mitte), color, material, shape? }
+		local pp = part({
+			Size = p[1],
+			CFrame = base * CFrame.new(p[2]),
+			Color = p[3],
+			Material = p[4] or Enum.Material.Wood,
+			Parent = m,
+		})
+		if p[5] then
+			pp.Shape = p[5]
+		end
+		first = first or pp
+	end
+	m.PrimaryPart = first
+	m.WorldPivot = base
+	m.Parent = parent
+	if tippable then
+		table.insert(World.tippables, { model = m, upright = base })
+	end
+	return m
+end
+
+local WOOD = Color3.fromRGB(120, 80, 50)
+local DARKWOOD = Color3.fromRGB(70, 45, 30)
+local FABRIC = Enum.Material.Fabric
+
+local function chair(parent, x, z, yaw)
+	return furniture(parent, "Chair", x, z, yaw, {
+		{ Vector3.new(2.2, 0.4, 2.2), Vector3.new(0, 2, 0), WOOD },
+		{ Vector3.new(2.2, 3, 0.3), Vector3.new(0, 3.6, 1), WOOD },
+		{ Vector3.new(0.3, 2, 0.3), Vector3.new(-0.9, 1, -0.9), DARKWOOD },
+		{ Vector3.new(0.3, 2, 0.3), Vector3.new(0.9, 1, -0.9), DARKWOOD },
+		{ Vector3.new(0.3, 2, 0.3), Vector3.new(-0.9, 1, 0.9), DARKWOOD },
+		{ Vector3.new(0.3, 2, 0.3), Vector3.new(0.9, 1, 0.9), DARKWOOD },
+	}, true)
+end
+
+local function buildFurniture(f: Instance)
+	-- Wohnzimmer (x -30..-6, z 0..40)
+	furniture(f, "Sofa", -18, 33, 180, {
+		{ Vector3.new(10, 2, 4), Vector3.new(0, 1, 0), Color3.fromRGB(110, 40, 50), FABRIC },
+		{ Vector3.new(10, 3, 1), Vector3.new(0, 3, 1.6), Color3.fromRGB(100, 35, 45), FABRIC },
+		{ Vector3.new(1, 3, 4), Vector3.new(-4.6, 2, 0), Color3.fromRGB(100, 35, 45), FABRIC },
+		{ Vector3.new(1, 3, 4), Vector3.new(4.6, 2, 0), Color3.fromRGB(100, 35, 45), FABRIC },
+	}, false)
+	furniture(f, "Rug", -18, 22, 0, { { Vector3.new(12, 0.1, 9), Vector3.new(0, 0.05, 0), Color3.fromRGB(90, 60, 110), FABRIC } }, false)
+	furniture(f, "Coffee Table", -18, 23, 0, {
+		{ Vector3.new(5, 0.4, 3), Vector3.new(0, 2, 0), WOOD },
+		{ Vector3.new(4.4, 1.8, 2.4), Vector3.new(0, 0.9, 0), DARKWOOD },
+	}, true)
+	furniture(f, "Armchair", -26, 22, 90, {
+		{ Vector3.new(4, 2, 4), Vector3.new(0, 1, 0), Color3.fromRGB(60, 80, 110), FABRIC },
+		{ Vector3.new(4, 3, 1), Vector3.new(0, 3, 1.6), Color3.fromRGB(50, 70, 100), FABRIC },
+	}, true)
+	furniture(f, "TV Stand", -18, 2, 0, {
+		{ Vector3.new(8, 2.5, 2), Vector3.new(0, 1.25, 0), DARKWOOD },
+		{ Vector3.new(6, 3.5, 0.4), Vector3.new(0, 4.3, 0), Color3.fromRGB(20, 20, 25), Enum.Material.SmoothPlastic },
+	}, false)
+	furniture(f, "Bookshelf", -28.6, 10, 90, {
+		{ Vector3.new(6, 9, 1.8), Vector3.new(0, 4.5, 0), DARKWOOD },
+		{ Vector3.new(5.4, 1.4, 1.2), Vector3.new(0, 6.5, -0.4), Color3.fromRGB(140, 40, 40), Enum.Material.Fabric },
+		{ Vector3.new(5.4, 1.4, 1.2), Vector3.new(0, 3.5, -0.4), Color3.fromRGB(40, 70, 120), Enum.Material.Fabric },
+	}, false)
+	furniture(f, "Floor Lamp", -9, 37, 0, {
+		{ Vector3.new(1.5, 0.3, 1.5), Vector3.new(0, 0.15, 0), Color3.fromRGB(40, 40, 40), Enum.Material.Metal },
+		{ Vector3.new(0.3, 6, 0.3), Vector3.new(0, 3, 0), Color3.fromRGB(40, 40, 40), Enum.Material.Metal },
+		{ Vector3.new(2, 1.5, 2), Vector3.new(0, 6.5, 0), Color3.fromRGB(230, 210, 170), FABRIC },
+	}, true)
+	furniture(f, "Side Table", -27, 36, 0, {
+		{ Vector3.new(2.5, 0.3, 2.5), Vector3.new(0, 2.5, 0), WOOD },
+		{ Vector3.new(0.6, 2.4, 0.6), Vector3.new(0, 1.2, 0), DARKWOOD },
+	}, true)
+	-- Küche (x 6..30, z 0..22)
+	furniture(f, "Counter", 28.4, 12, 90, {
+		{ Vector3.new(14, 3.6, 3), Vector3.new(0, 1.8, 0), Color3.fromRGB(230, 230, 225), Enum.Material.SmoothPlastic },
+		{ Vector3.new(14.2, 0.3, 3.2), Vector3.new(0, 3.75, 0), Color3.fromRGB(60, 60, 65), Enum.Material.Marble },
+	}, false)
+	furniture(f, "Fridge", 27.6, 2.4, 0, {
+		{ Vector3.new(4, 8, 3), Vector3.new(0, 4, 0), Color3.fromRGB(210, 215, 220), Enum.Material.Metal },
+	}, false)
+	furniture(f, "Kitchen Table", 16, 11, 0, {
+		{ Vector3.new(6, 0.4, 4), Vector3.new(0, 3, 0), WOOD },
+		{ Vector3.new(0.4, 2.8, 0.4), Vector3.new(-2.6, 1.4, -1.6), DARKWOOD },
+		{ Vector3.new(0.4, 2.8, 0.4), Vector3.new(2.6, 1.4, -1.6), DARKWOOD },
+		{ Vector3.new(0.4, 2.8, 0.4), Vector3.new(-2.6, 1.4, 1.6), DARKWOOD },
+		{ Vector3.new(0.4, 2.8, 0.4), Vector3.new(2.6, 1.4, 1.6), DARKWOOD },
+	}, true)
+	chair(f, 16, 7.5, 180)
+	chair(f, 16, 14.5, 0)
+	chair(f, 11.5, 11, 270)
+	furniture(f, "Trash Can", 9, 19.5, 0, {
+		{ Vector3.new(1.8, 2.6, 1.8), Vector3.new(0, 1.3, 0), Color3.fromRGB(70, 90, 70), Enum.Material.Metal, Enum.PartType.Cylinder },
+	}, true)
+	-- Schlafzimmer (x 6..30, z 22..40)
+	furniture(f, "Bed", 25.5, 31, 0, {
+		{ Vector3.new(7, 2, 10), Vector3.new(0, 1, 0), DARKWOOD },
+		{ Vector3.new(6.6, 0.8, 9.6), Vector3.new(0, 2.4, 0), Color3.fromRGB(220, 220, 230), FABRIC },
+		{ Vector3.new(6.6, 0.6, 5), Vector3.new(0, 2.9, -2), Color3.fromRGB(90, 70, 130), FABRIC },
+		{ Vector3.new(7, 4, 0.6), Vector3.new(0, 2, 4.8), DARKWOOD },
+	}, false)
+	furniture(f, "Wardrobe", 17, 38.6, 0, {
+		{ Vector3.new(6, 9, 2.4), Vector3.new(0, 4.5, 0), Color3.fromRGB(90, 60, 40) },
+	}, false)
+	furniture(f, "Nightstand", 27, 24.5, 0, {
+		{ Vector3.new(2.4, 2.4, 2), Vector3.new(0, 1.2, 0), WOOD },
+	}, true)
+	furniture(f, "Desk", 11, 24.6, 0, {
+		{ Vector3.new(5, 0.4, 2.4), Vector3.new(0, 3, 0), WOOD },
+		{ Vector3.new(0.4, 2.8, 2.2), Vector3.new(-2.2, 1.4, 0), DARKWOOD },
+		{ Vector3.new(0.4, 2.8, 2.2), Vector3.new(2.2, 1.4, 0), DARKWOOD },
+	}, true)
+	chair(f, 11, 27.5, 0)
+	-- Flur (x -6..6, z 0..40)
+	furniture(f, "Coat Rack", -4.5, 3, 0, {
+		{ Vector3.new(1.6, 0.3, 1.6), Vector3.new(0, 0.15, 0), DARKWOOD },
+		{ Vector3.new(0.4, 7, 0.4), Vector3.new(0, 3.5, 0), DARKWOOD },
+		{ Vector3.new(2.4, 0.3, 0.3), Vector3.new(0, 6.6, 0), DARKWOOD },
+	}, true)
+	furniture(f, "Plant", 4.4, 3, 0, {
+		{ Vector3.new(1.8, 1.8, 1.8), Vector3.new(0, 0.9, 0), Color3.fromRGB(170, 90, 60), Enum.Material.Slate },
+		{ Vector3.new(3, 3, 3), Vector3.new(0, 3.2, 0), Color3.fromRGB(60, 120, 60), Enum.Material.LeafyGrass, Enum.PartType.Ball },
+	}, true)
+	furniture(f, "Hall Table", 3.8, 37, 0, {
+		{ Vector3.new(3, 0.3, 1.6), Vector3.new(0, 3, 0), WOOD },
+		{ Vector3.new(2.6, 2.8, 1.2), Vector3.new(0, 1.4, 0), DARKWOOD },
+	}, true)
+end
+
+------------------------------------------------------------------------
+-- Aufbau
+------------------------------------------------------------------------
+function World.build()
+	local root = Instance.new("Folder")
+	root.Name = "JanitorWorld"
+	root.Parent = workspace
+	local old = workspace:FindFirstChild("Baseplate")
+	if old then
+		old:Destroy()
+	end
+
+	-- Nacht-Stimmung (auch wenn die Skripte von Hand in Studio eingefügt wurden)
+	Lighting.ClockTime = 0
+	Lighting.Brightness = 1
+	Lighting.Ambient = Color3.fromRGB(18, 18, 28)
+	Lighting.OutdoorAmbient = Color3.fromRGB(40, 40, 62)
+	Lighting.EnvironmentDiffuseScale = 0.4
+	Lighting.GlobalShadows = true
+	Lighting.FogColor = Color3.fromRGB(20, 22, 40)
+	Lighting.FogStart = 60
+	Lighting.FogEnd = 320
+	local atmo = Instance.new("Atmosphere")
+	atmo.Density = 0.38
+	atmo.Color = Color3.fromRGB(60, 70, 110)
+	atmo.Decay = Color3.fromRGB(30, 30, 60)
+	atmo.Haze = 1.5
+	atmo.Glare = 0
+	atmo.Parent = Lighting
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Contrast = 0.12
+	cc.Saturation = -0.05
+	cc.TintColor = Color3.fromRGB(220, 225, 255)
+	cc.Parent = Lighting
+	local bloom = Instance.new("BloomEffect")
+	bloom.Intensity = 0.6
+	bloom.Size = 24
+	bloom.Threshold = 1.4
+	bloom.Parent = Lighting
+
+	-- Boden, Straße, Weg
+	part({ Name = "Ground", Size = Vector3.new(700, 1, 700), Position = Vector3.new(0, 0, 0), Color = Color3.fromRGB(45, 70, 40), Material = Enum.Material.Grass, Parent = root })
+	part({ Name = "Street", Size = Vector3.new(700, 0.2, 22), Position = Vector3.new(0, 0.6, -50), Color = Color3.fromRGB(45, 45, 50), Material = Enum.Material.Asphalt, Parent = root })
+	for x = -340, 340, 20 do
+		part({ Size = Vector3.new(8, 0.05, 0.6), Position = Vector3.new(x, 0.72, -50), Color = Color3.fromRGB(230, 210, 120), Material = Enum.Material.SmoothPlastic, CanCollide = false, Parent = root })
+	end
+	part({ Name = "Sidewalk", Size = Vector3.new(700, 0.4, 6), Position = Vector3.new(0, 0.7, -36), Color = Color3.fromRGB(120, 120, 125), Material = Enum.Material.Concrete, Parent = root })
+	part({ Name = "Path", Size = Vector3.new(5, 0.3, 32), Position = Vector3.new(0, 0.6, -17), Color = Color3.fromRGB(110, 100, 95), Material = Enum.Material.Cobblestone, Parent = root })
+
+	-- Zaun vor dem Haus
+	for x = -44, 44, 4 do
+		if math.abs(x) > 3 then
+			part({ Size = Vector3.new(0.5, 4, 0.5), Position = Vector3.new(x, 2.5, -27), Color = Color3.fromRGB(30, 30, 35), Material = Enum.Material.Metal, Parent = root })
+		end
+	end
+	for _, sx in { -1, 1 } do
+		part({ Size = Vector3.new(41, 0.3, 0.3), Position = Vector3.new(sx * 23.5, 4, -27), Color = Color3.fromRGB(30, 30, 35), Material = Enum.Material.Metal, Parent = root })
+	end
+
+	-- Kahle Bäume und Grabsteine im Garten
+	local rng = Random.new(13)
+	for _, pos in { Vector3.new(-40, 0, -12), Vector3.new(42, 0, -8), Vector3.new(-48, 0, 30), Vector3.new(50, 0, 40), Vector3.new(-20, 0, 60), Vector3.new(25, 0, 62) } do
+		local h = rng:NextNumber(14, 22)
+		part({ Size = Vector3.new(1.6, h, 1.6), Position = pos + Vector3.new(0, h / 2, 0), Color = Color3.fromRGB(40, 32, 28), Material = Enum.Material.Wood, Parent = root })
+		for i = 1, 4 do
+			local a = i * math.pi / 2 + rng:NextNumber(-0.4, 0.4)
+			local len = rng:NextNumber(5, 8)
+			local from = pos + Vector3.new(0, h * rng:NextNumber(0.6, 0.95), 0)
+			local to = from + Vector3.new(math.cos(a) * len, len * 0.6, math.sin(a) * len)
+			part({ Size = Vector3.new(0.6, 0.6, len), CFrame = CFrame.lookAt((from + to) / 2, to), Color = Color3.fromRGB(40, 32, 28), Material = Enum.Material.Wood, Parent = root })
+		end
+	end
+	for i = 1, 5 do
+		local pos = Vector3.new(-40 + i * 6, 0, 52 + rng:NextNumber(-2, 2))
+		part({ Size = Vector3.new(2.5, 3.5, 0.8), Position = pos + Vector3.new(0, 2.2, 0), Color = Color3.fromRGB(110, 110, 115), Material = Enum.Material.Slate, Parent = root })
+	end
+
+	-- Straßenlaternen beim Van, damit die Basis nie ganz dunkel ist
+	for _, x in { -22, 22 } do
+		part({ Size = Vector3.new(0.8, 14, 0.8), Position = Vector3.new(x, 7.5, -38), Color = Color3.fromRGB(30, 30, 35), Material = Enum.Material.Metal, Parent = root })
+		local bulb = part({ Size = Vector3.new(2, 1, 2), Position = Vector3.new(x, 14.5, -38), Color = Color3.fromRGB(255, 220, 160), Material = Enum.Material.Neon, Parent = root })
+		local l = Instance.new("PointLight")
+		l.Range = 40
+		l.Brightness = 1.6
+		l.Color = Color3.fromRGB(255, 210, 150)
+		l.Shadows = true
+		l.Parent = bulb
+	end
+
+	World.buildVan(root)
+	World.buildHouse(root)
+
+	local tasks = Instance.new("Folder")
+	tasks.Name = "Tasks"
+	tasks.Parent = root
+	World.root = root
+	World.tasksFolder = tasks
+	return World
+end
+
+------------------------------------------------------------------------
+-- Einsatzwagen + Basis (Safezone)
+------------------------------------------------------------------------
+-- Safezone: alles in diesem Rechteck zählt als "im Van"
+World.safeMin = Vector3.new(-20, -10, -58)
+World.safeMax = Vector3.new(20, 40, -24)
+
+function World.inSafeZone(pos: Vector3): boolean
+	return pos.X > World.safeMin.X and pos.X < World.safeMax.X and pos.Z > World.safeMin.Z and pos.Z < World.safeMax.Z and pos.Y < World.safeMax.Y
+end
+
+function World.inDropZone(pos: Vector3): boolean
+	local c = World.dropZone.Position
+	return math.abs(pos.X - c.X) < 6 and math.abs(pos.Z - c.Z) < 6 and pos.Y < c.Y + 10
+end
+
+function World.buildVan(root: Instance)
+	local van = Instance.new("Model")
+	van.Name = "Van"
+	van.Parent = root
+	local white = Color3.fromRGB(225, 228, 232)
+	local body = part({ Name = "Body", Size = Vector3.new(20, 8, 9), Position = Vector3.new(-2, 5.4, -47), Color = white, Material = Enum.Material.Metal, Parent = van })
+	part({ Name = "Cabin", Size = Vector3.new(6, 5.5, 9), Position = Vector3.new(11, 4.15, -47), Color = white, Material = Enum.Material.Metal, Parent = van })
+	part({ Size = Vector3.new(0.3, 2.6, 8), Position = Vector3.new(14.1, 5, -47), Color = Color3.fromRGB(20, 30, 40), Material = Enum.Material.Glass, Transparency = 0.2, Parent = van })
+	part({ Size = Vector3.new(20.2, 1, 9.2), Position = Vector3.new(-2, 4, -47), Color = Color3.fromRGB(70, 200, 110), Material = Enum.Material.SmoothPlastic, Parent = van })
+	for _, x in { -8, 6 } do
+		for _, z in { -51.6, -42.4 } do
+			part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 3.4, 3.4), CFrame = CFrame.new(x, 1.7, z) * CFrame.Angles(0, math.rad(90), 0), Color = Color3.fromRGB(25, 25, 25), Parent = van })
+		end
+	end
+	-- grünes Blaulicht auf dem Dach
+	local siren = part({ Size = Vector3.new(3, 0.8, 1.2), Position = Vector3.new(4, 9.8, -47), Color = Color3.fromRGB(80, 255, 120), Material = Enum.Material.Neon, Parent = van })
+	local sl = Instance.new("PointLight")
+	sl.Color = siren.Color
+	sl.Range = 18
+	sl.Brightness = 2
+	sl.Parent = siren
+	-- Logo auf der Seite (zur Straße und zum Haus)
+	for _, face in { Enum.NormalId.Back, Enum.NormalId.Front } do
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = face
+		sg.CanvasSize = Vector2.new(800, 320)
+		sg.LightInfluence = 0.3
+		sg.Parent = body
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.fromScale(1, 0.7)
+		t.BackgroundTransparency = 1
+		t.Font = Enum.Font.Creepster
+		t.TextScaled = true
+		t.TextColor3 = Color3.fromRGB(40, 160, 80)
+		t.Text = "PARANORMAL\nJANITORS"
+		t.Parent = sg
+		local s = Instance.new("TextLabel")
+		s.Position = UDim2.fromScale(0, 0.7)
+		s.Size = UDim2.fromScale(1, 0.25)
+		s.BackgroundTransparency = 1
+		s.Font = Enum.Font.FredokaOne
+		s.TextScaled = true
+		s.TextColor3 = Color3.fromRGB(60, 60, 70)
+		s.Text = "👻 We clean what others fear 🧹"
+		s.Parent = sg
+	end
+
+	-- Basis-Fläche zwischen Van und Garten
+	part({ Name = "Base", Size = Vector3.new(40, 0.4, 12), Position = Vector3.new(0, 0.8, -36), Color = Color3.fromRGB(70, 75, 85), Material = Enum.Material.DiamondPlate, Parent = root })
+
+	-- Spawn
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(8, 0.4, 6)
+	spawn.Position = Vector3.new(-2, 1.1, -36)
+	spawn.Transparency = 1
+	spawn.CanCollide = false
+	spawn.Duration = 0
+	spawn.Parent = root
+	World.spawn = spawn
+
+	-- Ausrüstungsspind
+	local locker = part({ Name = "Locker", Size = Vector3.new(4, 8, 2.4), Position = Vector3.new(-14, 5, -41), Color = Color3.fromRGB(60, 110, 160), Material = Enum.Material.Metal, Parent = root })
+	for i = -1, 1, 2 do
+		part({ Size = Vector3.new(0.2, 6.5, 0.15), Position = Vector3.new(-14 + i * 0.05, 5, -39.75), Color = Color3.fromRGB(30, 50, 80), Parent = locker })
+	end
+	local lp = prompt(locker, "Gear up", "Equipment Locker", 0, 10)
+	lp:SetAttribute("OpenUI", "Locker")
+	billboard(locker, "🧰 LOCKER", UDim2.fromOffset(160, 40), Vector3.new(0, 5.5, 0), Color3.fromRGB(140, 200, 255))
+	World.locker = locker
+
+	-- Upgrade-Terminal
+	local terminal = part({ Name = "Terminal", Size = Vector3.new(3, 5, 2), Position = Vector3.new(-8, 3.5, -40.5), Color = Color3.fromRGB(40, 40, 45), Material = Enum.Material.Metal, Parent = root })
+	local screen = part({ Size = Vector3.new(2.6, 2, 0.2), CFrame = CFrame.new(-8, 5, -39.45) * CFrame.Angles(math.rad(-15), 0, 0), Color = Color3.fromRGB(40, 255, 140), Material = Enum.Material.Neon, Parent = terminal })
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Back
+	sg.CanvasSize = Vector2.new(260, 200)
+	sg.Parent = screen
+	local st = Instance.new("TextLabel")
+	st.Size = UDim2.fromScale(1, 1)
+	st.BackgroundColor3 = Color3.fromRGB(10, 30, 20)
+	st.Font = Enum.Font.Code
+	st.TextScaled = true
+	st.TextColor3 = Color3.fromRGB(80, 255, 140)
+	st.Text = "UPGRADES\n> _"
+	st.Parent = sg
+	local tp = prompt(terminal, "Upgrades", "Van Terminal", 0, 10)
+	tp:SetAttribute("OpenUI", "Shop")
+	billboard(terminal, "💲 UPGRADES", UDim2.fromOffset(170, 40), Vector3.new(0, 4.5, 0), Color3.fromRGB(120, 255, 160))
+	World.terminal = terminal
+
+	-- Start-/Abfahrt-Knopf
+	local pillar = part({ Size = Vector3.new(2, 4, 2), Position = Vector3.new(2, 2.8, -40.5), Color = Color3.fromRGB(50, 50, 55), Material = Enum.Material.Metal, Parent = root })
+	local button = part({ Name = "StartButton", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 2.4, 2.4), CFrame = CFrame.new(2, 5.2, -40.5) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(255, 50, 50), Material = Enum.Material.Neon, Parent = pillar })
+	World.startPrompt = prompt(button, "Start shift", "Big Red Button", 0.5, 10)
+	World.startLabel = billboard(button, "▶ START", UDim2.fromOffset(170, 40), Vector3.new(0, 3, 0), Color3.fromRGB(255, 120, 120))
+
+	-- Abgabezone für verfluchte Gegenstände
+	local drop = part({ Name = "DropZone", Size = Vector3.new(12, 0.3, 12), Position = Vector3.new(12, 1.05, -36), Color = Color3.fromRGB(60, 255, 120), Material = Enum.Material.Neon, Transparency = 0.45, CanCollide = false, Parent = root })
+	billboard(drop, "📦 DROP CURSED ITEMS HERE", UDim2.fromOffset(300, 50), Vector3.new(0, 5, 0), Color3.fromRGB(120, 255, 160))
+	local glow = Instance.new("PointLight")
+	glow.Color = drop.Color
+	glow.Range = 14
+	glow.Parent = drop
+	World.dropZone = drop
+end
+
+------------------------------------------------------------------------
+-- Spukhaus
+------------------------------------------------------------------------
+function World.buildHouse(root: Instance)
+	local house = Instance.new("Folder")
+	house.Name = "House"
+	house.Parent = root
+	local walls = Instance.new("Folder")
+	walls.Name = "Walls"
+	walls.Parent = house
+	local floors = Instance.new("Folder")
+	floors.Name = "Floors"
+	floors.Parent = house
+	World.house = house
+	World.walls = walls
+	World.floors = floors
+
+	local defs = {
+		{ name = "Hallway", min = Vector3.new(-6, 0, 0), max = Vector3.new(6, 0, 40), mat = Enum.Material.WoodPlanks, color = Color3.fromRGB(120, 85, 60), wall = Color3.fromRGB(150, 140, 120) },
+		{ name = "Living Room", min = Vector3.new(-30, 0, 0), max = Vector3.new(-6, 0, 40), mat = Enum.Material.Carpet, color = Color3.fromRGB(110, 70, 70), wall = Color3.fromRGB(120, 130, 110) },
+		{ name = "Kitchen", min = Vector3.new(6, 0, 0), max = Vector3.new(30, 0, 22), mat = Enum.Material.CeramicTiles, color = Color3.fromRGB(200, 200, 190), wall = Color3.fromRGB(170, 160, 120) },
+		{ name = "Bedroom", min = Vector3.new(6, 0, 22), max = Vector3.new(30, 0, 40), mat = Enum.Material.Carpet, color = Color3.fromRGB(70, 80, 110), wall = Color3.fromRGB(130, 110, 140) },
+	}
+	for i, d in defs do
+		local folder = Instance.new("Folder")
+		folder.Name = d.name
+		folder.Parent = house
+		local size = d.max - d.min
+		local center = (d.min + d.max) / 2
+		part({ Name = "Floor", Size = Vector3.new(size.X, 1, size.Z), Position = Vector3.new(center.X, FLOOR_Y - 0.5, center.Z), Color = d.color, Material = d.mat, Parent = floors })
+		local room = { index = i, name = d.name, min = d.min, max = d.max, center = Vector3.new(center.X, FLOOR_Y, center.Z), folder = folder, lamps = {}, lightOn = true, flickering = false, door = nil }
+		World.rooms[i] = room
+	end
+	local hall, living, kitchen, bedroom = World.rooms[1], World.rooms[2], World.rooms[3], World.rooms[4]
+
+	local outer = Color3.fromRGB(95, 85, 100)
+	local function win(at: number): Gap
+		return { at = at, width = 6, bottom = 4, top = 10, kind = "window" }
+	end
+	local function doorGap(at: number): Gap
+		return { at = at, width = 5, bottom = 0, top = 9, kind = "door" }
+	end
+	-- Außenwände
+	local front = wall(walls, Vector3.new(-30.5, 0, 0), Vector3.new(30.5, 0, 0), outer, { doorGap(30.5), win(12.5), win(48.5) })
+	wall(walls, Vector3.new(-30.5, 0, 40), Vector3.new(30.5, 0, 40), outer, { win(12.5), win(48.5) })
+	wall(walls, Vector3.new(-30, 0, -0.5), Vector3.new(-30, 0, 40.5), outer, { win(20.5) })
+	wall(walls, Vector3.new(30, 0, -0.5), Vector3.new(30, 0, 40.5), outer, { win(11.5), win(31.5) })
+	-- Innenwände
+	local wl = wall(walls, Vector3.new(-6, 0, 0), Vector3.new(-6, 0, 40), Color3.fromRGB(140, 135, 120), { doorGap(20) })
+	local wr = wall(walls, Vector3.new(6, 0, 0), Vector3.new(6, 0, 40), Color3.fromRGB(140, 135, 120), { doorGap(11), doorGap(31) })
+	wall(walls, Vector3.new(6, 0, 22), Vector3.new(30, 0, 22), Color3.fromRGB(140, 135, 120), {})
+
+	-- Türen
+	local doorColor = Color3.fromRGB(90, 60, 45)
+	World.frontDoor = makeDoor(house, front, 30.5, Color3.fromRGB(60, 30, 40))
+	makeDoor(house, wl, 20, doorColor)
+	makeDoor(house, wr, 11, doorColor)
+	makeDoor(house, wr, 31, doorColor)
+	-- Durchgangspunkte für den Geist (Raumseite / Flurseite)
+	living.door = { inner = Vector3.new(-9, FLOOR_Y, 20), outer = Vector3.new(-3, FLOOR_Y, 20) }
+	kitchen.door = { inner = Vector3.new(9, FLOOR_Y, 11), outer = Vector3.new(3, FLOOR_Y, 11) }
+	bedroom.door = { inner = Vector3.new(9, FLOOR_Y, 31), outer = Vector3.new(3, FLOOR_Y, 31) }
+
+	-- Lichtschalter neben den Türen
+	makeSwitch(hall, front, 30.5 + 4)
+	makeSwitch(living, wl, 20 + 4)
+	makeSwitch(kitchen, wr, 11 - 4)
+	makeSwitch(bedroom, wr, 31 + 4)
+
+	-- Lampen
+	addLamp(hall, Vector3.new(0, 12.6, 10))
+	addLamp(hall, Vector3.new(0, 12.6, 30))
+	addLamp(living, Vector3.new(-18, 12.6, 20))
+	addLamp(kitchen, Vector3.new(18, 12.6, 11))
+	addLamp(bedroom, Vector3.new(18, 12.6, 31))
+
+	-- Decke und Dach
+	part({ Name = "Ceiling", Size = Vector3.new(61, 1, 41), Position = Vector3.new(0, FLOOR_Y + WALL_H + 0.5, 20), Color = Color3.fromRGB(90, 85, 80), Material = Enum.Material.Plaster, Parent = walls })
+	local rise, run = 10, 21.5
+	local angle = math.atan2(rise, run)
+	local slope = math.sqrt(rise * rise + run * run) + 0.8
+	local roofY = FLOOR_Y + WALL_H + 1
+	part({ Name = "Roof", Size = Vector3.new(64, 1, slope), CFrame = CFrame.new(0, roofY + rise / 2, -1.5 + run / 2) * CFrame.Angles(-angle, 0, 0), Color = Color3.fromRGB(60, 40, 45), Material = Enum.Material.RoofShingles, Parent = walls })
+	part({ Name = "Roof", Size = Vector3.new(64, 1, slope), CFrame = CFrame.new(0, roofY + rise / 2, 41.5 - run / 2) * CFrame.Angles(angle, 0, 0), Color = Color3.fromRGB(60, 40, 45), Material = Enum.Material.RoofShingles, Parent = walls })
+	-- Giebel
+	for _, x in { -30, 30 } do
+		local w = Instance.new("WedgePart")
+		w.Anchored = true
+		w.Size = Vector3.new(1, rise, run)
+		w.CFrame = CFrame.new(x, roofY + rise / 2, 20 - run / 2)
+		w.Color = outer
+		w.Material = Enum.Material.Plaster
+		w.Parent = walls
+		local w2 = w:Clone()
+		w2.CFrame = CFrame.new(x, roofY + rise / 2, 20 + run / 2) * CFrame.Angles(0, math.rad(180), 0)
+		w2.Parent = walls
+	end
+	-- Treppe zur Haustür und Vordach
+	part({ Size = Vector3.new(8, 0.5, 3), Position = Vector3.new(0, 0.55, -1.8), Color = Color3.fromRGB(100, 95, 90), Material = Enum.Material.Concrete, Parent = house })
+	local porchLight = part({ Size = Vector3.new(0.8, 1, 0.8), Position = Vector3.new(3.6, 10, -0.9), Color = Color3.fromRGB(255, 190, 110), Material = Enum.Material.Neon, Parent = house })
+	local pl = Instance.new("PointLight")
+	pl.Color = Color3.fromRGB(255, 170, 90)
+	pl.Range = 16
+	pl.Brightness = 0.9
+	pl.Parent = porchLight
+	World.porchLight = pl
+
+	-- Sicherungskasten im Flur
+	local box = part({ Name = "FuseBox", Size = Vector3.new(0.6, 3, 2.4), Position = Vector3.new(5.2, 5.5, 37), Color = Color3.fromRGB(110, 115, 120), Material = Enum.Material.Metal, Parent = house })
+	local led = part({ Size = Vector3.new(0.7, 0.4, 0.4), Position = Vector3.new(5.1, 6.6, 37), Color = Color3.fromRGB(120, 255, 120), Material = Enum.Material.Neon, Parent = box })
+	local fp = prompt(box, "Restore power", "Fuse Box", 1.5, 8)
+	fp.Enabled = false
+	billboard(box, "⚡ FUSE BOX", UDim2.fromOffset(140, 36), Vector3.new(0, 3, 0), Color3.fromRGB(255, 230, 120)).Parent.MaxDistance = 40
+	World.fuse = { part = box, led = led, prompt = fp }
+	fp.Triggered:Connect(function()
+		World.setPower(true)
+	end)
+
+	buildFurniture(house)
+	World.setPower(true)
+end
+
+-- Welcher Raum ist an dieser Stelle? (nil = draußen)
+function World.roomAt(pos: Vector3)
+	if pos.Y > FLOOR_Y + WALL_H then
+		return nil
+	end
+	for _, room in World.rooms do
+		if pos.X >= room.min.X and pos.X <= room.max.X and pos.Z >= room.min.Z and pos.Z <= room.max.Z then
+			return room
+		end
+	end
+	return nil
+end
+
+function World.randomPointIn(room, margin: number?): Vector3
+	local m = margin or 2.5
+	return Vector3.new(math.random() * (room.max.X - room.min.X - 2 * m) + room.min.X + m, FLOOR_Y, math.random() * (room.max.Z - room.min.Z - 2 * m) + room.min.Z + m)
+end
+
+-- Haus für eine neue Runde: Türen zu, zufällige Lichter, Strom an, Möbel aufrecht
+function World.resetHouse()
+	for _, d in World.doors do
+		d.set(false)
+	end
+	for i, room in World.rooms do
+		room.lightOn = i == 1 or math.random() < 0.4
+	end
+	World.setPower(true)
+end
+
+return World
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="13">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="14">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="Folder" referent="15">
+        <Properties>
+          <string name="Name">Client</string>
+        </Properties>
+        <Item class="LocalScript" referent="16">
+          <Properties>
+            <string name="Name">Effects</string>
+            <string name="Source"><![CDATA[-- Paranormal Janitors – Effekte (Client): Angst-Rand am Bildschirm, Schreck-Moment,
+-- Einfrier-Anzeige, Funken beim Putzen, Stromausfall, Geist vertrieben.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local player = Players.LocalPlayer
+local FxRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Fx") :: RemoteEvent
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "JanitorFX"
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 5
+gui.Parent = player:WaitForChild("PlayerGui")
+
+------------------------------------------------------------------------
+-- Angst: dunkler, pulsierender Rand (ohne Bild-Assets, nur Verläufe)
+------------------------------------------------------------------------
+local edges = {}
+local function edge(anchor: Vector2, pos: UDim2, size: UDim2, rotation: number)
+	local f = Instance.new("Frame")
+	f.AnchorPoint = anchor
+	f.Position = pos
+	f.Size = size
+	f.BackgroundColor3 = Color3.fromRGB(40, 0, 30)
+	f.BorderSizePixel = 0
+	f.BackgroundTransparency = 1
+	local g = Instance.new("UIGradient")
+	g.Rotation = rotation
+	g.Transparency = NumberSequence.new(0, 1)
+	g.Parent = f
+	f.Parent = gui
+	table.insert(edges, f)
+end
+edge(Vector2.new(0, 0), UDim2.fromScale(0, 0), UDim2.fromScale(1, 0.28), 90)
+edge(Vector2.new(0, 1), UDim2.fromScale(0, 1), UDim2.fromScale(1, 0.28), -90)
+edge(Vector2.new(0, 0), UDim2.fromScale(0, 0), UDim2.fromScale(0.22, 1), 0)
+edge(Vector2.new(1, 0), UDim2.fromScale(1, 0), UDim2.fromScale(0.22, 1), 180)
+
+local blur = Instance.new("BlurEffect")
+blur.Size = 0
+blur.Parent = Lighting
+
+RunService.RenderStepped:Connect(function()
+	local fear = (player:GetAttribute("Fear") or 0) / 100
+	local pulse = fear > 0.6 and (math.sin(os.clock() * (4 + fear * 6)) + 1) / 2 * 0.15 or 0
+	local t = 1 - math.clamp(fear * 0.85 + pulse, 0, 0.95)
+	for _, f in edges do
+		f.BackgroundTransparency = t
+	end
+	blur.Size = player:GetAttribute("Frozen") and 14 or fear * 4
+end)
+
+------------------------------------------------------------------------
+-- Einfrieren
+------------------------------------------------------------------------
+local frozenLabel = Instance.new("TextLabel")
+frozenLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+frozenLabel.Position = UDim2.fromScale(0.5, 0.42)
+frozenLabel.Size = UDim2.fromScale(0.7, 0.2)
+frozenLabel.BackgroundTransparency = 1
+frozenLabel.Font = Enum.Font.Creepster
+frozenLabel.TextScaled = true
+frozenLabel.TextColor3 = Color3.fromRGB(170, 210, 255)
+frozenLabel.Text = ""
+frozenLabel.Visible = false
+frozenLabel.Parent = gui
+local fs = Instance.new("UIStroke")
+fs.Thickness = 3
+fs.Parent = frozenLabel
+local frozenSince = 0
+
+player:GetAttributeChangedSignal("Frozen"):Connect(function()
+	local frozen = player:GetAttribute("Frozen") == true
+	frozenLabel.Visible = frozen
+	if frozen then
+		frozenSince = os.clock()
+	end
+end)
+RunService.Heartbeat:Connect(function()
+	if frozenLabel.Visible then
+		local left = math.max(0, Config.Fear.selfRecover - (os.clock() - frozenSince))
+		frozenLabel.Text = string.format("😱 PARALYZED WITH FEAR!\nA friend can shine a flashlight on you or help you up (%ds)", math.ceil(left))
+	end
+end)
+
+-- Eigene "Help up"-Aufforderung ausblenden
+local function hideOwnRescue(inst: Instance)
+	-- Prompts am eigenen Charakter sind immer "Help up" für einen selbst
+	if inst:IsA("ProximityPrompt") and player.Character and inst:IsDescendantOf(player.Character) then
+		inst.Enabled = false
+	end
+end
+workspace.DescendantAdded:Connect(hideOwnRescue)
+
+------------------------------------------------------------------------
+-- Effekte vom Server
+------------------------------------------------------------------------
+local flash = Instance.new("Frame")
+flash.Size = UDim2.fromScale(1, 1)
+flash.BackgroundTransparency = 1
+flash.BorderSizePixel = 0
+flash.ZIndex = 20
+flash.Parent = gui
+
+local function screenFlash(color: Color3, strength: number?)
+	flash.BackgroundColor3 = color
+	flash.BackgroundTransparency = 1 - (strength or 0.5)
+	TweenService:Create(flash, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
+end
+
+local function shake(duration: number, power: number)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		return
+	end
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < duration do
+			local k = power * (1 - (os.clock() - t0) / duration)
+			hum.CameraOffset = Vector3.new((math.random() - 0.5) * k, (math.random() - 0.5) * k, 0)
+			RunService.RenderStepped:Wait()
+		end
+		hum.CameraOffset = Vector3.zero
+	end)
+end
+
+local function burst(pos: Vector3, color: Color3, count: number)
+	for _ = 1, count do
+		local p = Instance.new("Part")
+		p.Shape = Enum.PartType.Ball
+		p.Size = Vector3.one * (math.random(3, 7) / 10)
+		p.Color = color
+		p.Material = Enum.Material.Neon
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Anchored = true
+		p.Position = pos
+		p.Parent = workspace
+		local goal = pos + Vector3.new(math.random(-30, 30) / 10, math.random(10, 40) / 10, math.random(-30, 30) / 10)
+		TweenService:Create(p, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Position = goal, Transparency = 1, Size = Vector3.one * 0.05 }):Play()
+		Debris:AddItem(p, 0.6)
+	end
+end
+
+local scareFace = Instance.new("TextLabel")
+scareFace.AnchorPoint = Vector2.new(0.5, 0.5)
+scareFace.Position = UDim2.fromScale(0.5, 0.5)
+scareFace.Size = UDim2.fromScale(0, 0)
+scareFace.BackgroundTransparency = 1
+scareFace.TextScaled = true
+scareFace.Text = "👻"
+scareFace.ZIndex = 21
+scareFace.Visible = false
+scareFace.Parent = gui
+
+FxRemote.OnClientEvent:Connect(function(kind: string, pos: Vector3?)
+	if kind == "Scare" then
+		scareFace.Visible = true
+		scareFace.Size = UDim2.fromScale(0.1, 0.1)
+		scareFace.TextTransparency = 0
+		TweenService:Create(scareFace, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromScale(0.7, 0.7) }):Play()
+		task.delay(0.5, function()
+			TweenService:Create(scareFace, TweenInfo.new(0.3), { TextTransparency = 1 }):Play()
+			task.wait(0.3)
+			scareFace.Visible = false
+		end)
+		screenFlash(Color3.fromRGB(255, 255, 255), 0.8)
+		shake(0.6, 1.2)
+	elseif kind == "Frozen" then
+		screenFlash(Color3.fromRGB(120, 180, 255), 0.6)
+		shake(0.4, 0.6)
+	elseif kind == "Rescued" then
+		screenFlash(Color3.fromRGB(150, 255, 170), 0.4)
+	elseif kind == "Clean" and pos then
+		burst(pos, Color3.fromRGB(150, 255, 160), 10)
+	elseif kind == "Mop" and pos then
+		burst(pos, Color3.fromRGB(110, 255, 90), 4)
+	elseif kind == "Banish" and pos then
+		burst(pos, Color3.fromRGB(200, 160, 255), 24)
+	elseif kind == "PowerOut" then
+		screenFlash(Color3.fromRGB(0, 0, 0), 0.7)
+	elseif kind == "Flicker" then
+		-- (Licht flackert serverseitig, hier nur ein kurzes Zucken)
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart
+		if hrp and pos and (hrp.Position - pos).Magnitude < 40 then
+			shake(0.25, 0.3)
+		end
+	elseif kind == "RoundStart" then
+		screenFlash(Color3.fromRGB(110, 255, 120), 0.35)
+	elseif kind == "Buy" or kind == "Equip" then
+		screenFlash(Color3.fromRGB(130, 255, 160), 0.2)
+	elseif kind == "Error" then
+		screenFlash(Color3.fromRGB(255, 80, 80), 0.2)
+	end
+end)
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="LocalScript" referent="17">
+          <Properties>
+            <string name="Name">HUD</string>
+            <string name="Source"><![CDATA[-- Paranormal Janitors – Bildschirm-Anzeige (Client): Timer, Sauberkeit, Angst, Geld,
+-- Meldungen, Spind-Menü, Upgrade-Shop und Auswertung am Rundenende. Läuft auf PC, Handy und Konsole.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local player = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local ActionRemote = remotes:WaitForChild("Action") :: RemoteEvent
+local NotifyRemote = remotes:WaitForChild("Notify") :: RemoteEvent
+local ResultsRemote = remotes:WaitForChild("Results") :: RemoteEvent
+
+local TITLE = Enum.Font.Creepster
+local BODY = Enum.Font.FredokaOne
+local INK = Color3.fromRGB(10, 8, 20)
+local SLIME = Color3.fromRGB(110, 255, 120)
+local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+------------------------------------------------------------------------
+-- UI-Bausteine
+------------------------------------------------------------------------
+local function corner(parent: Instance, r: number?)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 12)
+	c.Parent = parent
+end
+local function stroke(parent: Instance, color: Color3?, t: number?)
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Color = color or INK
+	s.Thickness = t or 3
+	s.Parent = parent
+end
+local function shade(parent: Instance, top: Color3?, bottom: Color3?)
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new(top or Color3.new(1, 1, 1), bottom or Color3.fromRGB(150, 150, 160))
+	g.Parent = parent
+end
+local function gloss(parent: GuiObject)
+	local f = Instance.new("Frame")
+	f.Name = "Gloss"
+	f.AnchorPoint = Vector2.new(0.5, 0)
+	f.Position = UDim2.new(0.5, 0, 0, 3)
+	f.Size = UDim2.new(1, -10, 0.42, 0)
+	f.BackgroundColor3 = Color3.new(1, 1, 1)
+	f.BorderSizePixel = 0
+	corner(f, 9)
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Transparency = NumberSequence.new(0.65, 1)
+	g.Parent = f
+	f.Parent = parent
+end
+local function text(parent: Instance, props: any): TextLabel
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Font = BODY
+	t.TextScaled = true
+	t.TextColor3 = Color3.new(1, 1, 1)
+	local s = Instance.new("UIStroke")
+	s.Color = INK
+	s.Thickness = 2
+	s.Parent = t
+	for k, v in props do
+		(t :: any)[k] = v
+	end
+	t.Parent = parent
+	return t
+end
+local function button(parent: Instance, label: string, color: Color3, onClick: () -> ()): TextButton
+	local b = Instance.new("TextButton")
+	b.Font = BODY
+	b.TextScaled = true
+	b.Text = label
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.BackgroundColor3 = color
+	b.AutoButtonColor = true
+	corner(b, 12)
+	stroke(b, INK, 3)
+	shade(b)
+	gloss(b)
+	local ts = Instance.new("UIStroke")
+	ts.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	ts.Color = INK
+	ts.Thickness = 2
+	ts.Parent = b
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.PaddingTop = UDim.new(0, 5)
+	pad.PaddingBottom = UDim.new(0, 5)
+	pad.Parent = b
+	local scale = Instance.new("UIScale")
+	scale.Parent = b
+	b.MouseEnter:Connect(function()
+		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = 1.05 }):Play()
+	end)
+	b.MouseLeave:Connect(function()
+		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = 1 }):Play()
+	end)
+	b.Activated:Connect(function()
+		scale.Scale = 0.92
+		TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		onClick()
+	end)
+	b.Parent = parent
+	return b
+end
+local function panelFrame(parent: Instance, size: UDim2, pos: UDim2, anchor: Vector2?): Frame
+	local f = Instance.new("Frame")
+	f.Size = size
+	f.Position = pos
+	f.AnchorPoint = anchor or Vector2.zero
+	f.BackgroundColor3 = Color3.new(1, 1, 1)
+	corner(f, 14)
+	stroke(f, INK, 3)
+	shade(f, Color3.fromRGB(40, 45, 70), Color3.fromRGB(16, 16, 30))
+	f.Parent = parent
+	return f
+end
+local function bar(parent: Instance, size: UDim2, pos: UDim2, color: Color3): (Frame, Frame)
+	local back = Instance.new("Frame")
+	back.Size = size
+	back.Position = pos
+	back.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+	corner(back, 8)
+	stroke(back, INK, 2)
+	back.Parent = parent
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = color
+	corner(fill, 8)
+	shade(fill)
+	fill.Parent = back
+	return back, fill
+end
+local function mmss(sec: number): string
+	sec = math.max(0, math.floor(sec))
+	return string.format("%d:%02d", sec // 60, sec % 60)
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "JanitorHUD"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = player:WaitForChild("PlayerGui")
+
+------------------------------------------------------------------------
+-- Oben Mitte: Runde, Timer, Sauberkeit
+------------------------------------------------------------------------
+local top = panelFrame(gui, UDim2.fromOffset(360, 92), UDim2.new(0.5, 0, 0, 6), Vector2.new(0.5, 0))
+local stateLabel = text(top, { Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, 4), Text = "LOBBY", TextColor3 = Color3.fromRGB(200, 200, 230) })
+local timerLabel = text(top, { Size = UDim2.new(1, -16, 0, 34), Position = UDim2.fromOffset(8, 24), Text = "0:00", Font = TITLE, TextColor3 = SLIME })
+local _, cleanFill = bar(top, UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 62), SLIME)
+local cleanLabel = text(cleanFill.Parent :: Frame, { Size = UDim2.fromScale(1, 1), Text = "Clean 0%", ZIndex = 3 })
+
+local powerLabel = text(gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 104), Size = UDim2.fromOffset(460, 26), Text = "", TextColor3 = Color3.fromRGB(255, 220, 90) })
+
+------------------------------------------------------------------------
+-- Links oben: Angst-Anzeige
+------------------------------------------------------------------------
+local fearPanel = panelFrame(gui, UDim2.fromOffset(230, 58), UDim2.fromOffset(10, 8))
+text(fearPanel, { Size = UDim2.new(1, -16, 0, 20), Position = UDim2.fromOffset(8, 3), Text = "😨 FEAR", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(220, 190, 255) })
+local _, fearFill = bar(fearPanel, UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 28), Color3.fromRGB(170, 90, 255))
+
+------------------------------------------------------------------------
+-- Rechts oben: Geld
+------------------------------------------------------------------------
+local cashPanel = panelFrame(gui, UDim2.fromOffset(150, 46), UDim2.new(1, -10, 0, 8), Vector2.new(1, 0))
+local cashLabel = text(cashPanel, { Size = UDim2.new(1, -12, 1, -8), Position = UDim2.fromOffset(6, 4), Text = "$0", TextColor3 = Color3.fromRGB(130, 255, 150) })
+
+------------------------------------------------------------------------
+-- Meldungen
+------------------------------------------------------------------------
+local toasts = Instance.new("Frame")
+toasts.AnchorPoint = Vector2.new(0.5, 0)
+toasts.Position = UDim2.new(0.5, 0, 0, 134)
+toasts.Size = UDim2.fromOffset(520, 220)
+toasts.BackgroundTransparency = 1
+toasts.Parent = gui
+local tl = Instance.new("UIListLayout")
+tl.Padding = UDim.new(0, 4)
+tl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+tl.Parent = toasts
+
+NotifyRemote.OnClientEvent:Connect(function(msg: string, color: Color3)
+	local t = text(toasts, { Size = UDim2.new(1, 0, 0, 30), Text = msg, TextColor3 = color, TextTransparency = 1 })
+	TweenService:Create(t, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
+	task.delay(4, function()
+		TweenService:Create(t, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+		task.wait(0.45)
+		t:Destroy()
+	end)
+	while #toasts:GetChildren() > 6 do
+		for _, c in toasts:GetChildren() do
+			if c:IsA("TextLabel") then
+				c:Destroy()
+				break
+			end
+		end
+	end
+end)
+
+------------------------------------------------------------------------
+-- Tragen: Hinweis + Ablegen-Knopf
+------------------------------------------------------------------------
+local carryFrame = panelFrame(gui, UDim2.fromOffset(380, 50), UDim2.new(0.5, 0, 1, -150), Vector2.new(0.5, 0))
+carryFrame.Visible = false
+local carryLabel = text(carryFrame, { Size = UDim2.new(1, -120, 1, -10), Position = UDim2.fromOffset(8, 5), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(210, 170, 255) })
+local dropBtn = button(carryFrame, isTouch and "Drop" or "Drop [G]", Color3.fromRGB(200, 80, 90), function()
+	ActionRemote:FireServer("Drop")
+end)
+dropBtn.Size = UDim2.fromOffset(100, 38)
+dropBtn.Position = UDim2.new(1, -106, 0, 6)
+
+-- Werkzeug-Hinweis unten
+local toolHint = text(gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -94), Size = UDim2.fromOffset(520, 26), Text = "", TextColor3 = Color3.fromRGB(220, 220, 240) })
+local HINTS = {
+	Mop = isTouch and "🧽 Tap green slime to wipe it" or "🧽 Click green slime to wipe it",
+	Vacuum = isTouch and "🌀 Tap to start/stop sucking, aim with the camera" or "🌀 Hold the mouse button to suck up orbs, cobwebs and dust",
+	Flashlight = isTouch and "🔦 Tap to switch on/off" or "🔦 Click to switch on/off – shine it at the ghost or a paralyzed friend",
+	Gloves = "🧤 Use the prompts on cursed items and fallen furniture",
+}
+
+------------------------------------------------------------------------
+-- Fenster: Spind, Shop, Auswertung
+------------------------------------------------------------------------
+local windows = {}
+local function window(title: string, w: number, h: number): (Frame, Frame)
+	local f = panelFrame(gui, UDim2.fromOffset(w, h), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5))
+	f.Visible = false
+	f.ZIndex = 10
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = Vector2.new(w, h)
+	limit.Parent = f
+	local head = Instance.new("Frame")
+	head.Size = UDim2.new(1, 0, 0, 52)
+	head.BackgroundColor3 = Color3.new(1, 1, 1)
+	head.BorderSizePixel = 0
+	corner(head, 14)
+	shade(head, Color3.fromRGB(80, 200, 110), Color3.fromRGB(30, 110, 60))
+	head.Parent = f
+	text(head, { Size = UDim2.new(1, -70, 1, -10), Position = UDim2.fromOffset(14, 5), Text = title, Font = TITLE, TextXAlignment = Enum.TextXAlignment.Left })
+	local close = button(head, "X", Color3.fromRGB(220, 60, 70), function()
+		f.Visible = false
+	end)
+	close.Size = UDim2.fromOffset(40, 40)
+	close.Position = UDim2.new(1, -46, 0, 6)
+	local body = Instance.new("ScrollingFrame")
+	body.BackgroundTransparency = 1
+	body.Position = UDim2.fromOffset(12, 62)
+	body.Size = UDim2.new(1, -24, 1, -72)
+	body.ScrollBarThickness = 6
+	body.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	body.CanvasSize = UDim2.new()
+	body.BorderSizePixel = 0
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 8)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = body
+	body.Parent = f
+	table.insert(windows, f)
+	return f, body
+end
+local function open(f: Frame)
+	for _, w in windows do
+		w.Visible = false
+	end
+	f.Visible = true
+	local s = f:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	s.Parent = f
+	s.Scale = 0.8
+	TweenService:Create(s, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+end
+
+-- Spind
+local lockerWin, lockerBody = window("Equipment Locker", 420, 400)
+for i, key in Config.ToolOrder do
+	local info = Config.Tools[key]
+	local b = button(lockerBody, info.icon .. "  " .. info.label, Color3.fromRGB(60, 120, 200), function()
+		ActionRemote:FireServer("TakeTool", key)
+	end)
+	b.LayoutOrder = i * 2
+	b.Size = UDim2.new(1, -8, 0, 46)
+	local d = text(lockerBody, { Size = UDim2.new(1, -8, 0, 30), Text = info.desc, TextColor3 = Color3.fromRGB(190, 190, 215), Font = Enum.Font.Gotham })
+	d.LayoutOrder = i * 2 + 1
+end
+local allBtn = button(lockerBody, "🧰 Take everything", Color3.fromRGB(70, 190, 100), function()
+	for _, key in Config.ToolOrder do
+		ActionRemote:FireServer("TakeTool", key)
+		task.wait(0.25)
+	end
+end)
+allBtn.LayoutOrder = 0
+allBtn.Size = UDim2.new(1, -8, 0, 46)
+
+-- Shop
+local shopWin, shopBody = window("Van Terminal – Upgrades", 440, 420)
+local shopButtons = {}
+for i, key in Config.UpgradeOrder do
+	local up = Config.Upgrades[key]
+	local b = button(shopBody, "", Color3.fromRGB(70, 160, 100), function()
+		ActionRemote:FireServer("Buy", key)
+	end)
+	b.LayoutOrder = i
+	b.Size = UDim2.new(1, -8, 0, 64)
+	shopButtons[key] = { button = b, up = up }
+end
+local function refreshShop()
+	local cash = player:GetAttribute("Cash") or 0
+	for key, e in shopButtons do
+		local level = player:GetAttribute("Up_" .. key) or 0
+		local now = e.up.values[level + 1]
+		local price = e.up.prices[level + 1]
+		if price then
+			local nextV = e.up.values[level + 2]
+			e.button.Text = string.format("%s  (%s → %s%s)\n$%d", e.up.name, tostring(now), tostring(nextV), e.up.unit, price)
+			e.button.BackgroundColor3 = cash >= price and Color3.fromRGB(70, 180, 100) or Color3.fromRGB(90, 90, 110)
+		else
+			e.button.Text = e.up.name .. "  (" .. tostring(now) .. e.up.unit .. ")\nMAX"
+			e.button.BackgroundColor3 = Color3.fromRGB(120, 100, 40)
+		end
+	end
+end
+
+-- Spind/Terminal öffnen sich über die ProximityPrompts im Van
+ProximityPromptService.PromptTriggered:Connect(function(pp: ProximityPrompt)
+	local which = pp:GetAttribute("OpenUI")
+	if which == "Locker" then
+		open(lockerWin)
+	elseif which == "Shop" then
+		refreshShop()
+		open(shopWin)
+	end
+end)
+
+-- Auswertung
+local resultsWin, resultsBody = window("Shift Report", 440, 430)
+local resultsText = text(resultsBody, { Size = UDim2.new(1, -8, 0, 300), Text = "", TextScaled = false, TextSize = 20, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextXAlignment = Enum.TextXAlignment.Left, RichText = true })
+ResultsRemote.OnClientEvent:Connect(function(r)
+	local reasons = {
+		clean = "✨ House is spotless! Great job!",
+		time = "⏱ Time is up!",
+		left = "🚐 The crew drove off early.",
+		empty = "Shift cancelled.",
+	}
+	local lines = { "<b>" .. (reasons[r.reason] or "") .. "</b>", "", "Time: " .. mmss(r.timeUsed), "Cleanliness: <b>" .. r.clean .. "%</b> (" .. r.done .. "/" .. r.total .. " tasks)" }
+	for _, kind in { "Stain", "Orb", "Cursed", "Furniture" } do
+		local k = r.byKind[kind]
+		if k then
+			table.insert(lines, "  • " .. Config.TaskNames[kind] .. ": " .. k.done .. "/" .. k.total)
+		end
+	end
+	table.insert(lines, "")
+	table.insert(lines, "Your tasks: " .. r.personalTasks)
+	table.insert(lines, "Team pay: $" .. r.team .. "   Your bonus: $" .. r.personal)
+	table.insert(lines, '<font color="#82ff96"><b>Earned: $' .. r.earned .. "</b></font>   (total $" .. r.cash .. ")")
+	resultsText.Text = table.concat(lines, "\n")
+	open(resultsWin)
+	task.delay(Config.ResultsTime, function()
+		resultsWin.Visible = false
+	end)
+end)
+
+-- Taste G: ablegen
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.G then
+		ActionRemote:FireServer("Drop")
+	end
+end)
+
+------------------------------------------------------------------------
+-- Laufende Aktualisierung
+------------------------------------------------------------------------
+local shownFear = 0
+RunService.RenderStepped:Connect(function(dt)
+	local now = workspace:GetServerTimeNow()
+	local st = ReplicatedStorage:GetAttribute("RoundState") or "Lobby"
+	local ends = ReplicatedStorage:GetAttribute("RoundEnds") or now
+	local clean = ReplicatedStorage:GetAttribute("Clean") or 0
+	local done = ReplicatedStorage:GetAttribute("TasksDone") or 0
+	local total = ReplicatedStorage:GetAttribute("TasksTotal") or 0
+	if st == "Lobby" then
+		stateLabel.Text = "🚐 LOBBY – gear up at the locker, then press START"
+		timerLabel.Text = "Shift in " .. mmss(ends - now)
+		timerLabel.TextColor3 = Color3.fromRGB(200, 220, 255)
+	elseif st == "Playing" then
+		stateLabel.Text = "👻 SHIFT IN PROGRESS"
+		local left = ends - now
+		timerLabel.Text = "⏱ " .. mmss(left)
+		timerLabel.TextColor3 = left < 60 and Color3.fromRGB(255, 90, 90) or SLIME
+	else
+		stateLabel.Text = "📋 SHIFT REPORT"
+		timerLabel.Text = "Next shift soon..."
+		timerLabel.TextColor3 = Color3.fromRGB(200, 200, 230)
+	end
+	cleanFill.Size = cleanFill.Size:Lerp(UDim2.fromScale(clean / 100, 1), math.min(1, dt * 6))
+	cleanLabel.Text = st == "Lobby" and "Clean –" or ("Clean " .. clean .. "%  (" .. done .. "/" .. total .. ")")
+
+	local fear = player:GetAttribute("Fear") or 0
+	shownFear += (fear - shownFear) * math.min(1, dt * 8)
+	fearFill.Size = UDim2.fromScale(shownFear / 100, 1)
+	fearFill.BackgroundColor3 = Color3.fromRGB(170, 90, 255):Lerp(Color3.fromRGB(255, 50, 60), shownFear / 100)
+
+	cashLabel.Text = "$" .. tostring(player:GetAttribute("Cash") or 0)
+
+	local power = ReplicatedStorage:GetAttribute("Power")
+	powerLabel.Text = (st == "Playing" and power == false) and "⚡ POWER OUT – fix the fuse box in the hallway!" or ""
+
+	local carrying = player:GetAttribute("Carrying")
+	carryFrame.Visible = carrying ~= nil
+	if carrying then
+		carryLabel.Text = "📦 " .. carrying .. " → green zone at the van"
+	end
+
+	local char = player.Character
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	toolHint.Text = tool and HINTS[tool.Name] or ""
+end)
+
+player:GetAttributeChangedSignal("Cash"):Connect(function()
+	if shopWin.Visible then
+		refreshShop()
+	end
+end)
+for _, key in Config.UpgradeOrder do
+	player:GetAttributeChangedSignal("Up_" .. key):Connect(refreshShop)
+end
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="LocalScript" referent="18">
+          <Properties>
+            <string name="Name">Tools</string>
+            <string name="Source"><![CDATA[-- Paranormal Janitors – Werkzeug-Steuerung (Client): Mopp, Staubsauger, Taschenlampe.
+-- Schickt nur Wünsche an den Server; der Server prüft Abstand, Werkzeug und Abklingzeit.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+local ActionRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Action") :: RemoteEvent
+local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+local function tasksFolder(): Instance?
+	local w = workspace:FindFirstChild("JanitorWorld")
+	return w and w:FindFirstChild("Tasks")
+end
+
+-- Zielpunkt: Maus am PC, Kameramitte am Handy
+local function aimPoint(): Vector3
+	local cam = workspace.CurrentCamera
+	if isTouch or not mouse.Hit then
+		return cam.CFrame.Position + cam.CFrame.LookVector * 60
+	end
+	return mouse.Hit.Position
+end
+
+local function aimDirection(from: Vector3): Vector3
+	local d = aimPoint() - from
+	if d.Magnitude < 0.1 then
+		return workspace.CurrentCamera.CFrame.LookVector
+	end
+	return d.Unit
+end
+
+------------------------------------------------------------------------
+-- Mopp: angeklickten Fleck wischen, sonst den nächsten in Reichweite
+------------------------------------------------------------------------
+local function nearestStain(): BasePart?
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart
+	local folder = tasksFolder()
+	if not hrp or not folder then
+		return nil
+	end
+	local best, bestD = nil, Config.Mop.range
+	for _, c in folder:GetChildren() do
+		if c:IsA("BasePart") and c:GetAttribute("Kind") == "Stain" then
+			local d = (c.Position - hrp.Position).Magnitude
+			if d < bestD then
+				best, bestD = c, d
+			end
+		end
+	end
+	return best
+end
+
+local function swing(tool: Tool)
+	local handle = tool:FindFirstChild("Handle") :: BasePart
+	if not handle then
+		return
+	end
+	-- kleine Wisch-Bewegung über den Griff
+	local grip = tool.Grip
+	tool.Grip = grip * CFrame.Angles(math.rad(-35), 0, 0)
+	task.delay(0.12, function()
+		if tool.Parent then
+			tool.Grip = grip
+		end
+	end)
+end
+
+local function useMop(tool: Tool)
+	local target = mouse.Target
+	if not (target and target:GetAttribute("Kind") == "Stain") then
+		target = nearestStain()
+	end
+	swing(tool)
+	if target then
+		ActionRemote:FireServer("Mop", target)
+	end
+end
+
+------------------------------------------------------------------------
+-- Staubsauger: gedrückt halten (Handy: antippen = an/aus)
+------------------------------------------------------------------------
+local sucking = false
+local function setSucking(tool: Tool, on: boolean)
+	sucking = on
+	local nozzle = tool:FindFirstChild("Nozzle")
+	local pe = nozzle and nozzle:FindFirstChild("Suction") :: ParticleEmitter
+	if pe then
+		pe.Enabled = on
+	end
+end
+
+------------------------------------------------------------------------
+-- Taschenlampe: an/aus, Zielrichtung an den Server, UV-Fußspuren lokal sichtbar machen
+------------------------------------------------------------------------
+local flashOn = false
+local function toggleFlash()
+	flashOn = not flashOn
+	ActionRemote:FireServer("Flash", flashOn)
+end
+
+local revealed: { [BasePart]: number } = {}
+local function uvTick()
+	local folder = tasksFolder()
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head") :: BasePart
+	local on = player:GetAttribute("FlashOn") == true
+	if folder and head and on then
+		local dir = aimDirection(head.Position)
+		local range = Config.Upgrades.Flashlight.values[(player:GetAttribute("Up_Flashlight") or 0) + 1]
+		local cosA = math.cos(math.rad(30))
+		for _, c in folder:GetChildren() do
+			if c:IsA("BasePart") and c:GetAttribute("UV") then
+				local v = c.Position - head.Position
+				if v.Magnitude < range and v.Unit:Dot(dir) > cosA then
+					revealed[c] = os.clock()
+					c.Transparency = 0.1
+				end
+			end
+		end
+	end
+	-- langsam wieder unsichtbar
+	for p, t in revealed do
+		if not p.Parent then
+			revealed[p] = nil
+		else
+			local age = os.clock() - t
+			if age > 0.3 then
+				p.Transparency = math.min(1, 0.1 + (age - 0.3) * 0.6)
+				if p.Transparency >= 1 then
+					revealed[p] = nil
+				end
+			end
+		end
+	end
+end
+
+------------------------------------------------------------------------
+-- Werkzeug-Ereignisse verbinden
+------------------------------------------------------------------------
+local function hookTool(tool: Tool)
+	if tool:GetAttribute("Hooked") then
+		return
+	end
+	tool:SetAttribute("Hooked", true)
+	if tool.Name == "Mop" then
+		tool.Activated:Connect(function()
+			useMop(tool)
+		end)
+	elseif tool.Name == "Vacuum" then
+		tool.Activated:Connect(function()
+			if isTouch then
+				setSucking(tool, not sucking)
+			else
+				setSucking(tool, true)
+			end
+		end)
+		tool.Deactivated:Connect(function()
+			if not isTouch then
+				setSucking(tool, false)
+			end
+		end)
+		tool.Unequipped:Connect(function()
+			setSucking(tool, false)
+		end)
+	elseif tool.Name == "Flashlight" then
+		tool.Activated:Connect(toggleFlash)
+		tool.Equipped:Connect(function()
+			-- beim Ausrüsten automatisch einschalten
+			task.delay(0.15, function()
+				if not flashOn and tool.Parent == player.Character then
+					toggleFlash()
+				end
+			end)
+		end)
+		tool.Unequipped:Connect(function()
+			flashOn = false
+		end)
+	end
+end
+
+local function watch(container: Instance)
+	for _, c in container:GetChildren() do
+		if c:IsA("Tool") then
+			hookTool(c)
+		end
+	end
+	container.ChildAdded:Connect(function(c)
+		if c:IsA("Tool") then
+			hookTool(c)
+		end
+	end)
+end
+
+player.CharacterAdded:Connect(function(char)
+	flashOn = false
+	sucking = false
+	watch(char)
+	watch(player:WaitForChild("Backpack"))
+end)
+if player.Character then
+	watch(player.Character)
+end
+watch(player:WaitForChild("Backpack"))
+
+-- Server schaltet Lampe aus (z. B. beim Einfrieren)
+player:GetAttributeChangedSignal("FlashOn"):Connect(function()
+	flashOn = player:GetAttribute("FlashOn") == true
+end)
+
+------------------------------------------------------------------------
+-- Schleife: Saugen + Zielen
+------------------------------------------------------------------------
+local lastSend = 0
+RunService.Heartbeat:Connect(function()
+	local now = os.clock()
+	uvTick()
+	if now - lastSend < 0.12 then
+		return
+	end
+	lastSend = now
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head") :: BasePart
+	if not head then
+		return
+	end
+	if sucking and char:FindFirstChild("Vacuum") then
+		ActionRemote:FireServer("Vacuum", aimPoint())
+	end
+	if flashOn then
+		ActionRemote:FireServer("FlashAim", aimDirection(head.Position))
+		-- Kopf/Lichtkegel grob in Zielrichtung drehen, damit man sieht, wohin man leuchtet
+		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart
+		local beam = head:FindFirstChild("UVBeam")
+		if hrp and beam and not player:GetAttribute("Frozen") then
+			local flat = aimDirection(head.Position) * Vector3.new(1, 0, 1)
+			if flat.Magnitude > 0.1 and not isTouch then
+				local hum = char:FindFirstChildOfClass("Humanoid")
+				if hum and hum.MoveDirection.Magnitude < 0.1 then
+					hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + flat)
+				end
+			end
+		end
+	end
+end)
+
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+</roblox>

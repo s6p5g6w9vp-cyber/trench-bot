@@ -1,0 +1,437 @@
+-- Paranormal Janitors – Bildschirm-Anzeige (Client): Timer, Sauberkeit, Angst, Geld,
+-- Meldungen, Spind-Menü, Upgrade-Shop und Auswertung am Rundenende. Läuft auf PC, Handy und Konsole.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local player = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local ActionRemote = remotes:WaitForChild("Action") :: RemoteEvent
+local NotifyRemote = remotes:WaitForChild("Notify") :: RemoteEvent
+local ResultsRemote = remotes:WaitForChild("Results") :: RemoteEvent
+
+local TITLE = Enum.Font.Creepster
+local BODY = Enum.Font.FredokaOne
+local INK = Color3.fromRGB(10, 8, 20)
+local SLIME = Color3.fromRGB(110, 255, 120)
+local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+------------------------------------------------------------------------
+-- UI-Bausteine
+------------------------------------------------------------------------
+local function corner(parent: Instance, r: number?)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 12)
+	c.Parent = parent
+end
+local function stroke(parent: Instance, color: Color3?, t: number?)
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Color = color or INK
+	s.Thickness = t or 3
+	s.Parent = parent
+end
+local function shade(parent: Instance, top: Color3?, bottom: Color3?)
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new(top or Color3.new(1, 1, 1), bottom or Color3.fromRGB(150, 150, 160))
+	g.Parent = parent
+end
+local function gloss(parent: GuiObject)
+	local f = Instance.new("Frame")
+	f.Name = "Gloss"
+	f.AnchorPoint = Vector2.new(0.5, 0)
+	f.Position = UDim2.new(0.5, 0, 0, 3)
+	f.Size = UDim2.new(1, -10, 0.42, 0)
+	f.BackgroundColor3 = Color3.new(1, 1, 1)
+	f.BorderSizePixel = 0
+	corner(f, 9)
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Transparency = NumberSequence.new(0.65, 1)
+	g.Parent = f
+	f.Parent = parent
+end
+local function text(parent: Instance, props: any): TextLabel
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Font = BODY
+	t.TextScaled = true
+	t.TextColor3 = Color3.new(1, 1, 1)
+	local s = Instance.new("UIStroke")
+	s.Color = INK
+	s.Thickness = 2
+	s.Parent = t
+	for k, v in props do
+		(t :: any)[k] = v
+	end
+	t.Parent = parent
+	return t
+end
+local function button(parent: Instance, label: string, color: Color3, onClick: () -> ()): TextButton
+	local b = Instance.new("TextButton")
+	b.Font = BODY
+	b.TextScaled = true
+	b.Text = label
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.BackgroundColor3 = color
+	b.AutoButtonColor = true
+	corner(b, 12)
+	stroke(b, INK, 3)
+	shade(b)
+	gloss(b)
+	local ts = Instance.new("UIStroke")
+	ts.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	ts.Color = INK
+	ts.Thickness = 2
+	ts.Parent = b
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.PaddingTop = UDim.new(0, 5)
+	pad.PaddingBottom = UDim.new(0, 5)
+	pad.Parent = b
+	local scale = Instance.new("UIScale")
+	scale.Parent = b
+	b.MouseEnter:Connect(function()
+		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = 1.05 }):Play()
+	end)
+	b.MouseLeave:Connect(function()
+		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = 1 }):Play()
+	end)
+	b.Activated:Connect(function()
+		scale.Scale = 0.92
+		TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		onClick()
+	end)
+	b.Parent = parent
+	return b
+end
+local function panelFrame(parent: Instance, size: UDim2, pos: UDim2, anchor: Vector2?): Frame
+	local f = Instance.new("Frame")
+	f.Size = size
+	f.Position = pos
+	f.AnchorPoint = anchor or Vector2.zero
+	f.BackgroundColor3 = Color3.new(1, 1, 1)
+	corner(f, 14)
+	stroke(f, INK, 3)
+	shade(f, Color3.fromRGB(40, 45, 70), Color3.fromRGB(16, 16, 30))
+	f.Parent = parent
+	return f
+end
+local function bar(parent: Instance, size: UDim2, pos: UDim2, color: Color3): (Frame, Frame)
+	local back = Instance.new("Frame")
+	back.Size = size
+	back.Position = pos
+	back.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+	corner(back, 8)
+	stroke(back, INK, 2)
+	back.Parent = parent
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = color
+	corner(fill, 8)
+	shade(fill)
+	fill.Parent = back
+	return back, fill
+end
+local function mmss(sec: number): string
+	sec = math.max(0, math.floor(sec))
+	return string.format("%d:%02d", sec // 60, sec % 60)
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "JanitorHUD"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = player:WaitForChild("PlayerGui")
+
+------------------------------------------------------------------------
+-- Oben Mitte: Runde, Timer, Sauberkeit
+------------------------------------------------------------------------
+local top = panelFrame(gui, UDim2.fromOffset(360, 92), UDim2.new(0.5, 0, 0, 6), Vector2.new(0.5, 0))
+local stateLabel = text(top, { Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, 4), Text = "LOBBY", TextColor3 = Color3.fromRGB(200, 200, 230) })
+local timerLabel = text(top, { Size = UDim2.new(1, -16, 0, 34), Position = UDim2.fromOffset(8, 24), Text = "0:00", Font = TITLE, TextColor3 = SLIME })
+local _, cleanFill = bar(top, UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 62), SLIME)
+local cleanLabel = text(cleanFill.Parent :: Frame, { Size = UDim2.fromScale(1, 1), Text = "Clean 0%", ZIndex = 3 })
+
+local powerLabel = text(gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 104), Size = UDim2.fromOffset(460, 26), Text = "", TextColor3 = Color3.fromRGB(255, 220, 90) })
+
+------------------------------------------------------------------------
+-- Links oben: Angst-Anzeige
+------------------------------------------------------------------------
+local fearPanel = panelFrame(gui, UDim2.fromOffset(230, 58), UDim2.fromOffset(10, 8))
+text(fearPanel, { Size = UDim2.new(1, -16, 0, 20), Position = UDim2.fromOffset(8, 3), Text = "😨 FEAR", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(220, 190, 255) })
+local _, fearFill = bar(fearPanel, UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 28), Color3.fromRGB(170, 90, 255))
+
+------------------------------------------------------------------------
+-- Rechts oben: Geld
+------------------------------------------------------------------------
+local cashPanel = panelFrame(gui, UDim2.fromOffset(150, 46), UDim2.new(1, -10, 0, 8), Vector2.new(1, 0))
+local cashLabel = text(cashPanel, { Size = UDim2.new(1, -12, 1, -8), Position = UDim2.fromOffset(6, 4), Text = "$0", TextColor3 = Color3.fromRGB(130, 255, 150) })
+
+------------------------------------------------------------------------
+-- Meldungen
+------------------------------------------------------------------------
+local toasts = Instance.new("Frame")
+toasts.AnchorPoint = Vector2.new(0.5, 0)
+toasts.Position = UDim2.new(0.5, 0, 0, 134)
+toasts.Size = UDim2.fromOffset(520, 220)
+toasts.BackgroundTransparency = 1
+toasts.Parent = gui
+local tl = Instance.new("UIListLayout")
+tl.Padding = UDim.new(0, 4)
+tl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+tl.Parent = toasts
+
+NotifyRemote.OnClientEvent:Connect(function(msg: string, color: Color3)
+	local t = text(toasts, { Size = UDim2.new(1, 0, 0, 30), Text = msg, TextColor3 = color, TextTransparency = 1 })
+	TweenService:Create(t, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
+	task.delay(4, function()
+		TweenService:Create(t, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+		task.wait(0.45)
+		t:Destroy()
+	end)
+	while #toasts:GetChildren() > 6 do
+		for _, c in toasts:GetChildren() do
+			if c:IsA("TextLabel") then
+				c:Destroy()
+				break
+			end
+		end
+	end
+end)
+
+------------------------------------------------------------------------
+-- Tragen: Hinweis + Ablegen-Knopf
+------------------------------------------------------------------------
+local carryFrame = panelFrame(gui, UDim2.fromOffset(380, 50), UDim2.new(0.5, 0, 1, -150), Vector2.new(0.5, 0))
+carryFrame.Visible = false
+local carryLabel = text(carryFrame, { Size = UDim2.new(1, -120, 1, -10), Position = UDim2.fromOffset(8, 5), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(210, 170, 255) })
+local dropBtn = button(carryFrame, isTouch and "Drop" or "Drop [G]", Color3.fromRGB(200, 80, 90), function()
+	ActionRemote:FireServer("Drop")
+end)
+dropBtn.Size = UDim2.fromOffset(100, 38)
+dropBtn.Position = UDim2.new(1, -106, 0, 6)
+
+-- Werkzeug-Hinweis unten
+local toolHint = text(gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -94), Size = UDim2.fromOffset(520, 26), Text = "", TextColor3 = Color3.fromRGB(220, 220, 240) })
+local HINTS = {
+	Mop = isTouch and "🧽 Tap green slime to wipe it" or "🧽 Click green slime to wipe it",
+	Vacuum = isTouch and "🌀 Tap to start/stop sucking, aim with the camera" or "🌀 Hold the mouse button to suck up orbs, cobwebs and dust",
+	Flashlight = isTouch and "🔦 Tap to switch on/off" or "🔦 Click to switch on/off – shine it at the ghost or a paralyzed friend",
+	Gloves = "🧤 Use the prompts on cursed items and fallen furniture",
+}
+
+------------------------------------------------------------------------
+-- Fenster: Spind, Shop, Auswertung
+------------------------------------------------------------------------
+local windows = {}
+local function window(title: string, w: number, h: number): (Frame, Frame)
+	local f = panelFrame(gui, UDim2.fromOffset(w, h), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5))
+	f.Visible = false
+	f.ZIndex = 10
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = Vector2.new(w, h)
+	limit.Parent = f
+	local head = Instance.new("Frame")
+	head.Size = UDim2.new(1, 0, 0, 52)
+	head.BackgroundColor3 = Color3.new(1, 1, 1)
+	head.BorderSizePixel = 0
+	corner(head, 14)
+	shade(head, Color3.fromRGB(80, 200, 110), Color3.fromRGB(30, 110, 60))
+	head.Parent = f
+	text(head, { Size = UDim2.new(1, -70, 1, -10), Position = UDim2.fromOffset(14, 5), Text = title, Font = TITLE, TextXAlignment = Enum.TextXAlignment.Left })
+	local close = button(head, "X", Color3.fromRGB(220, 60, 70), function()
+		f.Visible = false
+	end)
+	close.Size = UDim2.fromOffset(40, 40)
+	close.Position = UDim2.new(1, -46, 0, 6)
+	local body = Instance.new("ScrollingFrame")
+	body.BackgroundTransparency = 1
+	body.Position = UDim2.fromOffset(12, 62)
+	body.Size = UDim2.new(1, -24, 1, -72)
+	body.ScrollBarThickness = 6
+	body.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	body.CanvasSize = UDim2.new()
+	body.BorderSizePixel = 0
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 8)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = body
+	body.Parent = f
+	table.insert(windows, f)
+	return f, body
+end
+local function open(f: Frame)
+	for _, w in windows do
+		w.Visible = false
+	end
+	f.Visible = true
+	local s = f:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	s.Parent = f
+	s.Scale = 0.8
+	TweenService:Create(s, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+end
+
+-- Spind
+local lockerWin, lockerBody = window("Equipment Locker", 420, 400)
+for i, key in Config.ToolOrder do
+	local info = Config.Tools[key]
+	local b = button(lockerBody, info.icon .. "  " .. info.label, Color3.fromRGB(60, 120, 200), function()
+		ActionRemote:FireServer("TakeTool", key)
+	end)
+	b.LayoutOrder = i * 2
+	b.Size = UDim2.new(1, -8, 0, 46)
+	local d = text(lockerBody, { Size = UDim2.new(1, -8, 0, 30), Text = info.desc, TextColor3 = Color3.fromRGB(190, 190, 215), Font = Enum.Font.Gotham })
+	d.LayoutOrder = i * 2 + 1
+end
+local allBtn = button(lockerBody, "🧰 Take everything", Color3.fromRGB(70, 190, 100), function()
+	for _, key in Config.ToolOrder do
+		ActionRemote:FireServer("TakeTool", key)
+		task.wait(0.25)
+	end
+end)
+allBtn.LayoutOrder = 0
+allBtn.Size = UDim2.new(1, -8, 0, 46)
+
+-- Shop
+local shopWin, shopBody = window("Van Terminal – Upgrades", 440, 420)
+local shopButtons = {}
+for i, key in Config.UpgradeOrder do
+	local up = Config.Upgrades[key]
+	local b = button(shopBody, "", Color3.fromRGB(70, 160, 100), function()
+		ActionRemote:FireServer("Buy", key)
+	end)
+	b.LayoutOrder = i
+	b.Size = UDim2.new(1, -8, 0, 64)
+	shopButtons[key] = { button = b, up = up }
+end
+local function refreshShop()
+	local cash = player:GetAttribute("Cash") or 0
+	for key, e in shopButtons do
+		local level = player:GetAttribute("Up_" .. key) or 0
+		local now = e.up.values[level + 1]
+		local price = e.up.prices[level + 1]
+		if price then
+			local nextV = e.up.values[level + 2]
+			e.button.Text = string.format("%s  (%s → %s%s)\n$%d", e.up.name, tostring(now), tostring(nextV), e.up.unit, price)
+			e.button.BackgroundColor3 = cash >= price and Color3.fromRGB(70, 180, 100) or Color3.fromRGB(90, 90, 110)
+		else
+			e.button.Text = e.up.name .. "  (" .. tostring(now) .. e.up.unit .. ")\nMAX"
+			e.button.BackgroundColor3 = Color3.fromRGB(120, 100, 40)
+		end
+	end
+end
+
+-- Spind/Terminal öffnen sich über die ProximityPrompts im Van
+ProximityPromptService.PromptTriggered:Connect(function(pp: ProximityPrompt)
+	local which = pp:GetAttribute("OpenUI")
+	if which == "Locker" then
+		open(lockerWin)
+	elseif which == "Shop" then
+		refreshShop()
+		open(shopWin)
+	end
+end)
+
+-- Auswertung
+local resultsWin, resultsBody = window("Shift Report", 440, 430)
+local resultsText = text(resultsBody, { Size = UDim2.new(1, -8, 0, 300), Text = "", TextScaled = false, TextSize = 20, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextXAlignment = Enum.TextXAlignment.Left, RichText = true })
+ResultsRemote.OnClientEvent:Connect(function(r)
+	local reasons = {
+		clean = "✨ House is spotless! Great job!",
+		time = "⏱ Time is up!",
+		left = "🚐 The crew drove off early.",
+		empty = "Shift cancelled.",
+	}
+	local lines = { "<b>" .. (reasons[r.reason] or "") .. "</b>", "", "Time: " .. mmss(r.timeUsed), "Cleanliness: <b>" .. r.clean .. "%</b> (" .. r.done .. "/" .. r.total .. " tasks)" }
+	for _, kind in { "Stain", "Orb", "Cursed", "Furniture" } do
+		local k = r.byKind[kind]
+		if k then
+			table.insert(lines, "  • " .. Config.TaskNames[kind] .. ": " .. k.done .. "/" .. k.total)
+		end
+	end
+	table.insert(lines, "")
+	table.insert(lines, "Your tasks: " .. r.personalTasks)
+	table.insert(lines, "Team pay: $" .. r.team .. "   Your bonus: $" .. r.personal)
+	table.insert(lines, '<font color="#82ff96"><b>Earned: $' .. r.earned .. "</b></font>   (total $" .. r.cash .. ")")
+	resultsText.Text = table.concat(lines, "\n")
+	open(resultsWin)
+	task.delay(Config.ResultsTime, function()
+		resultsWin.Visible = false
+	end)
+end)
+
+-- Taste G: ablegen
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.G then
+		ActionRemote:FireServer("Drop")
+	end
+end)
+
+------------------------------------------------------------------------
+-- Laufende Aktualisierung
+------------------------------------------------------------------------
+local shownFear = 0
+RunService.RenderStepped:Connect(function(dt)
+	local now = workspace:GetServerTimeNow()
+	local st = ReplicatedStorage:GetAttribute("RoundState") or "Lobby"
+	local ends = ReplicatedStorage:GetAttribute("RoundEnds") or now
+	local clean = ReplicatedStorage:GetAttribute("Clean") or 0
+	local done = ReplicatedStorage:GetAttribute("TasksDone") or 0
+	local total = ReplicatedStorage:GetAttribute("TasksTotal") or 0
+	if st == "Lobby" then
+		stateLabel.Text = "🚐 LOBBY – gear up at the locker, then press START"
+		timerLabel.Text = "Shift in " .. mmss(ends - now)
+		timerLabel.TextColor3 = Color3.fromRGB(200, 220, 255)
+	elseif st == "Playing" then
+		stateLabel.Text = "👻 SHIFT IN PROGRESS"
+		local left = ends - now
+		timerLabel.Text = "⏱ " .. mmss(left)
+		timerLabel.TextColor3 = left < 60 and Color3.fromRGB(255, 90, 90) or SLIME
+	else
+		stateLabel.Text = "📋 SHIFT REPORT"
+		timerLabel.Text = "Next shift soon..."
+		timerLabel.TextColor3 = Color3.fromRGB(200, 200, 230)
+	end
+	cleanFill.Size = cleanFill.Size:Lerp(UDim2.fromScale(clean / 100, 1), math.min(1, dt * 6))
+	cleanLabel.Text = st == "Lobby" and "Clean –" or ("Clean " .. clean .. "%  (" .. done .. "/" .. total .. ")")
+
+	local fear = player:GetAttribute("Fear") or 0
+	shownFear += (fear - shownFear) * math.min(1, dt * 8)
+	fearFill.Size = UDim2.fromScale(shownFear / 100, 1)
+	fearFill.BackgroundColor3 = Color3.fromRGB(170, 90, 255):Lerp(Color3.fromRGB(255, 50, 60), shownFear / 100)
+
+	cashLabel.Text = "$" .. tostring(player:GetAttribute("Cash") or 0)
+
+	local power = ReplicatedStorage:GetAttribute("Power")
+	powerLabel.Text = (st == "Playing" and power == false) and "⚡ POWER OUT – fix the fuse box in the hallway!" or ""
+
+	local carrying = player:GetAttribute("Carrying")
+	carryFrame.Visible = carrying ~= nil
+	if carrying then
+		carryLabel.Text = "📦 " .. carrying .. " → green zone at the van"
+	end
+
+	local char = player.Character
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	toolHint.Text = tool and HINTS[tool.Name] or ""
+end)
+
+player:GetAttributeChangedSignal("Cash"):Connect(function()
+	if shopWin.Visible then
+		refreshShop()
+	end
+end)
+for _, key in Config.UpgradeOrder do
+	player:GetAttributeChangedSignal("Up_" .. key):Connect(refreshShop)
+end
