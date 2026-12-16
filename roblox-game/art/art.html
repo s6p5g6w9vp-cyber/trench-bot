@@ -43,14 +43,24 @@ function slime(cx, by, w, opts) {
     C ${x0 + w * 0.05} ${by}, ${x0} ${by - h * 0.02}, ${x0} ${by - h * 0.18} Z`;
   const ey = top + h * 0.45, ex = w * 0.19, er = w * 0.1;
   const look = opts.look || 0;
-  let g = `<defs>
-    <radialGradient id="${id}g" cx="35%" cy="30%" r="80%">
+  const grad = opts.rainbow
+    ? `<linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#ff5a7a"/><stop offset="0.2" stop-color="#ffa13d"/>
+        <stop offset="0.4" stop-color="#ffe14d"/><stop offset="0.6" stop-color="#5fe36a"/>
+        <stop offset="0.8" stop-color="#4fb6ff"/><stop offset="1" stop-color="#a56bff"/></linearGradient>
+      <radialGradient id="${id}s" cx="35%" cy="28%" r="75%">
+        <stop offset="0" stop-color="white" stop-opacity="0.55"/><stop offset="0.5" stop-color="white" stop-opacity="0"/>
+        <stop offset="1" stop-color="black" stop-opacity="0.25"/></radialGradient>`
+    : `<radialGradient id="${id}g" cx="35%" cy="30%" r="80%">
       <stop offset="0" stop-color="${lighten(c, 0.55)}"/>
       <stop offset="0.45" stop-color="${c}"/>
       <stop offset="1" stop-color="${lighten(c, -0.45)}"/>
-    </radialGradient></defs>
-  <ellipse cx="${cx}" cy="${by + h * 0.04}" rx="${w * 0.52}" ry="${h * 0.07}" fill="rgba(0,0,0,0.28)"/>
-  <path d="${body}" fill="url(#${id}g)" stroke="${lighten(c, -0.65)}" stroke-width="${w * 0.03}" stroke-linejoin="round"/>
+    </radialGradient>`;
+  let g = `<defs>${grad}</defs>`;
+  if (opts.glow) g += `<ellipse cx="${cx}" cy="${by - h * 0.45}" rx="${w * 0.85}" ry="${h * 0.85}" fill="white" opacity="0.35" filter="url(#blur)"/>`;
+  g += `<ellipse cx="${cx}" cy="${by + h * 0.04}" rx="${w * 0.52}" ry="${h * 0.07}" fill="rgba(0,0,0,0.28)"/>
+  <path d="${body}" fill="url(#${id}g)" stroke="${opts.rainbow ? '#3a1f5c' : lighten(c, -0.65)}" stroke-width="${w * 0.03}" stroke-linejoin="round"/>
+  ${opts.rainbow ? `<path d="${body}" fill="url(#${id}s)"/>` : ''}
   <ellipse cx="${cx - w * 0.2}" cy="${top + h * 0.2}" rx="${w * 0.13}" ry="${h * 0.07}" fill="white" opacity="0.75" transform="rotate(-25 ${cx - w * 0.2} ${top + h * 0.2})"/>
   <circle cx="${cx + w * 0.02}" cy="${top + h * 0.12}" r="${w * 0.025}" fill="white" opacity="0.8"/>`;
   if (opts.mask) {
@@ -140,44 +150,44 @@ function titleText(x, y, size, lines, colors) {
   return g;
 }
 
-let out = '';
+let out = `<defs><filter id="blur"><feGaussianBlur stdDeviation="${W / 60}"/></filter></defs>`;
+
+// Plus/Pfeil-Symbole im Comic-Stil
+function sign(x, y, size, ch, color) {
+  const t = size * 0.22, l = size * 0.7, sw = size * 0.08;
+  const bar = (bx, by, bw, bh) => `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="${t * 0.35}" fill="${color}" stroke="#1b1426" stroke-width="${sw}"/>`;
+  const cy = y - size * 0.35;
+  if (ch === '+') return bar(x - l / 2, cy - t / 2, l, t) + bar(x - t / 2, cy - l / 2, t, l) + `<rect x="${x - l / 2 + sw / 2}" y="${cy - t / 2 + sw / 2}" width="${l - sw}" height="${t - sw}" fill="${color}"/>`;
+  return bar(x - l / 2, cy - t * 1.3, l, t) + bar(x - l / 2, cy + t * 0.3, l, t);
+}
+
 if (mode === 'icon') {
   out += background('#b56bff', '#3b1470');
-  out += coin(70, 120, 34, -20) + coin(450, 95, 28, 15) + coin(445, 300, 22, 30) + coin(60, 330, 20, -10);
-  out += star(120, 60, 16, '#fff6b0') + star(400, 200, 12, '#fff6b0');
-  // Gestohlener Gold-Schleim über dem Kopf
-  out += slime(256, 175, 150, { color: '#ffc61a', mood: 'happy', sparkle: true });
-  // Der Dieb
-  out += slime(256, 400, 300, { color: '#4fe04a', mask: true, mood: 'sly' });
-  // Kleine Hände, die den Gold-Schleim halten
-  out += `<ellipse cx="170" cy="165" rx="24" ry="20" fill="#4fe04a" stroke="#1d5a1b" stroke-width="7"/>
-          <ellipse cx="342" cy="165" rx="24" ry="20" fill="#4fe04a" stroke="#1d5a1b" stroke-width="7"/>`;
-  out += titleText(256, 470, 70, ['SLIME THIEVES'], ['#ffe14d']);
+  out += star(70, 70, 18, '#fff6b0') + star(450, 60, 14, '#fff6b0') + star(460, 250, 12, '#fff6b0') + star(50, 260, 12, '#fff6b0');
+  // Großer Regenbogen-Schleim mit Krone
+  out += slime(256, 330, 290, { rainbow: true, color: '#ffe14d', mood: 'happy', crown: true, glow: true, sparkle: true });
+  // Zwei kleine Schleime, die verschmelzen
+  out += slime(78, 420, 120, { color: '#4fe04a', mood: 'shock', look: 1 });
+  out += slime(434, 420, 120, { color: '#46c8ff', mood: 'shock', look: -1 });
+  out += titleText(256, 488, 74, ['SLIME FUSION'], ['#ffe14d']);
 } else {
   out += background('#c07bff', '#2c0f5e');
-  // Boden
-  out += `<path d="M 0 ${H * 0.82} Q ${W / 2} ${H * 0.74} ${W} ${H * 0.82} L ${W} ${H} L 0 ${H} Z" fill="#5fd35a"/>
-    <path d="M 0 ${H * 0.82} Q ${W / 2} ${H * 0.74} ${W} ${H * 0.82}" fill="none" stroke="#2f8a2b" stroke-width="10"/>`;
-  for (const [x, y, r, rot] of [[120, 140, 30, -40], [370, 220, 38, -15], [1630, 220, 38, 20], [1800, 300, 46, 35], [1210, 420, 44, 10], [140, 470, 34, 25], [1840, 600, 30, -20], [700, 470, 36, -30]]) out += coin(x, y, r, rot);
-  out += star(300, 420, 22, '#fff6b0') + star(1650, 470, 26, '#fff6b0') + star(980, 90, 18, '#fff6b0');
-  // Links: der wütende Besitzer mit Krone (Schatten-Schleim)
-  out += slime(330, 930, 330, { color: '#7b3cff', mood: 'shock', crown: true, look: 1 });
-  out += `<text x="330" y="560" font-size="90" text-anchor="middle" class="title" fill="#ff4d6d" stroke="#1b1426" stroke-width="10" paint-order="stroke">!!</text>`;
-  // Mitte: Dieb mit gestohlenem Gold-Schleim, rennt nach rechts
-  out += slime(1000, 540, 230, { color: '#ffc61a', mood: 'happy', sparkle: true });
-  out += slime(1000, 960, 480, { color: '#4fe04a', mask: true, mood: 'sly', look: 1 });
-  out += `<ellipse cx="860" cy="525" rx="40" ry="34" fill="#4fe04a" stroke="#1d5a1b" stroke-width="10"/>
-          <ellipse cx="1140" cy="525" rx="40" ry="34" fill="#4fe04a" stroke="#1d5a1b" stroke-width="10"/>`;
-  // Tempo-Linien
-  for (let i = 0; i < 4; i++) out += `<path d="M ${735 - i * 25} ${700 + i * 60} l -150 0" stroke="white" stroke-width="16" stroke-linecap="round" opacity="0.7"/>`;
-  // Rechts: weitere Schleime zum Klauen
-  out += slime(1560, 940, 230, { color: '#46c8ff', mood: 'shock', look: -1 });
-  out += slime(1770, 950, 190, { color: '#ff5fa8', mood: 'shock', look: -1 });
-  out += slime(1665, 760, 150, { color: '#ff8a1f', mood: 'happy' });
+  out += `<path d="M 0 ${H * 0.84} Q ${W / 2} ${H * 0.76} ${W} ${H * 0.84} L ${W} ${H} L 0 ${H} Z" fill="#5fd35a"/>
+    <path d="M 0 ${H * 0.84} Q ${W / 2} ${H * 0.76} ${W} ${H * 0.84}" fill="none" stroke="#2f8a2b" stroke-width="10"/>`;
+  for (const [x, y, r, rot] of [[110, 130, 30, -40], [1810, 140, 34, 20], [1700, 330, 26, 35], [160, 420, 28, 25]]) out += coin(x, y, r, rot);
+  out += star(330, 420, 22, '#fff6b0') + star(1560, 430, 26, '#fff6b0') + star(1840, 520, 18, '#fff6b0');
+  // Gleichung: grün + grün = REGENBOGEN
+  out += slime(270, 930, 260, { color: '#4fe04a', mood: 'happy' });
+  out += sign(520, 800, 190, '+', '#ffe14d');
+  out += slime(770, 930, 260, { color: '#4fe04a', mood: 'happy' });
+  out += sign(1030, 800, 190, '=', '#ffe14d');
+  out += slime(1460, 960, 520, { rainbow: true, color: '#ffe14d', crown: true, glow: true, sparkle: true });
+  // Kleiner Dieb mit Maske, der hinten einen Schleim klaut
+  out += slime(1830, 990, 150, { color: '#ff5fa8', mask: true, mood: 'sly', look: -1 });
   // Titel
-  out += titleText(W / 2, 175, 175, ['SLIME THIEVES'], ['#ffe14d']);
-  out += `<g transform="translate(${W / 2} 300)">
-    <rect x="-470" y="-62" width="940" height="92" rx="46" fill="#ff3d6e" stroke="#1b1426" stroke-width="10"/>
+  out += titleText(W / 2, 175, 185, ['SLIME FUSION'], ['#ffe14d']);
+  out += `<g transform="translate(${W / 2} 305)">
+    <rect x="-500" y="-62" width="1000" height="92" rx="46" fill="#ff3d6e" stroke="#1b1426" stroke-width="10"/>
     <text x="0" y="8" font-size="64" text-anchor="middle" class="title" fill="white">CATCH • FUSE • STEAL!</text></g>`;
 }
 svg.innerHTML = out;

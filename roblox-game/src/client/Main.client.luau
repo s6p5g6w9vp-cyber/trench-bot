@@ -1,4 +1,4 @@
--- Slime Thieves – Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
+-- Slime Fusion – Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -465,6 +465,7 @@ local ANIM_RANGE = 150
 local activeParts: { BasePart } = {}
 local activeInfo = {}
 local activeCFrames: { CFrame } = {}
+local rainbowParts: { BasePart } = {}
 local lastCull = 0
 local lastCoinText = ""
 
@@ -483,11 +484,15 @@ RunService.RenderStepped:Connect(function(dt)
 		cullDirty = false
 		table.clear(activeParts)
 		table.clear(activeInfo)
+		table.clear(rainbowParts)
 		local cam = workspace.CurrentCamera.CFrame.Position
 		for p, info in bouncy do
 			if p.Parent and (info.base.Position - cam).Magnitude < ANIM_RANGE then
 				table.insert(activeParts, p)
 				table.insert(activeInfo, info)
+				if p:GetAttribute("Tier") == Config.MaxTier and not p:GetAttribute("Mutation") then
+					table.insert(rainbowParts, p)
+				end
 			end
 		end
 	end
@@ -499,6 +504,10 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 	if #activeParts > 0 then
 		workspace:BulkMoveTo(activeParts, activeCFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	-- Rainbow God schimmert in allen Farben
+	for i, p in rainbowParts do
+		p.Color = Color3.fromHSV((t * 0.25 + i * 0.1) % 1, 0.75, 1)
 	end
 end)
 
@@ -1018,7 +1027,7 @@ text(favFrame, {
 	Size = UDim2.new(1, -20, 0, 70),
 	Position = UDim2.fromOffset(10, 10),
 	TextWrapped = true,
-	Text = "Enjoying Slime Thieves? ⭐\nFavorite it for free coins!",
+	Text = "Enjoying Slime Fusion? ⭐\nFavorite it for free coins!",
 })
 local favYes = button(favFrame, "⭐ Favorite", Color3.fromRGB(255, 200, 40), function()
 	favFrame.Visible = false

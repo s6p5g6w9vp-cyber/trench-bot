@@ -1,4 +1,4 @@
-# Baut "Slime Thieves" und lädt es per Roblox Open Cloud hoch, ganz ohne Roblox Studio.
+# Baut "Slime Fusion" und lädt es per Roblox Open Cloud hoch, ganz ohne Roblox Studio.
 # Benötigte Repository-Secrets (Settings → Secrets and variables → Actions):
 #   ROBLOX_API_KEY      API-Key von create.roblox.com/credentials (Recht: universe-places → write)
 #   ROBLOX_UNIVERSE_ID  ID des Erlebnisses (Universe ID)
@@ -39,7 +39,7 @@ jobs:
 
       - name: Spiel bauen
         working-directory: roblox-game
-        run: rojo build -o SlimeThieves.rbxlx
+        run: rojo build -o SlimeFusion.rbxlx
 
       - name: Bei Roblox hochladen
         working-directory: roblox-game
@@ -58,7 +58,7 @@ jobs:
             "https://apis.roblox.com/universes/v1/${UNIVERSE_ID}/places/${PLACE_ID}/versions?versionType=Published" \
             -H "x-api-key: ${API_KEY}" \
             -H "Content-Type: application/xml" \
-            --data-binary @SlimeThieves.rbxlx)
+            --data-binary @SlimeFusion.rbxlx)
           cat response.json; echo
           if [ "$status" != "200" ]; then
             echo "::error::Upload fehlgeschlagen (HTTP $status). Prüfe Key-Rechte (universe-places write), IP-Freigabe 0.0.0.0/0 und die beiden IDs."

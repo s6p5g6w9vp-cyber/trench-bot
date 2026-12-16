@@ -1,11 +1,11 @@
-# 🦹 Slime Thieves – Roblox Simulator
+# 🧬 Slime Fusion – Roblox Simulator
 **Fangen • Fusionieren • Klauen**
 
 Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schleimfarm aus und mach Rebirths für immer höhere Multiplikatoren.
 
 ## ✅ Deine Checkliste (nur du kannst das, das meiste geht am Handy)
 1. [ ] Spiel einmal veröffentlichen (Laptop, siehe unten) und die GitHub-Secrets eintragen
-2. [ ] Name „Slime Thieves“ in der Roblox-App suchen, ob er frei ist
+2. [ ] Name „Slime Fusion“ und „Schleimfusion“ in der Roblox-App suchen, ob er frei ist
 3. [ ] Icon `art/icon.png` und Thumbnail `art/thumb.png` hochladen, Beschreibung einfügen
 4. [ ] Creator Hub → *Localization* → automatische Übersetzung an
 5. [ ] Creator Hub → *Monetization*: Game Passes (2x Coins, VIP) und 2 Developer Products (Coin Pack, Coin Mountain) anlegen
@@ -42,20 +42,22 @@ z. B. „happy upbeat“ als Musik oder „pop“ und „coin“ als Effekte. Di
 `Config.Sounds` eintragen, z. B. `Music = { id = "rbxassetid://1234567890", ... }`. Schick mir die IDs einfach, dann trage ich sie ein.
 
 ## Name und Texte für Roblox
-**Titel:** `Slime Thieves 🟢` (deutsche Spieler sehen automatisch „Schleimdiebe“) (bei Updates z. B. `[⚡ UPDATE] Slime Thieves 🟢`)
+**Titel:** `Slime Fusion 🟢` (deutsche Spieler sehen automatisch „Schleimfusion“) (bei Updates z. B. `[⚡ UPDATE] Slime Fusion 🟢`)
 
-**Beschreibung (zum Kopieren):**
+**Beschreibung (zum Kopieren, auf Englisch, Roblox übersetzt automatisch):**
 ```
-🟢 Fang wilde Schleime, fusioniere sie zu seltenen Monstern und baue die reichste Schleimfarm!
-🦹 Schleich dich an fremde Nester und klau Schleime – aber pass auf, sie können dich schubsen!
-⚡ DIEBES-FUSION: Bring einen geklauten Schleim nach Hause und er fusioniert sofort!
-✨ Finde Gold- und Schatten-Mutationen
-🐾 Dein Schleim-Haustier fängt für dich
-🌀 Rebirth für riesige Multiplikatoren
+🧬 FUSE 2 slimes into 1 stronger slime – all the way to the legendary RAINBOW GOD!
 
-🎁 Codes: RELEASE, SCHLEIM, FUSION
+🟢 Catch wild slimes in the field
+🧬 Fuse matching slimes into rarer, richer ones
+✨ Find ultra rare GOLD and SHADOW mutations
+🦹 Sneak into other nests and steal slimes – but watch out, they can push you!
+⚡ HEIST FUSION: bring a stolen slime home and it fuses instantly
+🐾 Get a slime pet that catches for you
+🌀 Rebirth for huge multipliers
+👫 Play with friends for bonus income
 
-Catch slimes, fuse them into rare monsters and steal from other players' nests! 🦹🟢
+🎁 Codes: RELEASE, SLIME, FUSION
 ```
 
 **Bilder:** `art/icon.png` (512×512, als Icon hochladen) und `art/thumb.png` (1920×1080, als Thumbnail).
@@ -100,11 +102,11 @@ GitHub baut das Spiel und lädt es über die offizielle Roblox-Open-Cloud-Schnit
 Spielstände werden im Live-Spiel automatisch gespeichert, ohne weitere Einstellung.
 
 ## Schnellstart am PC (ohne Rojo)
-1. `SlimeThieves.rbxlx` herunterladen und mit Roblox Studio öffnen (PC oder Mac).
+1. `SlimeFusion.rbxlx` herunterladen und mit Roblox Studio öffnen (PC oder Mac).
 2. *File → Publish to Roblox*, dann in den Game Settings den API-Zugriff einschalten und das Spiel auf **Public** setzen.
 3. Fertig, ab jetzt läuft es in der Roblox-App auf jedem Handy.
 
-Die Datei wird mit `rojo build -o SlimeThieves.rbxlx` neu erzeugt, wenn sich der Code ändert.
+Die Datei wird mit `rojo build -o SlimeFusion.rbxlx` neu erzeugt, wenn sich der Code ändert.
 
 ## Installation mit Rojo (für Entwickler)
 1. [Rojo](https://rojo.space) installieren (VS-Code-Erweiterung **oder** `aftman add rojo-rbx/rojo`) und das Rojo-Plugin in Roblox Studio installieren.

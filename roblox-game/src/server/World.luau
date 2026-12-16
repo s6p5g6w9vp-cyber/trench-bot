@@ -172,7 +172,7 @@ function World.build()
 		Position = Vector3.new(0, 30, 0),
 		Parent = root,
 	})
-	local title = label(titleAnchor, "🦹 SLIME THIEVES 🟢", UDim2.fromOffset(600, 110), Vector3.zero)
+	local title = label(titleAnchor, "🧬 SLIME FUSION 🟢", UDim2.fromOffset(600, 110), Vector3.zero)
 	title.TextColor3 = Color3.fromRGB(140, 255, 120)
 	local sub = label(titleAnchor, "Catch • Fuse • Steal", UDim2.fromOffset(500, 50), Vector3.new(0, -5, 0))
 	sub.TextColor3 = Color3.fromRGB(255, 220, 80)

@@ -1,7 +1,7 @@
-# 🧪 Slime Thieves testen
+# 🧪 Slime Fusion testen
 
 ## So startest du einen Test (Roblox Studio am Laptop)
-1. `SlimeThieves.rbxlx` öffnen
+1. `SlimeFusion.rbxlx` öffnen
 2. **Alleine:** oben auf **Play** (▶). Mit **Stop** (■) beendest du.
 3. **Mit 2 Spielern (zum Klauen/Schubsen):** Reiter **Test** → bei *Clients and Servers* **2 Players** wählen → **Start**.
    Es öffnen sich zwei Fenster, jeder ist ein Spieler.
