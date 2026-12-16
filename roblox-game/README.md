@@ -1,10 +1,10 @@
-# 🦹 Slime Heist – Roblox Simulator
+# 🦹 Goo Bandits – Roblox Simulator
 **Fangen • Fusionieren • Klauen**
 
 Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schleimfarm aus und mach Rebirths für immer höhere Multiplikatoren.
 
 ## Name und Texte für Roblox
-**Titel:** `Slime Heist 🟢` (bei Updates z. B. `[⚡ UPDATE] Slime Heist 🟢`)
+**Titel:** `Goo Bandits 🟢` (bei Updates z. B. `[⚡ UPDATE] Goo Bandits 🟢`)
 
 **Beschreibung (zum Kopieren):**
 ```
@@ -59,11 +59,11 @@ GitHub baut das Spiel und lädt es über die offizielle Roblox-Open-Cloud-Schnit
 Spielstände werden im Live-Spiel automatisch gespeichert, ohne weitere Einstellung.
 
 ## Schnellstart am PC (ohne Rojo)
-1. `SlimeHeist.rbxlx` herunterladen und mit Roblox Studio öffnen (PC oder Mac).
+1. `GooBandits.rbxlx` herunterladen und mit Roblox Studio öffnen (PC oder Mac).
 2. *File → Publish to Roblox*, dann in den Game Settings den API-Zugriff einschalten und das Spiel auf **Public** setzen.
 3. Fertig, ab jetzt läuft es in der Roblox-App auf jedem Handy.
 
-Die Datei wird mit `rojo build -o SlimeHeist.rbxlx` neu erzeugt, wenn sich der Code ändert.
+Die Datei wird mit `rojo build -o GooBandits.rbxlx` neu erzeugt, wenn sich der Code ändert.
 
 ## Installation mit Rojo (für Entwickler)
 1. [Rojo](https://rojo.space) installieren (VS-Code-Erweiterung **oder** `aftman add rojo-rbx/rojo`) und das Rojo-Plugin in Roblox Studio installieren.
