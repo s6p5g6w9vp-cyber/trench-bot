@@ -146,6 +146,14 @@ function actions.BuyProduct(player: Player, key: any)
 	end
 end
 
+function actions.TutorialDone(player: Player)
+	local data = DataService.get(player)
+	if data and not data.tutorial then
+		data.tutorial = true
+		player:SetAttribute("TutorialDone", true)
+	end
+end
+
 -- Test-Menü (nur in Studio, für den Ersteller oder Gruppen-Admins)
 local function isAdmin(player: Player): boolean
 	if RunService:IsStudio() then
@@ -186,6 +194,13 @@ local adminCommands = {
 	end,
 	ghost = function(player)
 		Ghost.debugNear(player)
+	end,
+	tutorial = function(player)
+		local data = DataService.get(player)
+		if data then
+			data.tutorial = false
+			player:SetAttribute("TutorialDone", false)
+		end
 	end,
 	reset = function(player)
 		local data = DataService.get(player)

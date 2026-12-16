@@ -69,6 +69,7 @@ local function syncData(player: Player)
 		(ls:FindFirstChild("Cash") :: IntValue).Value = math.floor(data.cash)
 	end
 	player:SetAttribute("Cash", math.floor(data.cash))
+	player:SetAttribute("TutorialDone", data.tutorial == true)
 	for key, level in data.upgrades do
 		player:SetAttribute("Up_" .. key, level)
 	end

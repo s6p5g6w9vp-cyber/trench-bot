@@ -429,6 +429,7 @@ local adminCmds = {
 	{ "fear", "😱 Freeze me (test rescue)" },
 	{ "power", "⚡ Power outage" },
 	{ "ghost", "👻 Ghost to me" },
+	{ "tutorial", "📖 Show tutorial again" },
 	{ "reset", "🗑 Reset my cash + upgrades" },
 }
 for i, c in adminCmds do

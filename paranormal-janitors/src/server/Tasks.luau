@@ -79,6 +79,7 @@ local function complete(kind: string, player: Player?, pos: Vector3?)
 	done[kind] += 1
 	if player then
 		Tasks.personal[player] = (Tasks.personal[player] or 0) + 1
+		player:SetAttribute("Did_" .. kind, (player:GetAttribute("Did_" .. kind) or 0) + 1)
 		ctx.crew.funnel(player, 4, "First task done")
 	end
 	if pos then

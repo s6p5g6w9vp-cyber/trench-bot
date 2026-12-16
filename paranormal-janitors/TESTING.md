@@ -23,6 +23,7 @@ Oben links neben der Angst-Anzeige erscheint der **🛠-Knopf** (Test-Menü).
 | 14 | 🛠 → „Complete all tasks“, dann zum Van laufen | „100% clean!“, danach Auswertung mit verdientem Geld |
 | 15 | 🛠 → „20 seconds left“ (in neuer Runde) | Die Runde endet nach 20 s mit „Time is up!“ |
 | 16 | Im Terminal ein Upgrade kaufen | Geld sinkt, die Stufe steigt (z. B. Mopp 3 → 2 Wischer) |
+| 17 | 🛠 → „Show tutorial again“ | Rechts erscheint die Anleitung, ein grüner Pfeil zeigt zum Spind, dann zum START-Knopf, zum Fleck, zum Orb und zum Gegenstand |
 
 ## B) Mit 2 Spielern testen
 Menü **Test → Clients and Servers → 2 Players → Start**. Dann öffnen sich 3 Fenster.
