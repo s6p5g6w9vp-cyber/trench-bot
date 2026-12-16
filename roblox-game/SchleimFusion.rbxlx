@@ -1,0 +1,1649 @@
+<roblox version="4">
+  <Item class="ReplicatedStorage" referent="0">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="1">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="2">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[--!strict
+-- Zentrale Spielwerte. Alles Balancing passiert hier.
+
+local Config = {}
+
+-- Schleim-Stufen: zwei gleiche Schleime fusionieren zur nächsten Stufe.
+-- income = Münzen pro Sekunde pro Schleim
+Config.Tiers = {
+	{ name = "Glibber", color = Color3.fromRGB(120, 230, 120), income = 1 },
+	{ name = "Blubb", color = Color3.fromRGB(90, 200, 255), income = 3 },
+	{ name = "Wabbel", color = Color3.fromRGB(255, 220, 90), income = 8 },
+	{ name = "Sprudel", color = Color3.fromRGB(255, 150, 60), income = 20 },
+	{ name = "Flummi", color = Color3.fromRGB(255, 90, 160), income = 50 },
+	{ name = "Kristall", color = Color3.fromRGB(170, 120, 255), income = 125 },
+	{ name = "Lava", color = Color3.fromRGB(255, 60, 30), income = 320 },
+	{ name = "Frost", color = Color3.fromRGB(200, 245, 255), income = 800 },
+	{ name = "Gift", color = Color3.fromRGB(80, 255, 40), income = 2000 },
+	{ name = "Galaxie", color = Color3.fromRGB(60, 40, 160), income = 5000 },
+	{ name = "Gold-König", color = Color3.fromRGB(255, 200, 0), income = 13000 },
+	{ name = "Regenbogen-Gott", color = Color3.fromRGB(255, 255, 255), income = 35000 },
+}
+Config.MaxTier = #Config.Tiers
+
+-- Wilde Schleime im Feld
+Config.WildSlimeCount = 40
+Config.WildRespawnSeconds = 2
+
+-- Upgrades: cost = base * growth ^ level
+Config.Upgrades = {
+	Capacity = { label = "Platz +4", base = 50, growth = 1.6, max = 40, start = 10, step = 4 },
+	Luck = { label = "Glück +5%", base = 200, growth = 2.0, max = 20, step = 0.05 },
+	Speed = { label = "Tempo +2", base = 100, growth = 1.8, max = 10, start = 16, step = 2 },
+	AutoMerge = { label = "Auto-Fusion", base = 5000, growth = 1, max = 1 },
+	Pet = { label = "Schleim-Haustier", base = 2000, growth = 2.5, max = 5 },
+}
+
+-- Mutationen: seltene Varianten beim Fangen. Können nicht fusioniert werden,
+-- bringen aber ein Vielfaches an Einkommen (Sammler-Jagd!).
+Config.Mutations = {
+	{ key = "golden", name = "Gold", chance = 0.02, mult = 3, color = Color3.fromRGB(255, 205, 40), textColor = Color3.fromRGB(255, 215, 60) },
+	{ key = "shadow", name = "Schatten", chance = 0.004, mult = 10, color = Color3.fromRGB(35, 15, 55), textColor = Color3.fromRGB(190, 120, 255) },
+}
+
+-- Haustier: folgt dir und fängt automatisch Schleime in der Nähe
+Config.PetBaseRadius = 12
+Config.PetRadiusStep = 4
+Config.PetBaseInterval = 3
+Config.PetIntervalStep = 0.4
+
+-- Rebirth
+Config.RebirthBaseCost = 25000
+Config.RebirthCostGrowth = 4
+Config.RebirthBonus = 0.5 -- +50% Einkommen pro Rebirth
+Config.RebirthStartTier = 1 -- pro 3 Rebirths eine höhere Start-Stufe in der Wildnis
+
+-- Tägliche Belohnung (Streak steigert die Belohnung)
+Config.DailyCooldown = 20 * 60 * 60
+Config.DailyStreakReset = 48 * 60 * 60
+Config.DailyRewards = { 100, 250, 500, 1000, 2000, 4000, 10000 }
+
+-- Codes (Großschreibung egal). Neue Codes = Updates = Spieler kommen zurück.
+Config.Codes = {
+	RELEASE = 500,
+	SCHLEIM = 1000,
+	FUSION = 2500,
+}
+
+-- Monetarisierung: IDs aus dem Creator Dashboard eintragen (0 = deaktiviert)
+Config.GamePasses = {
+	DoubleCoins = 0, -- 2x Münzen
+	VIP = 0, -- +50% Glück, +8 Platz
+}
+
+-- Weltaufbau
+Config.PlotCount = 8
+Config.PlotRadius = 140
+Config.PlotSize = 50
+Config.FieldRadius = 90
+Config.MaxVisibleSlimesPerPlot = 40
+
+return Config
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="3">
+        <Properties>
+          <string name="Name">Util</string>
+          <string name="Source"><![CDATA[--!strict
+local Config = require(script.Parent.Config)
+
+local Util = {}
+
+local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
+
+function Util.format(n: number): string
+	if n < 1000 then
+		return tostring(math.floor(n))
+	end
+	local i = 1
+	while n >= 1000 and i < #SUFFIXES do
+		n /= 1000
+		i += 1
+	end
+	return string.format(n >= 100 and "%.0f%s" or "%.1f%s", n, SUFFIXES[i])
+end
+
+function Util.upgradeCost(key: string, level: number): number
+	local u = Config.Upgrades[key]
+	return math.floor(u.base * u.growth ^ level)
+end
+
+function Util.rebirthCost(rebirths: number): number
+	return math.floor(Config.RebirthBaseCost * Config.RebirthCostGrowth ^ rebirths)
+end
+
+function Util.capacity(data: any, vip: boolean): number
+	local u = Config.Upgrades.Capacity
+	return u.start + data.upgrades.Capacity * u.step + (vip and 8 or 0)
+end
+
+function Util.luck(data: any, vip: boolean): number
+	return data.upgrades.Luck * Config.Upgrades.Luck.step + (vip and 0.5 or 0)
+end
+
+function Util.multiplier(data: any, double: boolean): number
+	return (1 + data.rebirths * Config.RebirthBonus) * (double and 2 or 1)
+end
+
+function Util.baseIncome(slimes: { number }): number
+	local total = 0
+	for tier, count in slimes do
+		total += Config.Tiers[tier].income * count
+	end
+	return total
+end
+
+function Util.slimeCount(slimes: { number }): number
+	local total = 0
+	for _, count in slimes do
+		total += count
+	end
+	return total
+end
+
+-- Einkommen inkl. Mutationen (ohne Multiplikator)
+function Util.totalIncome(data: any): number
+	local total = Util.baseIncome(data.slimes)
+	for _, m in Config.Mutations do
+		total += Util.baseIncome(data[m.key]) * m.mult
+	end
+	return total
+end
+
+function Util.totalSlimes(data: any): number
+	local total = Util.slimeCount(data.slimes)
+	for _, m in Config.Mutations do
+		total += Util.slimeCount(data[m.key])
+	end
+	return total
+end
+
+function Util.petRadius(level: number): number
+	return Config.PetBaseRadius + (level - 1) * Config.PetRadiusStep
+end
+
+function Util.petInterval(level: number): number
+	return Config.PetBaseInterval - (level - 1) * Config.PetIntervalStep
+end
+
+return Util
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="4">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Folder" referent="5">
+      <Properties>
+        <string name="Name">Server</string>
+      </Properties>
+      <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">DataService</string>
+          <string name="Source"><![CDATA[-- Speichern/Laden mit Retries, Autosave und sauberem Shutdown.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Config = require(game.ReplicatedStorage.Shared.Config)
+
+local DataService = {}
+
+local STORE_NAME = "SchleimFusion_v1"
+local store = nil
+local leaderStore = nil
+pcall(function()
+	store = DataStoreService:GetDataStore(STORE_NAME)
+	leaderStore = DataStoreService:GetOrderedDataStore(STORE_NAME .. "_Leader")
+end)
+
+local sessions: { [Player]: any } = {}
+
+local function defaultData()
+	local slimes = {}
+	for i = 1, Config.MaxTier do
+		slimes[i] = 0
+	end
+	local golden, shadow = table.clone(slimes), table.clone(slimes)
+	return {
+		golden = golden,
+		shadow = shadow,
+		coins = 0,
+		totalCoins = 0,
+		rebirths = 0,
+		slimes = slimes,
+		bestTier = 1,
+		upgrades = { Capacity = 0, Luck = 0, Speed = 0, AutoMerge = 0, Pet = 0 },
+		daily = { last = 0, streak = 0 },
+		codes = {},
+	}
+end
+
+-- Fehlende Felder bei älteren Spielständen ergänzen
+local function reconcile(data, template)
+	for k, v in template do
+		if data[k] == nil then
+			data[k] = v
+		elseif type(v) == "table" and type(data[k]) == "table" then
+			reconcile(data[k], v)
+		end
+	end
+	return data
+end
+
+local function retry(fn)
+	for attempt = 1, 4 do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		warn("[DataService] Versuch " .. attempt .. " fehlgeschlagen: " .. tostring(result))
+		task.wait(attempt)
+	end
+	return false, nil
+end
+
+function DataService.load(player: Player)
+	local data = defaultData()
+	if store then
+		local ok, saved = retry(function()
+			return store:GetAsync("p_" .. player.UserId)
+		end)
+		if not ok then
+			player:Kick("Spielstand konnte nicht geladen werden. Bitte erneut beitreten.")
+			return nil
+		end
+		if type(saved) == "table" then
+			data = reconcile(saved, defaultData())
+		end
+	end
+	sessions[player] = data
+	return data
+end
+
+function DataService.get(player: Player)
+	return sessions[player]
+end
+
+function DataService.save(player: Player)
+	local data = sessions[player]
+	if not data or not store then
+		return
+	end
+	retry(function()
+		store:SetAsync("p_" .. player.UserId, data, { player.UserId })
+	end)
+	if leaderStore then
+		pcall(function()
+			leaderStore:SetAsync(tostring(player.UserId), math.floor(data.totalCoins))
+		end)
+	end
+end
+
+function DataService.release(player: Player)
+	DataService.save(player)
+	sessions[player] = nil
+end
+
+function DataService.topPlayers(count: number)
+	if not leaderStore then
+		return {}
+	end
+	local ok, pages = pcall(function()
+		return leaderStore:GetSortedAsync(false, count)
+	end)
+	if not ok then
+		return {}
+	end
+	return pages:GetCurrentPage()
+end
+
+function DataService.defaultData()
+	return defaultData()
+end
+
+-- Autosave
+task.spawn(function()
+	while true do
+		task.wait(120)
+		for player in sessions do
+			task.spawn(DataService.save, player)
+		end
+	end
+end)
+
+game:BindToClose(function()
+	if RunService:IsStudio() and not store then
+		return
+	end
+	local pending = 0
+	for _, player in Players:GetPlayers() do
+		pending += 1
+		task.spawn(function()
+			DataService.save(player)
+			pending -= 1
+		end)
+	end
+	local start = os.clock()
+	while pending > 0 and os.clock() - start < 25 do
+		task.wait(0.2)
+	end
+end)
+
+return DataService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Script" referent="7">
+        <Properties>
+          <string name="Name">Main</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[-- Hauptlogik: Fangen, Fusionieren, Einkommen, Upgrades, Rebirth, Daily, Codes, Game Passes.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+local CollectionService = game:GetService("CollectionService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+local DataService = require(script.Parent.DataService)
+local World = require(script.Parent.World)
+
+local world = World.build()
+
+-- Remotes
+local remotes = Instance.new("Folder")
+remotes.Name = "Remotes"
+remotes.Parent = ReplicatedStorage
+local function remote(name: string): RemoteEvent
+	local r = Instance.new("RemoteEvent")
+	r.Name = name
+	r.Parent = remotes
+	return r
+end
+local StateRemote = remote("State") -- Server -> Client: kompletter Zustand
+local NotifyRemote = remote("Notify") -- Server -> Client: Meldung
+local ActionRemote = remote("Action") -- Client -> Server: Aktion
+local PetCatchRemote = remote("PetCatch") -- Server -> alle Clients: Haustier hat gefangen
+
+-- Laufzeitdaten pro Spieler (nicht gespeichert)
+type Session = { plot: any?, double: boolean, vip: boolean, lastAction: number, lastFullWarning: number, nextPetCatch: number }
+local live: { [Player]: Session } = {}
+
+local function notify(player: Player, text: string, color: Color3?)
+	NotifyRemote:FireClient(player, text, color or Color3.fromRGB(255, 255, 255))
+end
+
+local function pushState(player: Player)
+	local data = DataService.get(player)
+	local s = live[player]
+	if not data or not s then
+		return
+	end
+	StateRemote:FireClient(player, {
+		coins = data.coins,
+		rebirths = data.rebirths,
+		slimes = data.slimes,
+		golden = data.golden,
+		shadow = data.shadow,
+		bestTier = data.bestTier,
+		upgrades = data.upgrades,
+		daily = data.daily,
+		capacity = Util.capacity(data, s.vip),
+		income = Util.totalIncome(data) * Util.multiplier(data, s.double),
+		multiplier = Util.multiplier(data, s.double),
+		serverTime = os.time(),
+	})
+	player:SetAttribute("PetTier", data.bestTier)
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		local coinsValue = ls:FindFirstChild("Münzen") :: StringValue?
+		local rebValue = ls:FindFirstChild("Rebirths") :: IntValue?
+		if coinsValue then
+			coinsValue.Value = Util.format(data.coins)
+		end
+		if rebValue then
+			rebValue.Value = data.rebirths
+		end
+	end
+end
+
+-- Grundstück: sichtbare Schleime neu aufbauen (die besten zuerst)
+local function renderPlot(player: Player)
+	local data = DataService.get(player)
+	local s = live[player]
+	if not data or not s or not s.plot then
+		return
+	end
+	local plot = s.plot
+	plot.slimes:ClearAllChildren()
+	local shown = 0
+	local half = Config.PlotSize / 2 - 4
+	-- Seltenste zuerst: Schatten, Gold, dann normale
+	local groups = { { list = data.shadow, mutation = "shadow" }, { list = data.golden, mutation = "golden" }, { list = data.slimes } }
+	for _, group in groups do
+		for tier = Config.MaxTier, 1, -1 do
+			for _ = 1, group.list[tier] do
+				if shown >= Config.MaxVisibleSlimesPerPlot then
+					break
+				end
+				shown += 1
+				local slime = World.makeSlime(tier, nil, group.mutation)
+				local x = math.random() * half * 2 - half
+				local z = math.random() * half * 2 - half
+				slime.CFrame = plot.base.CFrame * CFrame.new(x, slime.Size.Y / 2 + 0.5, z)
+				CollectionService:AddTag(slime, "Bouncy")
+				slime.Parent = plot.slimes
+			end
+		end
+	end
+	plot.signText.Text = player.DisplayName .. "s Schleimfarm\n" .. Util.format(Util.totalIncome(data) * Util.multiplier(data, s.double)) .. "/s"
+end
+
+local function addSlime(player: Player, tier: number): boolean
+	local data = DataService.get(player)
+	local s = live[player]
+	if not data or not s then
+		return false
+	end
+	if Util.totalSlimes(data) >= Util.capacity(data, s.vip) then
+		return false
+	end
+	if tier > data.bestTier then
+		data.bestTier = tier
+		notify(player, "NEU ENTDECKT: " .. Config.Tiers[tier].name .. "!", Config.Tiers[tier].color)
+	end
+	-- Mutation würfeln (seltenste zuerst, Glück erhöht die Chance)
+	local luckBoost = 1 + Util.luck(data, s.vip)
+	for i = #Config.Mutations, 1, -1 do
+		local m = Config.Mutations[i]
+		if math.random() < m.chance * luckBoost then
+			data[m.key][tier] += 1
+			notify(player, "✨ MUTATION! " .. m.name .. "-" .. Config.Tiers[tier].name .. " (x" .. m.mult .. ")", m.textColor)
+			return true
+		end
+	end
+	data.slimes[tier] += 1
+	return true
+end
+
+-- Fusioniert alle Paare von unten nach oben (kaskadiert)
+local function mergeAll(player: Player): number
+	local data = DataService.get(player)
+	if not data then
+		return 0
+	end
+	local merges = 0
+	for tier = 1, Config.MaxTier - 1 do
+		local pairsCount = data.slimes[tier] // 2
+		if pairsCount > 0 then
+			data.slimes[tier] -= pairsCount * 2
+			data.slimes[tier + 1] += pairsCount
+			merges += pairsCount
+			if tier + 1 > data.bestTier then
+				data.bestTier = tier + 1
+				notify(player, "NEU ENTDECKT: " .. Config.Tiers[tier + 1].name .. "!", Config.Tiers[tier + 1].color)
+			end
+		end
+	end
+	return merges
+end
+
+------------------------------------------------------------------------
+-- Wilde Schleime
+------------------------------------------------------------------------
+local function rollTier(luck: number, rebirths: number): number
+	-- Grundstufe steigt mit Rebirths, Glück würfelt Bonus-Stufen
+	local tier = math.min(1 + rebirths // 3, Config.MaxTier)
+	local chance = 0.08 + luck * 0.5
+	while tier < Config.MaxTier and math.random() < chance do
+		tier += 1
+		chance *= 0.5
+	end
+	return tier
+end
+
+local catchWild: (Player, BasePart) -> boolean
+
+local function spawnWild()
+	local roll = math.random()
+	local tier = roll < 0.03 and 3 or roll < 0.15 and 2 or 1
+	local slime = World.makeSlime(tier, 3)
+	local r = math.sqrt(math.random()) * (Config.FieldRadius - 6)
+	local a = math.random() * math.pi * 2
+	slime.CFrame = CFrame.new(math.cos(a) * r, 2.6, math.sin(a) * r)
+	slime.CanTouch = true
+	CollectionService:AddTag(slime, "Bouncy")
+	slime.Parent = world.wild
+
+	slime.Touched:Connect(function(hit)
+		local player = Players:GetPlayerFromCharacter(hit.Parent)
+		if player then
+			catchWild(player, slime)
+		end
+	end)
+end
+
+-- Fangen per Berührung oder durch das Haustier. Gibt true zurück, wenn gefangen.
+catchWild = function(player: Player, slime: BasePart): boolean
+	if slime:GetAttribute("Taken") or not slime.Parent then
+		return false
+	end
+	local data = DataService.get(player)
+	local s = live[player]
+	if not data or not s then
+		return false
+	end
+	-- Wild-Stufe + Bonus vom eigenen Glück/Rebirth
+	local tier = slime:GetAttribute("Tier") :: number
+	local bonus = rollTier(Util.luck(data, s.vip), data.rebirths) - 1
+	local finalTier = math.min(tier + bonus, Config.MaxTier)
+	if not addSlime(player, finalTier) then
+		if os.clock() - s.lastFullWarning > 2 then
+			s.lastFullWarning = os.clock()
+			notify(player, "Farm voll! Fusioniere oder kaufe mehr Platz.", Color3.fromRGB(255, 120, 120))
+		end
+		return false
+	end
+	slime:SetAttribute("Taken", true)
+	slime:Destroy()
+	if data.upgrades.AutoMerge > 0 then
+		mergeAll(player)
+	end
+	renderPlot(player)
+	pushState(player)
+	task.delay(Config.WildRespawnSeconds, spawnWild)
+	return true
+end
+
+for _ = 1, Config.WildSlimeCount do
+	spawnWild()
+end
+
+------------------------------------------------------------------------
+-- Aktionen vom Client (alles serverseitig validiert)
+------------------------------------------------------------------------
+local actions = {}
+
+function actions.Merge(player: Player)
+	local merges = mergeAll(player)
+	if merges > 0 then
+		notify(player, merges .. "x fusioniert!", Color3.fromRGB(150, 255, 150))
+		renderPlot(player)
+	else
+		notify(player, "Du brauchst 2 gleiche Schleime.", Color3.fromRGB(255, 200, 120))
+	end
+end
+
+function actions.Upgrade(player: Player, key: any)
+	local data = DataService.get(player)
+	if type(key) ~= "string" or not Config.Upgrades[key] then
+		return
+	end
+	local u = Config.Upgrades[key]
+	local level = data.upgrades[key]
+	if level >= u.max then
+		return notify(player, "Maximal!", Color3.fromRGB(255, 200, 120))
+	end
+	local cost = Util.upgradeCost(key, level)
+	if data.coins < cost then
+		return notify(player, "Nicht genug Münzen.", Color3.fromRGB(255, 120, 120))
+	end
+	data.coins -= cost
+	data.upgrades[key] = level + 1
+	if key == "Speed" then
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.WalkSpeed = u.start + data.upgrades.Speed * u.step
+		end
+	end
+	if key == "Pet" then
+		player:SetAttribute("PetLevel", data.upgrades.Pet)
+		if data.upgrades.Pet == 1 then
+			return notify(player, "🐾 Dein Schleim-Haustier fängt jetzt für dich!", Color3.fromRGB(150, 255, 150))
+		end
+	end
+	notify(player, u.label .. " gekauft!", Color3.fromRGB(150, 255, 150))
+end
+
+function actions.Rebirth(player: Player)
+	local data = DataService.get(player)
+	local cost = Util.rebirthCost(data.rebirths)
+	if data.coins < cost then
+		return notify(player, "Rebirth kostet " .. Util.format(cost) .. " Münzen.", Color3.fromRGB(255, 120, 120))
+	end
+	local fresh = DataService.defaultData()
+	data.coins = 0
+	data.slimes = fresh.slimes
+	data.golden = fresh.golden
+	data.shadow = fresh.shadow
+	data.upgrades.Capacity = 0
+	data.upgrades.Luck = 0
+	data.upgrades.Speed = 0
+	-- Auto-Fusion und Haustier bleiben als Belohnung erhalten
+	data.rebirths += 1
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = Config.Upgrades.Speed.start
+	end
+	renderPlot(player)
+	notify(player, "REBIRTH! Einkommen jetzt x" .. Util.multiplier(data, false), Color3.fromRGB(255, 220, 80))
+end
+
+function actions.Daily(player: Player)
+	local data = DataService.get(player)
+	local now = os.time()
+	local since = now - data.daily.last
+	if since < Config.DailyCooldown then
+		return notify(player, "Komm später wieder!", Color3.fromRGB(255, 200, 120))
+	end
+	data.daily.streak = since > Config.DailyStreakReset and 1 or data.daily.streak + 1
+	data.daily.last = now
+	local rewards = Config.DailyRewards
+	local reward = rewards[math.min(data.daily.streak, #rewards)] * (1 + data.rebirths)
+	data.coins += reward
+	data.totalCoins += reward
+	notify(player, "Tag " .. data.daily.streak .. ": +" .. Util.format(reward) .. " Münzen!", Color3.fromRGB(255, 220, 80))
+end
+
+function actions.Code(player: Player, code: any)
+	local data = DataService.get(player)
+	if type(code) ~= "string" or #code > 30 then
+		return
+	end
+	code = string.upper(code)
+	local reward = Config.Codes[code]
+	if not reward then
+		return notify(player, "Ungültiger Code.", Color3.fromRGB(255, 120, 120))
+	end
+	if data.codes[code] then
+		return notify(player, "Schon eingelöst.", Color3.fromRGB(255, 200, 120))
+	end
+	data.codes[code] = true
+	data.coins += reward
+	data.totalCoins += reward
+	notify(player, "Code eingelöst: +" .. Util.format(reward), Color3.fromRGB(150, 255, 150))
+end
+
+function actions.BuyPass(player: Player, name: any)
+	local id = Config.GamePasses[name]
+	if type(id) == "number" and id > 0 then
+		MarketplaceService:PromptGamePassPurchase(player, id)
+	else
+		notify(player, "Bald verfügbar!", Color3.fromRGB(255, 200, 120))
+	end
+end
+
+ActionRemote.OnServerEvent:Connect(function(player, action, arg)
+	local s = live[player]
+	if not s or type(action) ~= "string" or not actions[action] or not DataService.get(player) then
+		return
+	end
+	-- Spam-Schutz
+	if os.clock() - s.lastAction < 0.15 then
+		return
+	end
+	s.lastAction = os.clock()
+	actions[action](player, arg)
+	pushState(player)
+end)
+
+------------------------------------------------------------------------
+-- Game Passes
+------------------------------------------------------------------------
+local function ownsPass(player: Player, id: number): boolean
+	if id <= 0 then
+		return false
+	end
+	local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, id)
+	return ok and owns
+end
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, id, purchased)
+	local s = live[player]
+	if not purchased or not s then
+		return
+	end
+	if id == Config.GamePasses.DoubleCoins then
+		s.double = true
+	elseif id == Config.GamePasses.VIP then
+		s.vip = true
+	end
+	notify(player, "Danke für deinen Kauf! 💜", Color3.fromRGB(255, 150, 255))
+	renderPlot(player)
+	pushState(player)
+end)
+
+------------------------------------------------------------------------
+-- Spieler beitreten / verlassen
+------------------------------------------------------------------------
+local function onPlayerAdded(player: Player)
+	local data = DataService.load(player)
+	if not data or not player.Parent then
+		return
+	end
+
+	local s: Session = {
+		plot = nil,
+		double = ownsPass(player, Config.GamePasses.DoubleCoins),
+		vip = ownsPass(player, Config.GamePasses.VIP),
+		lastAction = 0,
+		lastFullWarning = 0,
+		nextPetCatch = 0,
+	}
+	player:SetAttribute("PetLevel", data.upgrades.Pet)
+	live[player] = s
+
+	for _, plot in world.plots do
+		if not plot.owner then
+			plot.owner = player
+			s.plot = plot
+			break
+		end
+	end
+
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local coins = Instance.new("StringValue")
+	coins.Name = "Münzen"
+	coins.Parent = ls
+	local reb = Instance.new("IntValue")
+	reb.Name = "Rebirths"
+	reb.Parent = ls
+	ls.Parent = player
+
+	player.CharacterAdded:Connect(function(char)
+		local hum = char:WaitForChild("Humanoid") :: Humanoid
+		hum.WalkSpeed = Config.Upgrades.Speed.start + data.upgrades.Speed * Config.Upgrades.Speed.step
+		if s.plot then
+			task.wait()
+			char:PivotTo(s.plot.base.CFrame * CFrame.new(0, 5, -Config.PlotSize / 2 + 6))
+		end
+	end)
+	if player.Character then
+		task.spawn(function()
+			local hum = player.Character:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum.WalkSpeed = Config.Upgrades.Speed.start + data.upgrades.Speed * Config.Upgrades.Speed.step
+			end
+		end)
+	end
+
+	renderPlot(player)
+	pushState(player)
+	if data.daily.last == 0 or os.time() - data.daily.last >= Config.DailyCooldown then
+		task.delay(3, notify, player, "🎁 Deine tägliche Belohnung wartet!", Color3.fromRGB(255, 220, 80))
+	end
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, p in Players:GetPlayers() do
+	task.spawn(onPlayerAdded, p)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	local s = live[player]
+	if s and s.plot then
+		s.plot.owner = nil
+		s.plot.slimes:ClearAllChildren()
+		s.plot.signText.Text = "Freies Grundstück"
+	end
+	live[player] = nil
+	DataService.release(player)
+end)
+
+------------------------------------------------------------------------
+-- Einkommen jede Sekunde
+------------------------------------------------------------------------
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for player, s in live do
+			local data = DataService.get(player)
+			if data then
+				local gain = Util.totalIncome(data) * Util.multiplier(data, s.double)
+				data.coins += gain
+				data.totalCoins += gain
+				pushState(player)
+			end
+		end
+	end
+end)
+
+------------------------------------------------------------------------
+-- Haustier: fängt den nächsten wilden Schleim im Radius
+------------------------------------------------------------------------
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		local now = os.clock()
+		for player, s in live do
+			local data = DataService.get(player)
+			local level = data and data.upgrades.Pet or 0
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if level > 0 and root and now >= s.nextPetCatch then
+				local radius = Util.petRadius(level)
+				local best, bestDist = nil, radius
+				for _, slime in world.wild:GetChildren() do
+					local d = (slime.Position - root.Position).Magnitude
+					if d < bestDist and not slime:GetAttribute("Taken") then
+						best, bestDist = slime, d
+					end
+				end
+				if best then
+					local pos = best.Position
+					if catchWild(player, best) then
+						-- Client zeigt den Sprung des Haustiers zum gefangenen Schleim
+						PetCatchRemote:FireAllClients(player, pos)
+						s.nextPetCatch = now + Util.petInterval(level)
+					else
+						s.nextPetCatch = now + 1
+					end
+				end
+			end
+		end
+	end
+end)
+
+------------------------------------------------------------------------
+-- Globale Bestenliste
+------------------------------------------------------------------------
+task.spawn(function()
+	while true do
+		local top = DataService.topPlayers(10)
+		local lines = { "🏆 TOP SAMMLER 🏆", "" }
+		for rank, entry in top do
+			local ok, name = pcall(Players.GetNameFromUserIdAsync, Players, tonumber(entry.key))
+			table.insert(lines, rank .. ". " .. (ok and name or "?") .. "  " .. Util.format(entry.value))
+		end
+		if #top == 0 then
+			table.insert(lines, "Noch keine Einträge")
+		end
+		world.boardText.Text = table.concat(lines, "\n")
+		task.wait(90)
+	end
+end)
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">World</string>
+          <string name="Source"><![CDATA[-- Baut die komplette Welt per Code: Spielfeld, Grundstücke, Spawn, Bestenliste.
+-- So läuft das Spiel in einer leeren Baseplate ohne gebaute Modelle.
+local Lighting = game:GetService("Lighting")
+
+local Config = require(game.ReplicatedStorage.Shared.Config)
+
+local World = {}
+
+local function part(props): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for k, v in props do
+		(p :: any)[k] = v
+	end
+	return p
+end
+
+local function label(parent: Instance, text: string, size: UDim2, offset: Vector3)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = size
+	gui.StudsOffset = offset
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 250
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0
+	t.Text = text
+	t.Parent = gui
+	gui.Parent = parent
+	return t
+end
+
+function World.build()
+	local root = Instance.new("Folder")
+	root.Name = "SchleimWelt"
+	root.Parent = workspace
+
+	local old = workspace:FindFirstChild("Baseplate")
+	if old then
+		old:Destroy()
+	end
+
+	-- Atmosphäre
+	Lighting.ClockTime = 14
+	Lighting.Brightness = 2.5
+	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 170)
+	local atmo = Instance.new("Atmosphere")
+	atmo.Density = 0.25
+	atmo.Color = Color3.fromRGB(200, 230, 255)
+	atmo.Parent = Lighting
+	local bloom = Instance.new("BloomEffect")
+	bloom.Intensity = 0.4
+	bloom.Parent = Lighting
+
+	-- Boden
+	part({
+		Name = "Ground",
+		Size = Vector3.new(600, 4, 600),
+		Position = Vector3.new(0, -2, 0),
+		Color = Color3.fromRGB(110, 190, 90),
+		Material = Enum.Material.Grass,
+		Parent = root,
+	})
+
+	-- Schleimfeld in der Mitte
+	local field = part({
+		Name = "Field",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(1, Config.FieldRadius * 2, Config.FieldRadius * 2),
+		CFrame = CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(170, 120, 230),
+		Material = Enum.Material.SmoothPlastic,
+		Parent = root,
+	})
+	field.CanCollide = true
+
+	-- Spawn
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(12, 1, 12)
+	spawn.Position = Vector3.new(0, 1.6, 0)
+	spawn.Color = Color3.fromRGB(255, 255, 255)
+	spawn.Material = Enum.Material.Neon
+	spawn.Duration = 0
+	spawn.Parent = root
+
+	local wild = Instance.new("Folder")
+	wild.Name = "WildSlimes"
+	wild.Parent = root
+
+	-- Grundstücke im Kreis
+	local plots = {}
+	for i = 1, Config.PlotCount do
+		local angle = (i / Config.PlotCount) * math.pi * 2
+		local pos = Vector3.new(math.cos(angle) * Config.PlotRadius, 0.5, math.sin(angle) * Config.PlotRadius)
+		local base = part({
+			Name = "Plot" .. i,
+			Size = Vector3.new(Config.PlotSize, 1, Config.PlotSize),
+			CFrame = CFrame.lookAt(pos, Vector3.new(0, 0.5, 0)),
+			Color = Color3.fromRGB(230, 230, 240),
+			Material = Enum.Material.SmoothPlastic,
+			Parent = root,
+		})
+		-- Zaun-Rand
+		for _, side in { -1, 1 } do
+			part({
+				Size = Vector3.new(1, 2, Config.PlotSize),
+				CFrame = base.CFrame * CFrame.new(side * Config.PlotSize / 2, 1.5, 0),
+				Color = Color3.fromRGB(255, 170, 70),
+				Parent = base,
+			})
+		end
+		local sign = part({
+			Name = "Sign",
+			Size = Vector3.new(1, 1, 1),
+			Transparency = 1,
+			CanCollide = false,
+			CFrame = base.CFrame * CFrame.new(0, 12, Config.PlotSize / 2),
+			Parent = base,
+		})
+		local signText = label(sign, "Freies Grundstück", UDim2.fromOffset(300, 70), Vector3.zero)
+
+		local slimes = Instance.new("Folder")
+		slimes.Name = "Slimes"
+		slimes.Parent = base
+
+		plots[i] = { base = base, signText = signText, slimes = slimes, owner = nil }
+	end
+
+	-- Bestenliste
+	local board = part({
+		Name = "Leaderboard",
+		Size = Vector3.new(24, 30, 1),
+		Position = Vector3.new(0, 15, -Config.FieldRadius - 20),
+		Color = Color3.fromRGB(40, 30, 70),
+		Parent = root,
+	})
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Back
+	sg.CanvasSize = Vector2.new(480, 600)
+	sg.Parent = board
+	local boardText = Instance.new("TextLabel")
+	boardText.Size = UDim2.fromScale(1, 1)
+	boardText.BackgroundTransparency = 1
+	boardText.Font = Enum.Font.FredokaOne
+	boardText.TextColor3 = Color3.new(1, 1, 1)
+	boardText.TextSize = 30
+	boardText.TextYAlignment = Enum.TextYAlignment.Top
+	boardText.Text = "🏆 TOP SAMMLER 🏆\n\nLädt..."
+	boardText.Parent = sg
+
+	return {
+		root = root,
+		field = field,
+		wild = wild,
+		plots = plots,
+		boardText = boardText,
+	}
+end
+
+function World.makeSlime(tier: number, size: number?, mutation: string?): Part
+	local info = Config.Tiers[tier]
+	local s = size or (2 + tier * 0.35)
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType.Ball
+	p.Size = Vector3.new(s, s * 0.85, s)
+	p.Color = info.color
+	p.Material = tier >= 10 and Enum.Material.Neon or Enum.Material.Glass
+	p.Transparency = tier >= 10 and 0 or 0.15
+	p.Anchored = true
+	p.CanCollide = false
+	p.Name = info.name
+	p:SetAttribute("Tier", tier)
+	if tier >= 6 then
+		local light = Instance.new("PointLight")
+		light.Color = info.color
+		light.Range = 8
+		light.Parent = p
+	end
+	if tier >= 8 then
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Color = ColorSequence.new(info.color)
+		sparkle.Rate = 5
+		sparkle.Lifetime = NumberRange.new(0.6, 1.2)
+		sparkle.Speed = NumberRange.new(2)
+		sparkle.Size = NumberSequence.new(0.4, 0)
+		sparkle.Parent = p
+	end
+	if mutation == "golden" then
+		p.Name = "Gold-" .. info.name
+		p.Color = Color3.fromRGB(255, 205, 40)
+		p.Material = Enum.Material.Neon
+		p.Transparency = 0
+		local shine = Instance.new("Sparkles")
+		shine.SparkleColor = Color3.fromRGB(255, 230, 120)
+		shine.Parent = p
+	elseif mutation == "shadow" then
+		p.Name = "Schatten-" .. info.name
+		p.Color = Color3.fromRGB(35, 15, 55)
+		p.Material = Enum.Material.Neon
+		p.Transparency = 0
+		local aura = Instance.new("ParticleEmitter")
+		aura.Color = ColorSequence.new(Color3.fromRGB(150, 60, 255))
+		aura.LightEmission = 1
+		aura.Rate = 12
+		aura.Lifetime = NumberRange.new(0.8, 1.5)
+		aura.Speed = NumberRange.new(1, 3)
+		aura.Size = NumberSequence.new(0.8, 0)
+		aura.Parent = p
+		local glow = Instance.new("PointLight")
+		glow.Color = Color3.fromRGB(150, 60, 255)
+		glow.Range = 12
+		glow.Parent = p
+	end
+	if mutation then
+		p.Size *= 1.25
+		p:SetAttribute("Mutation", mutation)
+	end
+	return p
+end
+
+return World
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="9">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="10">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="Folder" referent="11">
+        <Properties>
+          <string name="Name">Client</string>
+        </Properties>
+        <Item class="LocalScript" referent="12">
+          <Properties>
+            <string name="Name">Main</string>
+            <string name="Source"><![CDATA[-- Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local CollectionService = game:GetService("CollectionService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Util = require(ReplicatedStorage.Shared.Util)
+
+local player = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local StateRemote = remotes:WaitForChild("State") :: RemoteEvent
+local NotifyRemote = remotes:WaitForChild("Notify") :: RemoteEvent
+local ActionRemote = remotes:WaitForChild("Action") :: RemoteEvent
+local PetCatchRemote = remotes:WaitForChild("PetCatch") :: RemoteEvent
+
+local state: any = nil
+local displayedCoins = 0
+
+------------------------------------------------------------------------
+-- UI-Bausteine
+------------------------------------------------------------------------
+local FONT = Enum.Font.FredokaOne
+
+local function corner(parent: Instance, r: number?)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 12)
+	c.Parent = parent
+end
+
+local function stroke(parent: Instance, color: Color3?, t: number?)
+	local s = Instance.new("UIStroke")
+	s.Color = color or Color3.fromRGB(30, 20, 50)
+	s.Thickness = t or 3
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+end
+
+local function text(parent: Instance, props: any): TextLabel
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Font = FONT
+	t.TextScaled = true
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0.3
+	for k, v in props do
+		(t :: any)[k] = v
+	end
+	t.Parent = parent
+	return t
+end
+
+local function button(parent: Instance, label: string, color: Color3, onClick: () -> ()): TextButton
+	local b = Instance.new("TextButton")
+	b.Font = FONT
+	b.TextScaled = true
+	b.Text = label
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.TextStrokeTransparency = 0.3
+	b.BackgroundColor3 = color
+	b.AutoButtonColor = true
+	corner(b)
+	stroke(b)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 6)
+	pad.PaddingBottom = UDim.new(0, 6)
+	pad.PaddingLeft = UDim.new(0, 6)
+	pad.PaddingRight = UDim.new(0, 6)
+	pad.Parent = b
+	b.Parent = parent
+	b.Activated:Connect(function()
+		local s = b.Size
+		TweenService:Create(b, TweenInfo.new(0.06), { Size = UDim2.new(s.X.Scale * 0.92, s.X.Offset * 0.92, s.Y.Scale * 0.92, s.Y.Offset * 0.92) }):Play()
+		task.delay(0.06, function()
+			TweenService:Create(b, TweenInfo.new(0.12, Enum.EasingStyle.Back), { Size = s }):Play()
+		end)
+		onClick()
+	end)
+	return b
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "SchleimHUD"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+------------------------------------------------------------------------
+-- Oben: Münzen + Einkommen
+------------------------------------------------------------------------
+local top = Instance.new("Frame")
+top.AnchorPoint = Vector2.new(0.5, 0)
+top.Position = UDim2.new(0.5, 0, 0, 8)
+top.Size = UDim2.fromOffset(320, 80)
+top.BackgroundColor3 = Color3.fromRGB(60, 40, 100)
+corner(top, 16)
+stroke(top)
+top.Parent = gui
+
+local coinsLabel = text(top, { Size = UDim2.new(1, -16, 0.6, 0), Position = UDim2.fromOffset(8, 4), Text = "🪙 0" })
+local incomeLabel = text(top, {
+	Size = UDim2.new(1, -16, 0.35, 0),
+	Position = UDim2.new(0, 8, 0.62, 0),
+	Text = "+0/s",
+	TextColor3 = Color3.fromRGB(150, 255, 150),
+})
+local capLabel = text(gui, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 92),
+	Size = UDim2.fromOffset(260, 28),
+	Text = "Schleime: 0/10",
+})
+
+------------------------------------------------------------------------
+-- Panels
+------------------------------------------------------------------------
+local panels = {}
+local function panel(title: string): Frame
+	local f = Instance.new("Frame")
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = UDim2.fromScale(0.5, 0.5)
+	f.Size = UDim2.fromOffset(380, 360)
+	f.BackgroundColor3 = Color3.fromRGB(45, 30, 80)
+	f.Visible = false
+	corner(f, 18)
+	stroke(f, nil, 4)
+	local sizeLimit = Instance.new("UISizeConstraint")
+	sizeLimit.MaxSize = Vector2.new(380, 360)
+	sizeLimit.Parent = f
+	text(f, { Size = UDim2.new(1, -60, 0, 40), Position = UDim2.fromOffset(12, 8), Text = title, TextXAlignment = Enum.TextXAlignment.Left })
+	local close = button(f, "X", Color3.fromRGB(230, 70, 70), function()
+		f.Visible = false
+	end)
+	close.Size = UDim2.fromOffset(40, 40)
+	close.Position = UDim2.new(1, -48, 0, 8)
+	local body = Instance.new("ScrollingFrame")
+	body.Name = "Body"
+	body.BackgroundTransparency = 1
+	body.Position = UDim2.fromOffset(12, 56)
+	body.Size = UDim2.new(1, -24, 1, -68)
+	body.ScrollBarThickness = 6
+	body.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	body.CanvasSize = UDim2.new()
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 8)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = body
+	body.Parent = f
+	f.Parent = gui
+	table.insert(panels, f)
+	return f
+end
+
+local function toggle(f: Frame)
+	local open = not f.Visible
+	for _, p in panels do
+		p.Visible = false
+	end
+	f.Visible = open
+	if open then
+		f.Size = UDim2.fromOffset(300, 280)
+		TweenService:Create(f, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(380, 360) }):Play()
+	end
+end
+
+-- Upgrades
+local upgradePanel = panel("⚡ Upgrades")
+local upgradeButtons = {}
+for i, key in { "Capacity", "Luck", "Speed", "AutoMerge", "Pet" } do
+	local b = button(upgradePanel.Body, "", Color3.fromRGB(80, 170, 255), function()
+		ActionRemote:FireServer("Upgrade", key)
+	end)
+	b.LayoutOrder = i
+	b.Size = UDim2.new(1, -8, 0, 56)
+	upgradeButtons[key] = b
+end
+
+-- Rebirth
+local rebirthPanel = panel("🌀 Rebirth")
+local rebirthInfo = text(rebirthPanel.Body, { Size = UDim2.new(1, -8, 0, 140), TextWrapped = true, Text = "" })
+rebirthInfo.LayoutOrder = 1
+local rebirthBtn = button(rebirthPanel.Body, "REBIRTH", Color3.fromRGB(255, 170, 40), function()
+	ActionRemote:FireServer("Rebirth")
+end)
+rebirthBtn.LayoutOrder = 2
+rebirthBtn.Size = UDim2.new(1, -8, 0, 60)
+
+-- Codes & Shop
+local shopPanel = panel("🎁 Codes & Shop")
+local box = Instance.new("TextBox")
+box.LayoutOrder = 1
+box.Size = UDim2.new(1, -8, 0, 50)
+box.PlaceholderText = "Code eingeben..."
+box.Text = ""
+box.Font = FONT
+box.TextScaled = true
+box.BackgroundColor3 = Color3.fromRGB(240, 240, 255)
+box.TextColor3 = Color3.fromRGB(40, 30, 70)
+corner(box)
+box.Parent = shopPanel.Body
+local redeem = button(shopPanel.Body, "Einlösen", Color3.fromRGB(90, 200, 120), function()
+	ActionRemote:FireServer("Code", box.Text)
+	box.Text = ""
+end)
+redeem.LayoutOrder = 2
+redeem.Size = UDim2.new(1, -8, 0, 48)
+local pass2x = button(shopPanel.Body, "💰 2x Münzen (Game Pass)", Color3.fromRGB(255, 120, 200), function()
+	ActionRemote:FireServer("BuyPass", "DoubleCoins")
+end)
+pass2x.LayoutOrder = 3
+pass2x.Size = UDim2.new(1, -8, 0, 52)
+local passVip = button(shopPanel.Body, "👑 VIP: Glück + Platz", Color3.fromRGB(170, 100, 255), function()
+	ActionRemote:FireServer("BuyPass", "VIP")
+end)
+passVip.LayoutOrder = 4
+passVip.Size = UDim2.new(1, -8, 0, 52)
+
+-- Sammelbuch (Index): treibt das "alle sammeln"-Gefühl
+local indexPanel = panel("📖 Schleim-Index")
+local indexRows = {}
+for tier, info in Config.Tiers do
+	local row = text(indexPanel.Body, { Size = UDim2.new(1, -8, 0, 32), TextXAlignment = Enum.TextXAlignment.Left, Text = "" })
+	row.LayoutOrder = tier
+	indexRows[tier] = { row = row, info = info }
+end
+
+------------------------------------------------------------------------
+-- Untere Leiste
+------------------------------------------------------------------------
+local bar = Instance.new("Frame")
+bar.AnchorPoint = Vector2.new(0.5, 1)
+bar.Position = UDim2.new(0.5, 0, 1, -10)
+bar.Size = UDim2.new(0.95, 0, 0, 70)
+bar.BackgroundTransparency = 1
+bar.Parent = gui
+local sizeLimit = Instance.new("UISizeConstraint")
+sizeLimit.MaxSize = Vector2.new(720, 70)
+sizeLimit.Parent = bar
+local barList = Instance.new("UIListLayout")
+barList.FillDirection = Enum.FillDirection.Horizontal
+barList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+barList.Padding = UDim.new(0, 8)
+barList.Parent = bar
+
+local function barButton(label: string, color: Color3, fn: () -> ())
+	local b = button(bar, label, color, fn)
+	b.Size = UDim2.new(1 / 6, -8, 1, 0)
+	return b
+end
+
+local mergeBtn = barButton("🧬 Fusion", Color3.fromRGB(90, 220, 120), function()
+	ActionRemote:FireServer("Merge")
+end)
+barButton("⚡ Upgrades", Color3.fromRGB(80, 170, 255), function()
+	toggle(upgradePanel)
+end)
+barButton("🌀 Rebirth", Color3.fromRGB(255, 170, 40), function()
+	toggle(rebirthPanel)
+end)
+barButton("📖 Index", Color3.fromRGB(200, 120, 255), function()
+	toggle(indexPanel)
+end)
+local dailyBtn = barButton("📅 Täglich", Color3.fromRGB(255, 210, 60), function()
+	ActionRemote:FireServer("Daily")
+end)
+barButton("🎁 Shop", Color3.fromRGB(255, 110, 170), function()
+	toggle(shopPanel)
+end)
+
+------------------------------------------------------------------------
+-- Meldungen
+------------------------------------------------------------------------
+local toastHolder = Instance.new("Frame")
+toastHolder.AnchorPoint = Vector2.new(0.5, 0)
+toastHolder.Position = UDim2.new(0.5, 0, 0, 130)
+toastHolder.Size = UDim2.fromOffset(420, 200)
+toastHolder.BackgroundTransparency = 1
+toastHolder.Parent = gui
+local toastList = Instance.new("UIListLayout")
+toastList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+toastList.Padding = UDim.new(0, 4)
+toastList.Parent = toastHolder
+
+NotifyRemote.OnClientEvent:Connect(function(msg: string, color: Color3)
+	local t = text(toastHolder, { Size = UDim2.new(1, 0, 0, 36), Text = msg, TextColor3 = color, TextTransparency = 1 })
+	TweenService:Create(t, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
+	task.delay(2.5, function()
+		TweenService:Create(t, TweenInfo.new(0.4), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		task.wait(0.4)
+		t:Destroy()
+	end)
+end)
+
+------------------------------------------------------------------------
+-- Zustand anzeigen
+------------------------------------------------------------------------
+local function hasPair(slimes): boolean
+	for tier = 1, Config.MaxTier - 1 do
+		if slimes[tier] >= 2 then
+			return true
+		end
+	end
+	return false
+end
+
+local function refresh()
+	if not state then
+		return
+	end
+	incomeLabel.Text = "+" .. Util.format(state.income) .. "/s  (x" .. state.multiplier .. ")"
+	capLabel.Text = "Schleime: " .. Util.totalSlimes(state) .. "/" .. state.capacity
+
+	for key, b in upgradeButtons do
+		local u = Config.Upgrades[key]
+		local level = state.upgrades[key]
+		if level >= u.max then
+			b.Text = u.label .. " - MAX"
+			b.BackgroundColor3 = Color3.fromRGB(100, 100, 120)
+		else
+			local cost = Util.upgradeCost(key, level)
+			b.Text = u.label .. "  (Lv " .. level .. ")  🪙" .. Util.format(cost)
+			b.BackgroundColor3 = state.coins >= cost and Color3.fromRGB(80, 200, 120) or Color3.fromRGB(80, 120, 180)
+		end
+	end
+
+	local cost = Util.rebirthCost(state.rebirths)
+	local nextMult = 1 + (state.rebirths + 1) * Config.RebirthBonus
+	rebirthInfo.Text = string.format(
+		"Rebirths: %d\nKosten: 🪙%s\nNeuer Bonus: x%s Einkommen\nAlle 3 Rebirths: bessere wilde Schleime!\n(Auto-Fusion bleibt)",
+		state.rebirths,
+		Util.format(cost),
+		tostring(nextMult)
+	)
+	rebirthBtn.BackgroundColor3 = state.coins >= cost and Color3.fromRGB(255, 170, 40) or Color3.fromRGB(110, 100, 90)
+
+	for tier, r in indexRows do
+		if tier <= state.bestTier then
+			local extra = ""
+			if state.golden[tier] > 0 then
+				extra ..= "  ✨" .. state.golden[tier]
+			end
+			if state.shadow[tier] > 0 then
+				extra ..= "  🌑" .. state.shadow[tier]
+			end
+			r.row.Text = tier .. ". " .. r.info.name .. "  x" .. state.slimes[tier] .. extra .. "   (+" .. Util.format(r.info.income) .. "/s)"
+			r.row.TextColor3 = r.info.color
+		else
+			r.row.Text = tier .. ". ???"
+			r.row.TextColor3 = Color3.fromRGB(130, 130, 150)
+		end
+	end
+
+	-- Hinweise, damit neue Spieler sofort wissen, was zu tun ist
+	mergeBtn.Text = hasPair(state.slimes) and "🧬 FUSION!" or "🧬 Fusion"
+	local dailyReady = os.time() - state.daily.last >= Config.DailyCooldown
+	dailyBtn.Text = dailyReady and "📅 BEREIT!" or "📅 Täglich"
+end
+
+StateRemote.OnClientEvent:Connect(function(newState)
+	state = newState
+	refresh()
+end)
+
+-- Pulsierender Fusion-Button, wenn ein Paar bereit ist
+task.spawn(function()
+	while true do
+		task.wait(0.6)
+		if state and hasPair(state.slimes) then
+			local scale = mergeBtn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+			scale.Parent = mergeBtn
+			scale.Scale = 1.1
+			TweenService:Create(scale, TweenInfo.new(0.5), { Scale = 1 }):Play()
+		end
+	end
+end)
+
+------------------------------------------------------------------------
+-- Animationen: Münzzähler & hüpfende Schleime
+------------------------------------------------------------------------
+local bouncy: { [BasePart]: { base: CFrame, phase: number } } = {}
+
+local function track(p: Instance)
+	if p:IsA("BasePart") then
+		bouncy[p] = { base = p.CFrame, phase = math.random() * math.pi * 2 }
+	end
+end
+for _, p in CollectionService:GetTagged("Bouncy") do
+	track(p)
+end
+CollectionService:GetInstanceAddedSignal("Bouncy"):Connect(track)
+CollectionService:GetInstanceRemovedSignal("Bouncy"):Connect(function(p)
+	bouncy[p :: BasePart] = nil
+end)
+
+RunService.RenderStepped:Connect(function(dt)
+	if state then
+		displayedCoins += (state.coins - displayedCoins) * math.min(dt * 8, 1)
+		coinsLabel.Text = "🪙 " .. Util.format(displayedCoins)
+	end
+	local t = os.clock()
+	for p, info in bouncy do
+		local w = t * 4 + info.phase
+		local h = math.abs(math.sin(w)) * 1.2
+		p.CFrame = info.base * CFrame.new(0, h, 0) * CFrame.Angles(0, w * 0.2, 0)
+	end
+end)
+
+------------------------------------------------------------------------
+-- Haustiere: lokal gerendert für alle Spieler (flüssig, kein Server-Lag)
+------------------------------------------------------------------------
+local petFolder = Instance.new("Folder")
+petFolder.Name = "Pets"
+petFolder.Parent = workspace
+
+type Pet = { part: Part, tier: number, pos: Vector3, jumpTo: Vector3?, jumpStart: number }
+local pets: { [Player]: Pet } = {}
+
+local function makePet(tier: number): Part
+	local info = Config.Tiers[tier]
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType.Ball
+	p.Size = Vector3.new(2.2, 1.9, 2.2)
+	p.Color = info.color
+	p.Material = Enum.Material.Glass
+	p.Transparency = 0.1
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	for _, side in { -1, 1 } do
+		local eye = Instance.new("Part")
+		eye.Shape = Enum.PartType.Ball
+		eye.Size = Vector3.new(0.45, 0.45, 0.45)
+		eye.Color = Color3.new(0, 0, 0)
+		eye.Anchored = false
+		eye.CanCollide = false
+		eye.Massless = true
+		eye.CFrame = p.CFrame * CFrame.new(side * 0.45, 0.25, -0.95)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = p
+		weld.Part1 = eye
+		weld.Parent = eye
+		eye.Parent = p
+	end
+	p.Parent = petFolder
+	return p
+end
+
+PetCatchRemote.OnClientEvent:Connect(function(owner: Player, pos: Vector3)
+	local pet = pets[owner]
+	if pet then
+		pet.jumpTo = pos
+		pet.jumpStart = os.clock()
+	end
+end)
+
+RunService.RenderStepped:Connect(function(dt)
+	local t = os.clock()
+	for _, other in Players:GetPlayers() do
+		local level = other:GetAttribute("PetLevel") or 0
+		local tier = other:GetAttribute("PetTier") or 1
+		local root = other.Character and other.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local pet = pets[other]
+		if level <= 0 or not root then
+			if pet then
+				pet.part:Destroy()
+				pets[other] = nil
+			end
+			continue
+		end
+		if not pet or pet.tier ~= tier then
+			if pet then
+				pet.part:Destroy()
+			end
+			pet = { part = makePet(tier), tier = tier, pos = root.Position, jumpTo = nil, jumpStart = 0 }
+			pets[other] = pet
+		end
+		-- Folgt seitlich hinter dem Spieler, hüpft dabei
+		local target = (root.CFrame * CFrame.new(3, -1.5, 3)).Position
+		pet.pos = pet.pos:Lerp(target, math.min(dt * 6, 1))
+		local pos = pet.pos + Vector3.new(0, math.abs(math.sin(t * 6)) * 0.8, 0)
+		-- Fang-Sprung: 0.35s hin zum Schleim und zurück
+		if pet.jumpTo then
+			local k = (t - pet.jumpStart) / 0.35
+			if k >= 1 then
+				pet.jumpTo = nil
+			else
+				local arc = math.sin(k * math.pi)
+				pos = pos:Lerp(pet.jumpTo, arc) + Vector3.new(0, arc * 4, 0)
+			end
+		end
+		local look = Vector3.new(root.Position.X, pos.Y, root.Position.Z)
+		if (look - pos).Magnitude > 0.1 then
+			pet.part.CFrame = CFrame.lookAt(pos, look)
+		else
+			pet.part.CFrame = CFrame.new(pos)
+		end
+	end
+	for other, pet in pets do
+		if not other.Parent then
+			pet.part:Destroy()
+			pets[other] = nil
+		end
+	end
+end)
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+</roblox>

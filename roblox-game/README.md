@@ -13,7 +13,14 @@ Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schl
 
 Dazu: tägliche Belohnung mit Streak, Codes, ein Schleim-Index zum Sammeln, eine globale Bestenliste und zwei Game Passes.
 
-## Installation (ca. 5 Minuten)
+## Schnellstart ohne Rojo (empfohlen)
+1. `SchleimFusion.rbxlx` herunterladen und mit Roblox Studio öffnen (PC oder Mac).
+2. *File → Publish to Roblox*, dann in den Game Settings Max. Spieler auf **8** stellen, API-Zugriff einschalten und das Spiel auf **Public** setzen.
+3. Fertig, ab jetzt läuft es in der Roblox-App auf jedem Handy.
+
+Die Datei wird mit `rojo build -o SchleimFusion.rbxlx` neu erzeugt, wenn sich der Code ändert.
+
+## Installation mit Rojo (für Entwickler)
 1. [Rojo](https://rojo.space) installieren (VS-Code-Erweiterung **oder** `aftman add rojo-rbx/rojo`) und das Rojo-Plugin in Roblox Studio installieren.
 2. In diesem Ordner `rojo serve` ausführen.
 3. In Roblox Studio eine neue **Baseplate** öffnen → Rojo-Plugin → **Connect**.
