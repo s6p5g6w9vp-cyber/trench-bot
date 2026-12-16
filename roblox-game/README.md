@@ -13,7 +13,13 @@ Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schl
 6. [ ] Mit 1–2 Freunden testen: Klauen, Schubsen, Schild
 7. [ ] Nach ein paar Tagen: Creator Hub → *Analytics* → *Onboarding Funnel* ansehen, wo neue Spieler aufhören
 
+## 🧪 Testen
+Siehe **[TESTING.md](TESTING.md)**: Checkliste, Test mit 2 Spielern, 🛠-Test-Menü mit FPS-Anzeige.
+Bei jedem Push prüft GitHub automatisch den Code. Fehlerhafter Code wird nie veröffentlicht.
+
 ## Bindung & Monetarisierung
+- 📨 **Freunde einladen**: Knopf oben rechts öffnet die Roblox-Einladung. Tritt der Freund bei, bekommen beide Münzen.
+- ⭐ **Favorisieren**: nach 6 Minuten eine freundliche Frage, einmalig Münzen als Dank
 - 🎁 **Spielzeit-Geschenke**: alle 5 Minuten eins (max. 6 pro Besuch), jedes 3. ist ein Schleim
 - 💤 **Offline-Einnahmen**: 50 % des Einkommens für bis zu 2 Stunden Abwesenheit
 - 👫 **Freunde-Bonus**: +10 % Einkommen pro Freund auf dem Server (max. +50 %)
@@ -24,7 +30,9 @@ Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schl
 - **Sprache:** Das Spiel ist auf **Englisch**. Für deutsche und andere Spieler im Creator Hub unter
   *Localization* die **automatische Übersetzung** einschalten. Dann übersetzt Roblox alle Texte automatisch.
 - **Schleime** haben süße Gesichter (Augen mit Glanz, Bäckchen, Mund), wackeln, hüpfen und platzen beim Fangen in Glibber-Tropfen.
-- **Map** mit Bäumen, Riesenpilzen und einem Blumenring um das Schleimfeld.
+- **Map** mit Terrain-Gras, Bäumen mit Blätter-Material, Riesenpilzen, Holz-Grundstücken, leuchtendem Feldrand und Blumenring.
+- **Licht**: Schatten (ShadowMap), Wolken, Farbkorrektur, Bloom, Sonnenstrahlen, Atmosphäre.
+- **Flüssig**: Schleime werden nur in Kameranähe und gesammelt animiert (`BulkMoveTo`). Farmen werden nur bei Änderungen angepasst, statt jedes Mal neu gebaut zu werden.
 - **Tutorial** für neue Spieler: 1) 3 Schleime fangen (ein gelber Leitstrahl zeigt zum nächsten Schleim) → 2) Fusionieren → 3) Upgrade kaufen → 250 Münzen Belohnung.
 - **Sounds** für Fangen, Fusionieren, Münzen, Schubsen, Treffer, Diebstahl-Alarm und Klicks. Dazu Bildschirm-Blitze bei großen Momenten.
 

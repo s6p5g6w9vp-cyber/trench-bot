@@ -24,6 +24,19 @@ jobs:
           unzip -q rojo.zip -d "$HOME/bin"
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
+      - name: Code prüfen (Luau)
+        run: |
+          curl -sfL -o luau.zip https://github.com/luau-lang/luau/releases/latest/download/luau-ubuntu.zip
+          unzip -q luau.zip -d "$HOME/luau"
+          failed=0
+          for f in $(find roblox-game/src -name '*.luau'); do
+            if ! "$HOME/luau/luau-compile" "$f" > /dev/null; then
+              echo "::error file=$f::Syntaxfehler in $f"
+              failed=1
+            fi
+          done
+          exit $failed
+
       - name: Spiel bauen
         working-directory: roblox-game
         run: rojo build -o SlimeThieves.rbxlx

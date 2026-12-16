@@ -97,6 +97,14 @@ Config.Products = {
 	{ key = "CoinsBig", id = 0, label = "💰💰 Coin Mountain", incomeSeconds = 5400, minCoins = 15000 },
 }
 
+-- Freunde einladen & favorisieren (Werbung innerhalb von Roblox)
+Config.Social = {
+	inviteIncomeSeconds = 300, -- Belohnung, wenn ein eingeladener Freund beitritt
+	inviteMinCoins = 1000,
+	favoriteCoins = 500, -- einmalig fürs Favorisieren (wächst mit Rebirths)
+	favoritePromptAfter = 360, -- Sekunden Spielzeit bis zur Frage
+}
+
 -- Rebirth
 Config.RebirthBaseCost = 25000
 Config.RebirthCostGrowth = 4

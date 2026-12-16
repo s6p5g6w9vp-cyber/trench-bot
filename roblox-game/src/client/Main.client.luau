@@ -454,20 +454,51 @@ for _, p in CollectionService:GetTagged("Bouncy") do
 	track(p)
 end
 CollectionService:GetInstanceAddedSignal("Bouncy"):Connect(track)
+local cullDirty = false
 CollectionService:GetInstanceRemovedSignal("Bouncy"):Connect(function(p)
 	bouncy[p :: BasePart] = nil
+	cullDirty = true
 end)
+
+-- Nur Schleime in der Nähe der Kamera animieren (Liste alle 0.3s neu), alle auf einmal per BulkMoveTo
+local ANIM_RANGE = 150
+local activeParts: { BasePart } = {}
+local activeInfo = {}
+local activeCFrames: { CFrame } = {}
+local lastCull = 0
+local lastCoinText = ""
 
 RunService.RenderStepped:Connect(function(dt)
 	if state then
 		displayedCoins += (state.coins - displayedCoins) * math.min(dt * 8, 1)
-		coinsLabel.Text = "🪙 " .. Util.format(displayedCoins)
+		local txt = "🪙 " .. Util.format(displayedCoins)
+		if txt ~= lastCoinText then
+			coinsLabel.Text = txt
+			lastCoinText = txt
+		end
 	end
 	local t = os.clock()
-	for p, info in bouncy do
+	if cullDirty or t - lastCull > 0.3 then
+		lastCull = t
+		cullDirty = false
+		table.clear(activeParts)
+		table.clear(activeInfo)
+		local cam = workspace.CurrentCamera.CFrame.Position
+		for p, info in bouncy do
+			if p.Parent and (info.base.Position - cam).Magnitude < ANIM_RANGE then
+				table.insert(activeParts, p)
+				table.insert(activeInfo, info)
+			end
+		end
+	end
+	table.clear(activeCFrames)
+	for i, info in activeInfo do
 		local w = t * 4 + info.phase
 		local h = math.abs(math.sin(w)) * 1.2
-		p.CFrame = info.base * CFrame.new(0, h, 0) * CFrame.Angles(math.sin(w * 2) * 0.12, math.sin(w * 0.5) * 0.6, math.cos(w * 2) * 0.12)
+		activeCFrames[i] = info.base * CFrame.new(0, h, 0) * CFrame.Angles(math.sin(w * 2) * 0.12, math.sin(w * 0.5) * 0.6, math.cos(w * 2) * 0.12)
+	end
+	if #activeParts > 0 then
+		workspace:BulkMoveTo(activeParts, activeCFrames, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)
 
@@ -952,3 +983,120 @@ RunService.Heartbeat:Connect(function(dt)
 	pulseTime += dt
 	tutorialBox.BackgroundColor3 = Color3.fromRGB(255, 200 + math.floor(math.sin(pulseTime * 5) * 30), 40)
 end)
+
+------------------------------------------------------------------------
+-- 📨 Freunde einladen (offizielle Roblox-Einladung)
+------------------------------------------------------------------------
+local SocialService = game:GetService("SocialService")
+local AvatarEditorService = game:GetService("AvatarEditorService")
+
+local inviteBtn = button(gui, "📨 Invite\n+Bonus", Color3.fromRGB(80, 190, 255), function()
+	local ok, canInvite = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
+	if ok and canInvite then
+		pcall(SocialService.PromptGameInvite, SocialService, player)
+	else
+		playSound("Error")
+	end
+end)
+inviteBtn.AnchorPoint = Vector2.new(0, 0)
+inviteBtn.Position = UDim2.new(0.5, 170, 0, 8)
+inviteBtn.Size = UDim2.fromOffset(120, 56)
+
+------------------------------------------------------------------------
+-- ⭐ Favorisieren: einmal nach einigen Minuten Spielzeit fragen
+------------------------------------------------------------------------
+local favFrame = Instance.new("Frame")
+favFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+favFrame.Position = UDim2.fromScale(0.5, 0.45)
+favFrame.Size = UDim2.fromOffset(340, 170)
+favFrame.BackgroundColor3 = Color3.fromRGB(45, 30, 80)
+favFrame.Visible = false
+corner(favFrame, 18)
+stroke(favFrame, nil, 4)
+favFrame.Parent = gui
+text(favFrame, {
+	Size = UDim2.new(1, -20, 0, 70),
+	Position = UDim2.fromOffset(10, 10),
+	TextWrapped = true,
+	Text = "Enjoying Slime Thieves? ⭐\nFavorite it for free coins!",
+})
+local favYes = button(favFrame, "⭐ Favorite", Color3.fromRGB(255, 200, 40), function()
+	favFrame.Visible = false
+	pcall(AvatarEditorService.PromptSetFavorite, AvatarEditorService, game.PlaceId, Enum.AvatarItemType.Asset, true)
+end)
+favYes.Position = UDim2.fromOffset(16, 98)
+favYes.Size = UDim2.new(0.6, -20, 0, 56)
+local favNo = button(favFrame, "Later", Color3.fromRGB(110, 100, 130), function()
+	favFrame.Visible = false
+end)
+favNo.Position = UDim2.new(0.6, 4, 0, 98)
+favNo.Size = UDim2.new(0.4, -20, 0, 56)
+
+AvatarEditorService.PromptSetFavoriteCompleted:Connect(function(result)
+	if result == Enum.AvatarPromptResult.Success then
+		ActionRemote:FireServer("Favorited")
+	end
+end)
+
+task.delay(Config.Social.favoritePromptAfter, function()
+	if state and not state.favoriteRewarded and game.PlaceId ~= 0 then
+		favFrame.Visible = true
+		playSound("Coin")
+	end
+end)
+
+------------------------------------------------------------------------
+-- 🛠 Test-Menü (nur in Studio oder für den Besitzer sichtbar)
+------------------------------------------------------------------------
+local function buildAdminMenu()
+	local adminPanel = panel("🛠 Test Menu")
+	local fpsLabel = text(adminPanel.Body, { Size = UDim2.new(1, -8, 0, 30), Text = "FPS: -", TextColor3 = Color3.fromRGB(150, 255, 150) })
+	fpsLabel.LayoutOrder = 0
+	local commands = {
+		{ "coins", "💰 + lots of coins" },
+		{ "slime", "🟢 + next slime tier" },
+		{ "mutation", "✨ + Gold & Shadow slime" },
+		{ "gift", "🎁 Gift ready now" },
+		{ "daily", "📅 Daily reward ready" },
+		{ "shield", "🛡️ Remove my shield (test stealing)" },
+		{ "tutorial", "🎓 Restart tutorial" },
+		{ "offline", "💤 Test offline earnings (then rejoin)" },
+		{ "reset", "🗑️ RESET my progress" },
+	}
+	for i, c in commands do
+		local b = button(adminPanel.Body, c[2], i == #commands and Color3.fromRGB(200, 60, 60) or Color3.fromRGB(90, 90, 140), function()
+			ActionRemote:FireServer("Admin", c[1])
+		end)
+		b.LayoutOrder = i
+		b.Size = UDim2.new(1, -8, 0, 44)
+	end
+	local open = button(gui, "🛠", Color3.fromRGB(60, 60, 80), function()
+		toggle(adminPanel)
+	end)
+	open.AnchorPoint = Vector2.new(1, 0)
+	open.Position = UDim2.new(0.5, -170, 0, 8)
+	open.Size = UDim2.fromOffset(52, 52)
+
+	-- FPS-Anzeige, um Ruckler zu finden
+	local frames, since = 0, os.clock()
+	RunService.RenderStepped:Connect(function()
+		frames += 1
+		local now = os.clock()
+		if now - since >= 1 then
+			fpsLabel.Text = string.format("FPS: %d   Slimes animated: %d", frames / (now - since), #activeParts)
+			frames, since = 0, now
+		end
+	end)
+end
+
+if player:GetAttribute("IsAdmin") then
+	buildAdminMenu()
+else
+	local conn
+	conn = player:GetAttributeChangedSignal("IsAdmin"):Connect(function()
+		if player:GetAttribute("IsAdmin") then
+			conn:Disconnect()
+			buildAdminMenu()
+		end
+	end)
+end

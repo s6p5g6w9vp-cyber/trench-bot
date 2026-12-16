@@ -348,6 +348,13 @@ function PvP.status(player: Player)
 	}
 end
 
+-- Nur für das Test-Menü
+function PvP.clearShield(player: Player)
+	local st = getState(player)
+	st.shieldUntil = 0
+	st.shieldReadyAt = 0
+end
+
 function PvP.isShielded(player: Player): boolean
 	return os.clock() < getState(player).shieldUntil
 end

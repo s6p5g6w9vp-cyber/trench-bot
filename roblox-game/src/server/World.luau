@@ -46,27 +46,57 @@ function World.build()
 		old:Destroy()
 	end
 
-	-- Atmosphäre
-	Lighting.ClockTime = 14
-	Lighting.Brightness = 2.5
-	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 170)
+	-- Atmosphäre: warmes Nachmittagslicht, kräftige Farben, weiche Wolken
+	Lighting.ClockTime = 14.5
+	Lighting.Brightness = 3
+	Lighting.Ambient = Color3.fromRGB(70, 60, 90)
+	Lighting.OutdoorAmbient = Color3.fromRGB(160, 150, 180)
+	Lighting.ColorShift_Top = Color3.fromRGB(255, 240, 220)
 	local atmo = Instance.new("Atmosphere")
-	atmo.Density = 0.25
-	atmo.Color = Color3.fromRGB(200, 230, 255)
+	atmo.Density = 0.28
+	atmo.Offset = 0.1
+	atmo.Color = Color3.fromRGB(210, 225, 255)
+	atmo.Decay = Color3.fromRGB(200, 150, 255)
+	atmo.Glare = 0.3
+	atmo.Haze = 1.2
 	atmo.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
-	bloom.Intensity = 0.4
+	bloom.Intensity = 0.5
+	bloom.Size = 30
+	bloom.Threshold = 1.6
 	bloom.Parent = Lighting
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Saturation = 0.18
+	cc.Contrast = 0.08
+	cc.Brightness = 0.02
+	cc.Parent = Lighting
+	local rays = Instance.new("SunRaysEffect")
+	rays.Intensity = 0.06
+	rays.Spread = 0.6
+	rays.Parent = Lighting
+	pcall(function()
+		local clouds = Instance.new("Clouds")
+		clouds.Cover = 0.55
+		clouds.Density = 0.6
+		clouds.Color = Color3.fromRGB(255, 240, 255)
+		clouds.Parent = workspace.Terrain
+	end)
 
-	-- Boden
-	part({
-		Name = "Ground",
-		Size = Vector3.new(1000, 4, 1000),
-		Position = Vector3.new(0, -2, 0),
-		Color = Color3.fromRGB(110, 190, 90),
-		Material = Enum.Material.Grass,
-		Parent = root,
-	})
+	-- Boden aus Terrain-Gras (sieht deutlich besser aus als ein Part)
+	local okTerrain = pcall(function()
+		workspace.Terrain:FillBlock(CFrame.new(0, -4, 0), Vector3.new(1000, 8, 1000), Enum.Material.Grass)
+		workspace.Terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(105, 190, 85))
+	end)
+	if not okTerrain then
+		part({
+			Name = "Ground",
+			Size = Vector3.new(1000, 4, 1000),
+			Position = Vector3.new(0, -2, 0),
+			Color = Color3.fromRGB(110, 190, 90),
+			Material = Enum.Material.Grass,
+			Parent = root,
+		})
+	end
 
 	-- Schleimfeld in der Mitte
 	local field = part({
@@ -76,9 +106,20 @@ function World.build()
 		CFrame = CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = Color3.fromRGB(170, 120, 230),
 		Material = Enum.Material.SmoothPlastic,
+		Reflectance = 0.08,
 		Parent = root,
 	})
 	field.CanCollide = true
+	-- Leuchtender Rand ums Feld
+	part({
+		Name = "FieldRim",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.9, Config.FieldRadius * 2 + 3, Config.FieldRadius * 2 + 3),
+		CFrame = CFrame.new(0, 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(255, 120, 220),
+		Material = Enum.Material.Neon,
+		Parent = root,
+	})
 
 	-- Spawn
 	local spawn = Instance.new("SpawnLocation")
@@ -104,7 +145,7 @@ function World.build()
 			local h = rng:NextNumber(10, 18)
 			part({ Size = Vector3.new(2.5, h, 2.5), Position = pos + Vector3.new(0, h / 2, 0), Color = Color3.fromRGB(120, 80, 50), Material = Enum.Material.Wood, Parent = deco })
 			local leaf = rng:NextNumber(10, 16)
-			part({ Shape = Enum.PartType.Ball, Size = Vector3.one * leaf, Position = pos + Vector3.new(0, h + leaf * 0.3, 0), Color = leafColors[rng:NextInteger(1, #leafColors)], Material = Enum.Material.SmoothPlastic, Parent = deco })
+			part({ Shape = Enum.PartType.Ball, Size = Vector3.one * leaf, Position = pos + Vector3.new(0, h + leaf * 0.3, 0), Color = leafColors[rng:NextInteger(1, #leafColors)], Material = Enum.Material.LeafyGrass, Parent = deco })
 		else
 			-- Riesenpilz
 			local h = rng:NextNumber(5, 9)
@@ -164,8 +205,8 @@ function World.build()
 			Name = "Plot" .. i,
 			Size = Vector3.new(Config.PlotSize, 1, Config.PlotSize),
 			CFrame = CFrame.lookAt(pos, Vector3.new(0, 0.5, 0)),
-			Color = Color3.fromRGB(230, 230, 240),
-			Material = Enum.Material.SmoothPlastic,
+			Color = Color3.fromRGB(205, 160, 110),
+			Material = Enum.Material.WoodPlanks,
 			Parent = root,
 		})
 		-- Zaun-Rand

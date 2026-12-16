@@ -37,6 +37,8 @@ local function defaultData()
 		tutorial = { step = 1, count = 0 },
 		lastOnline = 0,
 		receipts = {},
+		invited = {}, -- UserIds (als Text) von Freunden, die über eine Einladung kamen
+		favoriteRewarded = false,
 	}
 end
 

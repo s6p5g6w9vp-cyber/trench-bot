@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
 local CollectionService = game:GetService("CollectionService")
 local AnalyticsService = game:GetService("AnalyticsService")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
@@ -112,6 +113,7 @@ local function pushState(player: Player)
 		carrying = pvp.carrying,
 		carryLeft = pvp.carryLeft,
 		tutorialStep = data.tutorial.step,
+		favoriteRewarded = data.favoriteRewarded,
 		tutorialCount = data.tutorial.count,
 		plotPosition = s.plot and s.plot.base.Position or nil,
 		coins = data.coins,
@@ -144,7 +146,8 @@ local function pushState(player: Player)
 	end
 end
 
--- Grundstück: sichtbare Schleime neu aufbauen (die besten zuerst)
+-- Grundstück: sichtbare Schleime abgleichen (die besten zuerst).
+-- Nur Änderungen werden gebaut/entfernt, statt jedes Mal alles neu zu erzeugen -> weniger Netzwerk & Ruckler.
 local function renderPlot(player: Player)
 	local data = DataService.get(player)
 	local s = live[player]
@@ -152,25 +155,52 @@ local function renderPlot(player: Player)
 		return
 	end
 	local plot = s.plot
-	plot.slimes:ClearAllChildren()
+	plot.visual = plot.visual or {}
+
+	-- Gewünschte Anzahl pro Art (Stufe + Mutation), höchstens MaxVisibleSlimesPerPlot
+	local wanted: { [string]: number } = {}
+	local order: { { key: string, tier: number, mutation: string? } } = {}
 	local shown = 0
-	local half = Config.PlotSize / 2 - 4
-	-- Seltenste zuerst: Schatten, Gold, dann normale
 	local groups = { { list = data.shadow, mutation = "shadow" }, { list = data.golden, mutation = "golden" }, { list = data.slimes } }
 	for _, group in groups do
 		for tier = Config.MaxTier, 1, -1 do
-			for _ = 1, group.list[tier] do
-				if shown >= Config.MaxVisibleSlimesPerPlot then
-					break
-				end
-				shown += 1
-				local slime = World.makeSlime(tier, nil, group.mutation)
-				local x = math.random() * half * 2 - half
-				local z = math.random() * half * 2 - half
-				slime.CFrame = plot.base.CFrame * CFrame.new(x, slime.Size.Y / 2 + 0.5, z)
-				CollectionService:AddTag(slime, "Bouncy")
-				slime.Parent = plot.slimes
+			local n = math.min(group.list[tier], Config.MaxVisibleSlimesPerPlot - shown)
+			if n > 0 then
+				local key = tier .. ":" .. (group.mutation or "")
+				wanted[key] = n
+				table.insert(order, { key = key, tier = tier, mutation = group.mutation })
+				shown += n
 			end
+		end
+	end
+
+	-- Überzählige entfernen
+	for key, parts in plot.visual do
+		local keep = wanted[key] or 0
+		while #parts > keep do
+			table.remove(parts):Destroy()
+		end
+		if #parts == 0 then
+			plot.visual[key] = nil
+		end
+	end
+	-- Fehlende ergänzen
+	local half = Config.PlotSize / 2 - 4
+	for _, entry in order do
+		local parts = plot.visual[entry.key] or {}
+		plot.visual[entry.key] = parts
+		while #parts < wanted[entry.key] do
+			local slime = World.makeSlime(entry.tier, nil, entry.mutation)
+			local x = math.random() * half * 2 - half
+			local z = math.random() * half * 2 - half
+			-- Mitte frei lassen (dort steht das Nest)
+			if math.abs(x) < 6 and math.abs(z) < 6 then
+				x += 8 * (x < 0 and -1 or 1)
+			end
+			slime.CFrame = plot.base.CFrame * CFrame.new(x, slime.Size.Y / 2 + 0.5, z)
+			CollectionService:AddTag(slime, "Bouncy")
+			slime.Parent = plot.slimes
+			table.insert(parts, slime)
 		end
 	end
 	plot.signText.Text = player.DisplayName .. "'s Slime Farm\n" .. Util.format(Util.totalIncome(data) * totalMult(data, s)) .. "/s"
@@ -461,6 +491,92 @@ function actions.Gift(player: Player)
 	notify(player, "🎁 Gift: +" .. Util.format(coins) .. " coins!", Color3.fromRGB(255, 220, 80))
 end
 
+function actions.Favorited(player: Player)
+	local data = DataService.get(player)
+	if data.favoriteRewarded then
+		return
+	end
+	data.favoriteRewarded = true
+	local coins = Config.Social.favoriteCoins * (1 + data.rebirths)
+	data.coins += coins
+	data.totalCoins += coins
+	fx(player, "Reward")
+	notify(player, "⭐ Thanks for the favorite! +" .. Util.format(coins) .. " coins", Color3.fromRGB(255, 220, 80))
+end
+
+------------------------------------------------------------------------
+-- 🛠 Test-Menü: nur in Studio oder für den Besitzer des Spiels
+------------------------------------------------------------------------
+local function isAdmin(player: Player): boolean
+	if RunService:IsStudio() then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.User then
+		return player.UserId == game.CreatorId
+	end
+	local ok, rank = pcall(player.GetRankInGroup, player, game.CreatorId)
+	return ok and rank >= 254
+end
+
+local adminCommands = {}
+function adminCommands.coins(player, data)
+	local add = math.max(1e6, data.coins)
+	data.coins += add
+	notify(player, "🛠 +" .. Util.format(add) .. " coins")
+end
+function adminCommands.slime(player, data)
+	local tier = math.min(data.bestTier + 1, Config.MaxTier)
+	data.slimes[tier] += 1
+	data.bestTier = math.max(data.bestTier, tier)
+	notify(player, "🛠 +1 " .. Config.Tiers[tier].name)
+end
+function adminCommands.mutation(player, data)
+	data.golden[data.bestTier] += 1
+	data.shadow[data.bestTier] += 1
+	notify(player, "🛠 +1 Gold & +1 Shadow " .. Config.Tiers[data.bestTier].name)
+end
+function adminCommands.gift(player, _data)
+	local s = live[player]
+	s.joinedAt = os.clock() - (s.giftsClaimed + 1) * Config.PlaytimeGifts.interval
+	notify(player, "🛠 Gift ready")
+end
+function adminCommands.daily(player, data)
+	data.daily.last = 0
+	notify(player, "🛠 Daily reward ready")
+end
+function adminCommands.shield(player, _data)
+	PvP.clearShield(player)
+	notify(player, "🛠 Shield removed (you can be robbed now)")
+end
+function adminCommands.tutorial(player, data)
+	data.tutorial = { step = 1, count = 0 }
+	notify(player, "🛠 Tutorial restarted")
+end
+function adminCommands.offline(player, data)
+	data.lastOnline = os.time() - 3600
+	DataService.save(player)
+	notify(player, "🛠 Rejoin now to test offline earnings (1h)")
+end
+function adminCommands.reset(player, data)
+	local fresh = DataService.defaultData()
+	for k in data do
+		data[k] = nil
+	end
+	for k, v in fresh do
+		data[k] = v
+	end
+	player:SetAttribute("PetLevel", 0)
+	notify(player, "🛠 Progress reset")
+end
+
+function actions.Admin(player: Player, cmd: any)
+	if not isAdmin(player) or type(cmd) ~= "string" or not adminCommands[cmd] then
+		return
+	end
+	adminCommands[cmd](player, DataService.get(player))
+	renderPlot(player)
+end
+
 function actions.BuyProduct(player: Player, key: any)
 	for _, product in Config.Products do
 		if product.key == key then
@@ -609,6 +725,27 @@ local function onPlayerAdded(player: Player)
 		friendBoost = 0,
 	}
 	logFunnel(player, 1, "Joined")
+	player:SetAttribute("IsAdmin", isAdmin(player))
+
+	-- 📨 Kam der Spieler über eine Einladung? Dann bekommen beide eine Belohnung
+	local okJoin, joinData = pcall(player.GetJoinData, player)
+	local refId = okJoin and joinData and joinData.ReferredByPlayerId
+	if refId and refId ~= 0 and refId ~= player.UserId then
+		local referrer = Players:GetPlayerByUserId(refId)
+		local refData = referrer and DataService.get(referrer)
+		local refSession = referrer and live[referrer]
+		local key = tostring(player.UserId)
+		if referrer and refData and refSession and not refData.invited[key] then
+			refData.invited[key] = true
+			local reward = math.max(Config.Social.inviteMinCoins * (1 + refData.rebirths), Util.totalIncome(refData) * totalMult(refData, refSession) * Config.Social.inviteIncomeSeconds)
+			refData.coins += reward
+			refData.totalCoins += reward
+			fx(referrer, "Reward")
+			notify(referrer, "📨 " .. player.DisplayName .. " joined from your invite! +" .. Util.format(reward) .. " coins", Color3.fromRGB(150, 220, 255))
+			data.coins += Config.Social.inviteMinCoins
+			task.delay(4, notify, player, "📨 Invited by " .. referrer.DisplayName .. "! +" .. Config.Social.inviteMinCoins .. " starter coins", Color3.fromRGB(150, 220, 255))
+		end
+	end
 	player:SetAttribute("PetLevel", data.upgrades.Pet)
 	live[player] = s
 
@@ -694,6 +831,7 @@ Players.PlayerRemoving:Connect(function(player)
 		end
 		s.plot.owner = nil
 		s.plot.slimes:ClearAllChildren()
+		s.plot.visual = nil
 		s.plot.signText.Text = "Free Plot"
 	end
 	live[player] = nil

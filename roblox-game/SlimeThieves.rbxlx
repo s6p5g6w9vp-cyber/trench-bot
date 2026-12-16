@@ -1,13 +1,23 @@
 <roblox version="4">
-  <Item class="ReplicatedStorage" referent="0">
+  <Item class="Lighting" referent="0">
+    <Properties>
+      <string name="Name">Lighting</string>
+      <float name="EnvironmentDiffuseScale">1</float>
+      <float name="EnvironmentSpecularScale">1</float>
+      <bool name="GlobalShadows">true</bool>
+      <float name="ShadowSoftness">0.3</float>
+      <token name="Technology">3</token>
+    </Properties>
+  </Item>
+  <Item class="ReplicatedStorage" referent="1">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
     </Properties>
-    <Item class="Folder" referent="1">
+    <Item class="Folder" referent="2">
       <Properties>
         <string name="Name">Shared</string>
       </Properties>
-      <Item class="ModuleScript" referent="2">
+      <Item class="ModuleScript" referent="3">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
@@ -109,6 +119,14 @@ Config.Products = {
 	{ key = "CoinsBig", id = 0, label = "💰💰 Coin Mountain", incomeSeconds = 5400, minCoins = 15000 },
 }
 
+-- Freunde einladen & favorisieren (Werbung innerhalb von Roblox)
+Config.Social = {
+	inviteIncomeSeconds = 300, -- Belohnung, wenn ein eingeladener Freund beitritt
+	inviteMinCoins = 1000,
+	favoriteCoins = 500, -- einmalig fürs Favorisieren (wächst mit Rebirths)
+	favoritePromptAfter = 360, -- Sekunden Spielzeit bis zur Frage
+}
+
 -- Rebirth
 Config.RebirthBaseCost = 25000
 Config.RebirthCostGrowth = 4
@@ -144,7 +162,7 @@ return Config
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="3">
+      <Item class="ModuleScript" referent="4">
         <Properties>
           <string name="Name">Util</string>
           <string name="Source"><![CDATA[--!strict
@@ -235,15 +253,15 @@ return Util
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="4">
+  <Item class="ServerScriptService" referent="5">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="5">
+    <Item class="Folder" referent="6">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="6">
+      <Item class="ModuleScript" referent="7">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[-- Speichern/Laden mit Retries, Autosave und sauberem Shutdown.
@@ -285,6 +303,8 @@ local function defaultData()
 		tutorial = { step = 1, count = 0 },
 		lastOnline = 0,
 		receipts = {},
+		invited = {}, -- UserIds (als Text) von Freunden, die über eine Einladung kamen
+		favoriteRewarded = false,
 	}
 end
 
@@ -404,7 +424,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="7">
+      <Item class="Script" referent="8">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -414,6 +434,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
 local CollectionService = game:GetService("CollectionService")
 local AnalyticsService = game:GetService("AnalyticsService")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
@@ -522,6 +543,7 @@ local function pushState(player: Player)
 		carrying = pvp.carrying,
 		carryLeft = pvp.carryLeft,
 		tutorialStep = data.tutorial.step,
+		favoriteRewarded = data.favoriteRewarded,
 		tutorialCount = data.tutorial.count,
 		plotPosition = s.plot and s.plot.base.Position or nil,
 		coins = data.coins,
@@ -554,7 +576,8 @@ local function pushState(player: Player)
 	end
 end
 
--- Grundstück: sichtbare Schleime neu aufbauen (die besten zuerst)
+-- Grundstück: sichtbare Schleime abgleichen (die besten zuerst).
+-- Nur Änderungen werden gebaut/entfernt, statt jedes Mal alles neu zu erzeugen -> weniger Netzwerk & Ruckler.
 local function renderPlot(player: Player)
 	local data = DataService.get(player)
 	local s = live[player]
@@ -562,25 +585,52 @@ local function renderPlot(player: Player)
 		return
 	end
 	local plot = s.plot
-	plot.slimes:ClearAllChildren()
+	plot.visual = plot.visual or {}
+
+	-- Gewünschte Anzahl pro Art (Stufe + Mutation), höchstens MaxVisibleSlimesPerPlot
+	local wanted: { [string]: number } = {}
+	local order: { { key: string, tier: number, mutation: string? } } = {}
 	local shown = 0
-	local half = Config.PlotSize / 2 - 4
-	-- Seltenste zuerst: Schatten, Gold, dann normale
 	local groups = { { list = data.shadow, mutation = "shadow" }, { list = data.golden, mutation = "golden" }, { list = data.slimes } }
 	for _, group in groups do
 		for tier = Config.MaxTier, 1, -1 do
-			for _ = 1, group.list[tier] do
-				if shown >= Config.MaxVisibleSlimesPerPlot then
-					break
-				end
-				shown += 1
-				local slime = World.makeSlime(tier, nil, group.mutation)
-				local x = math.random() * half * 2 - half
-				local z = math.random() * half * 2 - half
-				slime.CFrame = plot.base.CFrame * CFrame.new(x, slime.Size.Y / 2 + 0.5, z)
-				CollectionService:AddTag(slime, "Bouncy")
-				slime.Parent = plot.slimes
+			local n = math.min(group.list[tier], Config.MaxVisibleSlimesPerPlot - shown)
+			if n > 0 then
+				local key = tier .. ":" .. (group.mutation or "")
+				wanted[key] = n
+				table.insert(order, { key = key, tier = tier, mutation = group.mutation })
+				shown += n
 			end
+		end
+	end
+
+	-- Überzählige entfernen
+	for key, parts in plot.visual do
+		local keep = wanted[key] or 0
+		while #parts > keep do
+			table.remove(parts):Destroy()
+		end
+		if #parts == 0 then
+			plot.visual[key] = nil
+		end
+	end
+	-- Fehlende ergänzen
+	local half = Config.PlotSize / 2 - 4
+	for _, entry in order do
+		local parts = plot.visual[entry.key] or {}
+		plot.visual[entry.key] = parts
+		while #parts < wanted[entry.key] do
+			local slime = World.makeSlime(entry.tier, nil, entry.mutation)
+			local x = math.random() * half * 2 - half
+			local z = math.random() * half * 2 - half
+			-- Mitte frei lassen (dort steht das Nest)
+			if math.abs(x) < 6 and math.abs(z) < 6 then
+				x += 8 * (x < 0 and -1 or 1)
+			end
+			slime.CFrame = plot.base.CFrame * CFrame.new(x, slime.Size.Y / 2 + 0.5, z)
+			CollectionService:AddTag(slime, "Bouncy")
+			slime.Parent = plot.slimes
+			table.insert(parts, slime)
 		end
 	end
 	plot.signText.Text = player.DisplayName .. "'s Slime Farm\n" .. Util.format(Util.totalIncome(data) * totalMult(data, s)) .. "/s"
@@ -871,6 +921,92 @@ function actions.Gift(player: Player)
 	notify(player, "🎁 Gift: +" .. Util.format(coins) .. " coins!", Color3.fromRGB(255, 220, 80))
 end
 
+function actions.Favorited(player: Player)
+	local data = DataService.get(player)
+	if data.favoriteRewarded then
+		return
+	end
+	data.favoriteRewarded = true
+	local coins = Config.Social.favoriteCoins * (1 + data.rebirths)
+	data.coins += coins
+	data.totalCoins += coins
+	fx(player, "Reward")
+	notify(player, "⭐ Thanks for the favorite! +" .. Util.format(coins) .. " coins", Color3.fromRGB(255, 220, 80))
+end
+
+------------------------------------------------------------------------
+-- 🛠 Test-Menü: nur in Studio oder für den Besitzer des Spiels
+------------------------------------------------------------------------
+local function isAdmin(player: Player): boolean
+	if RunService:IsStudio() then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.User then
+		return player.UserId == game.CreatorId
+	end
+	local ok, rank = pcall(player.GetRankInGroup, player, game.CreatorId)
+	return ok and rank >= 254
+end
+
+local adminCommands = {}
+function adminCommands.coins(player, data)
+	local add = math.max(1e6, data.coins)
+	data.coins += add
+	notify(player, "🛠 +" .. Util.format(add) .. " coins")
+end
+function adminCommands.slime(player, data)
+	local tier = math.min(data.bestTier + 1, Config.MaxTier)
+	data.slimes[tier] += 1
+	data.bestTier = math.max(data.bestTier, tier)
+	notify(player, "🛠 +1 " .. Config.Tiers[tier].name)
+end
+function adminCommands.mutation(player, data)
+	data.golden[data.bestTier] += 1
+	data.shadow[data.bestTier] += 1
+	notify(player, "🛠 +1 Gold & +1 Shadow " .. Config.Tiers[data.bestTier].name)
+end
+function adminCommands.gift(player, _data)
+	local s = live[player]
+	s.joinedAt = os.clock() - (s.giftsClaimed + 1) * Config.PlaytimeGifts.interval
+	notify(player, "🛠 Gift ready")
+end
+function adminCommands.daily(player, data)
+	data.daily.last = 0
+	notify(player, "🛠 Daily reward ready")
+end
+function adminCommands.shield(player, _data)
+	PvP.clearShield(player)
+	notify(player, "🛠 Shield removed (you can be robbed now)")
+end
+function adminCommands.tutorial(player, data)
+	data.tutorial = { step = 1, count = 0 }
+	notify(player, "🛠 Tutorial restarted")
+end
+function adminCommands.offline(player, data)
+	data.lastOnline = os.time() - 3600
+	DataService.save(player)
+	notify(player, "🛠 Rejoin now to test offline earnings (1h)")
+end
+function adminCommands.reset(player, data)
+	local fresh = DataService.defaultData()
+	for k in data do
+		data[k] = nil
+	end
+	for k, v in fresh do
+		data[k] = v
+	end
+	player:SetAttribute("PetLevel", 0)
+	notify(player, "🛠 Progress reset")
+end
+
+function actions.Admin(player: Player, cmd: any)
+	if not isAdmin(player) or type(cmd) ~= "string" or not adminCommands[cmd] then
+		return
+	end
+	adminCommands[cmd](player, DataService.get(player))
+	renderPlot(player)
+end
+
 function actions.BuyProduct(player: Player, key: any)
 	for _, product in Config.Products do
 		if product.key == key then
@@ -1019,6 +1155,27 @@ local function onPlayerAdded(player: Player)
 		friendBoost = 0,
 	}
 	logFunnel(player, 1, "Joined")
+	player:SetAttribute("IsAdmin", isAdmin(player))
+
+	-- 📨 Kam der Spieler über eine Einladung? Dann bekommen beide eine Belohnung
+	local okJoin, joinData = pcall(player.GetJoinData, player)
+	local refId = okJoin and joinData and joinData.ReferredByPlayerId
+	if refId and refId ~= 0 and refId ~= player.UserId then
+		local referrer = Players:GetPlayerByUserId(refId)
+		local refData = referrer and DataService.get(referrer)
+		local refSession = referrer and live[referrer]
+		local key = tostring(player.UserId)
+		if referrer and refData and refSession and not refData.invited[key] then
+			refData.invited[key] = true
+			local reward = math.max(Config.Social.inviteMinCoins * (1 + refData.rebirths), Util.totalIncome(refData) * totalMult(refData, refSession) * Config.Social.inviteIncomeSeconds)
+			refData.coins += reward
+			refData.totalCoins += reward
+			fx(referrer, "Reward")
+			notify(referrer, "📨 " .. player.DisplayName .. " joined from your invite! +" .. Util.format(reward) .. " coins", Color3.fromRGB(150, 220, 255))
+			data.coins += Config.Social.inviteMinCoins
+			task.delay(4, notify, player, "📨 Invited by " .. referrer.DisplayName .. "! +" .. Config.Social.inviteMinCoins .. " starter coins", Color3.fromRGB(150, 220, 255))
+		end
+	end
 	player:SetAttribute("PetLevel", data.upgrades.Pet)
 	live[player] = s
 
@@ -1104,6 +1261,7 @@ Players.PlayerRemoving:Connect(function(player)
 		end
 		s.plot.owner = nil
 		s.plot.slimes:ClearAllChildren()
+		s.plot.visual = nil
 		s.plot.signText.Text = "Free Plot"
 	end
 	live[player] = nil
@@ -1208,7 +1366,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">PvP</string>
           <string name="Source"><![CDATA[-- Spieler gegen Spieler: Schubsen, Klauen, Schild.
@@ -1561,6 +1719,13 @@ function PvP.status(player: Player)
 	}
 end
 
+-- Nur für das Test-Menü
+function PvP.clearShield(player: Player)
+	local st = getState(player)
+	st.shieldUntil = 0
+	st.shieldReadyAt = 0
+end
+
 function PvP.isShielded(player: Player): boolean
 	return os.clock() < getState(player).shieldUntil
 end
@@ -1569,7 +1734,7 @@ return PvP
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="9">
+      <Item class="ModuleScript" referent="10">
         <Properties>
           <string name="Name">World</string>
           <string name="Source"><![CDATA[-- Baut die komplette Welt per Code: Spielfeld, Grundstücke, Spawn, Bestenliste.
@@ -1620,27 +1785,57 @@ function World.build()
 		old:Destroy()
 	end
 
-	-- Atmosphäre
-	Lighting.ClockTime = 14
-	Lighting.Brightness = 2.5
-	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 170)
+	-- Atmosphäre: warmes Nachmittagslicht, kräftige Farben, weiche Wolken
+	Lighting.ClockTime = 14.5
+	Lighting.Brightness = 3
+	Lighting.Ambient = Color3.fromRGB(70, 60, 90)
+	Lighting.OutdoorAmbient = Color3.fromRGB(160, 150, 180)
+	Lighting.ColorShift_Top = Color3.fromRGB(255, 240, 220)
 	local atmo = Instance.new("Atmosphere")
-	atmo.Density = 0.25
-	atmo.Color = Color3.fromRGB(200, 230, 255)
+	atmo.Density = 0.28
+	atmo.Offset = 0.1
+	atmo.Color = Color3.fromRGB(210, 225, 255)
+	atmo.Decay = Color3.fromRGB(200, 150, 255)
+	atmo.Glare = 0.3
+	atmo.Haze = 1.2
 	atmo.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
-	bloom.Intensity = 0.4
+	bloom.Intensity = 0.5
+	bloom.Size = 30
+	bloom.Threshold = 1.6
 	bloom.Parent = Lighting
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Saturation = 0.18
+	cc.Contrast = 0.08
+	cc.Brightness = 0.02
+	cc.Parent = Lighting
+	local rays = Instance.new("SunRaysEffect")
+	rays.Intensity = 0.06
+	rays.Spread = 0.6
+	rays.Parent = Lighting
+	pcall(function()
+		local clouds = Instance.new("Clouds")
+		clouds.Cover = 0.55
+		clouds.Density = 0.6
+		clouds.Color = Color3.fromRGB(255, 240, 255)
+		clouds.Parent = workspace.Terrain
+	end)
 
-	-- Boden
-	part({
-		Name = "Ground",
-		Size = Vector3.new(1000, 4, 1000),
-		Position = Vector3.new(0, -2, 0),
-		Color = Color3.fromRGB(110, 190, 90),
-		Material = Enum.Material.Grass,
-		Parent = root,
-	})
+	-- Boden aus Terrain-Gras (sieht deutlich besser aus als ein Part)
+	local okTerrain = pcall(function()
+		workspace.Terrain:FillBlock(CFrame.new(0, -4, 0), Vector3.new(1000, 8, 1000), Enum.Material.Grass)
+		workspace.Terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(105, 190, 85))
+	end)
+	if not okTerrain then
+		part({
+			Name = "Ground",
+			Size = Vector3.new(1000, 4, 1000),
+			Position = Vector3.new(0, -2, 0),
+			Color = Color3.fromRGB(110, 190, 90),
+			Material = Enum.Material.Grass,
+			Parent = root,
+		})
+	end
 
 	-- Schleimfeld in der Mitte
 	local field = part({
@@ -1650,9 +1845,20 @@ function World.build()
 		CFrame = CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = Color3.fromRGB(170, 120, 230),
 		Material = Enum.Material.SmoothPlastic,
+		Reflectance = 0.08,
 		Parent = root,
 	})
 	field.CanCollide = true
+	-- Leuchtender Rand ums Feld
+	part({
+		Name = "FieldRim",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.9, Config.FieldRadius * 2 + 3, Config.FieldRadius * 2 + 3),
+		CFrame = CFrame.new(0, 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(255, 120, 220),
+		Material = Enum.Material.Neon,
+		Parent = root,
+	})
 
 	-- Spawn
 	local spawn = Instance.new("SpawnLocation")
@@ -1678,7 +1884,7 @@ function World.build()
 			local h = rng:NextNumber(10, 18)
 			part({ Size = Vector3.new(2.5, h, 2.5), Position = pos + Vector3.new(0, h / 2, 0), Color = Color3.fromRGB(120, 80, 50), Material = Enum.Material.Wood, Parent = deco })
 			local leaf = rng:NextNumber(10, 16)
-			part({ Shape = Enum.PartType.Ball, Size = Vector3.one * leaf, Position = pos + Vector3.new(0, h + leaf * 0.3, 0), Color = leafColors[rng:NextInteger(1, #leafColors)], Material = Enum.Material.SmoothPlastic, Parent = deco })
+			part({ Shape = Enum.PartType.Ball, Size = Vector3.one * leaf, Position = pos + Vector3.new(0, h + leaf * 0.3, 0), Color = leafColors[rng:NextInteger(1, #leafColors)], Material = Enum.Material.LeafyGrass, Parent = deco })
 		else
 			-- Riesenpilz
 			local h = rng:NextNumber(5, 9)
@@ -1738,8 +1944,8 @@ function World.build()
 			Name = "Plot" .. i,
 			Size = Vector3.new(Config.PlotSize, 1, Config.PlotSize),
 			CFrame = CFrame.lookAt(pos, Vector3.new(0, 0.5, 0)),
-			Color = Color3.fromRGB(230, 230, 240),
-			Material = Enum.Material.SmoothPlastic,
+			Color = Color3.fromRGB(205, 160, 110),
+			Material = Enum.Material.WoodPlanks,
 			Parent = root,
 		})
 		-- Zaun-Rand
@@ -1922,19 +2128,19 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="10">
+  <Item class="StarterPlayer" referent="11">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="11">
+    <Item class="StarterPlayerScripts" referent="12">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="12">
+      <Item class="Folder" referent="13">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="LocalScript" referent="13">
+        <Item class="LocalScript" referent="14">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[-- Slime Thieves – Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
@@ -2393,20 +2599,51 @@ for _, p in CollectionService:GetTagged("Bouncy") do
 	track(p)
 end
 CollectionService:GetInstanceAddedSignal("Bouncy"):Connect(track)
+local cullDirty = false
 CollectionService:GetInstanceRemovedSignal("Bouncy"):Connect(function(p)
 	bouncy[p :: BasePart] = nil
+	cullDirty = true
 end)
+
+-- Nur Schleime in der Nähe der Kamera animieren (Liste alle 0.3s neu), alle auf einmal per BulkMoveTo
+local ANIM_RANGE = 150
+local activeParts: { BasePart } = {}
+local activeInfo = {}
+local activeCFrames: { CFrame } = {}
+local lastCull = 0
+local lastCoinText = ""
 
 RunService.RenderStepped:Connect(function(dt)
 	if state then
 		displayedCoins += (state.coins - displayedCoins) * math.min(dt * 8, 1)
-		coinsLabel.Text = "🪙 " .. Util.format(displayedCoins)
+		local txt = "🪙 " .. Util.format(displayedCoins)
+		if txt ~= lastCoinText then
+			coinsLabel.Text = txt
+			lastCoinText = txt
+		end
 	end
 	local t = os.clock()
-	for p, info in bouncy do
+	if cullDirty or t - lastCull > 0.3 then
+		lastCull = t
+		cullDirty = false
+		table.clear(activeParts)
+		table.clear(activeInfo)
+		local cam = workspace.CurrentCamera.CFrame.Position
+		for p, info in bouncy do
+			if p.Parent and (info.base.Position - cam).Magnitude < ANIM_RANGE then
+				table.insert(activeParts, p)
+				table.insert(activeInfo, info)
+			end
+		end
+	end
+	table.clear(activeCFrames)
+	for i, info in activeInfo do
 		local w = t * 4 + info.phase
 		local h = math.abs(math.sin(w)) * 1.2
-		p.CFrame = info.base * CFrame.new(0, h, 0) * CFrame.Angles(math.sin(w * 2) * 0.12, math.sin(w * 0.5) * 0.6, math.cos(w * 2) * 0.12)
+		activeCFrames[i] = info.base * CFrame.new(0, h, 0) * CFrame.Angles(math.sin(w * 2) * 0.12, math.sin(w * 0.5) * 0.6, math.cos(w * 2) * 0.12)
+	end
+	if #activeParts > 0 then
+		workspace:BulkMoveTo(activeParts, activeCFrames, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)
 
@@ -2891,6 +3128,123 @@ RunService.Heartbeat:Connect(function(dt)
 	pulseTime += dt
 	tutorialBox.BackgroundColor3 = Color3.fromRGB(255, 200 + math.floor(math.sin(pulseTime * 5) * 30), 40)
 end)
+
+------------------------------------------------------------------------
+-- 📨 Freunde einladen (offizielle Roblox-Einladung)
+------------------------------------------------------------------------
+local SocialService = game:GetService("SocialService")
+local AvatarEditorService = game:GetService("AvatarEditorService")
+
+local inviteBtn = button(gui, "📨 Invite\n+Bonus", Color3.fromRGB(80, 190, 255), function()
+	local ok, canInvite = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
+	if ok and canInvite then
+		pcall(SocialService.PromptGameInvite, SocialService, player)
+	else
+		playSound("Error")
+	end
+end)
+inviteBtn.AnchorPoint = Vector2.new(0, 0)
+inviteBtn.Position = UDim2.new(0.5, 170, 0, 8)
+inviteBtn.Size = UDim2.fromOffset(120, 56)
+
+------------------------------------------------------------------------
+-- ⭐ Favorisieren: einmal nach einigen Minuten Spielzeit fragen
+------------------------------------------------------------------------
+local favFrame = Instance.new("Frame")
+favFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+favFrame.Position = UDim2.fromScale(0.5, 0.45)
+favFrame.Size = UDim2.fromOffset(340, 170)
+favFrame.BackgroundColor3 = Color3.fromRGB(45, 30, 80)
+favFrame.Visible = false
+corner(favFrame, 18)
+stroke(favFrame, nil, 4)
+favFrame.Parent = gui
+text(favFrame, {
+	Size = UDim2.new(1, -20, 0, 70),
+	Position = UDim2.fromOffset(10, 10),
+	TextWrapped = true,
+	Text = "Enjoying Slime Thieves? ⭐\nFavorite it for free coins!",
+})
+local favYes = button(favFrame, "⭐ Favorite", Color3.fromRGB(255, 200, 40), function()
+	favFrame.Visible = false
+	pcall(AvatarEditorService.PromptSetFavorite, AvatarEditorService, game.PlaceId, Enum.AvatarItemType.Asset, true)
+end)
+favYes.Position = UDim2.fromOffset(16, 98)
+favYes.Size = UDim2.new(0.6, -20, 0, 56)
+local favNo = button(favFrame, "Later", Color3.fromRGB(110, 100, 130), function()
+	favFrame.Visible = false
+end)
+favNo.Position = UDim2.new(0.6, 4, 0, 98)
+favNo.Size = UDim2.new(0.4, -20, 0, 56)
+
+AvatarEditorService.PromptSetFavoriteCompleted:Connect(function(result)
+	if result == Enum.AvatarPromptResult.Success then
+		ActionRemote:FireServer("Favorited")
+	end
+end)
+
+task.delay(Config.Social.favoritePromptAfter, function()
+	if state and not state.favoriteRewarded and game.PlaceId ~= 0 then
+		favFrame.Visible = true
+		playSound("Coin")
+	end
+end)
+
+------------------------------------------------------------------------
+-- 🛠 Test-Menü (nur in Studio oder für den Besitzer sichtbar)
+------------------------------------------------------------------------
+local function buildAdminMenu()
+	local adminPanel = panel("🛠 Test Menu")
+	local fpsLabel = text(adminPanel.Body, { Size = UDim2.new(1, -8, 0, 30), Text = "FPS: -", TextColor3 = Color3.fromRGB(150, 255, 150) })
+	fpsLabel.LayoutOrder = 0
+	local commands = {
+		{ "coins", "💰 + lots of coins" },
+		{ "slime", "🟢 + next slime tier" },
+		{ "mutation", "✨ + Gold & Shadow slime" },
+		{ "gift", "🎁 Gift ready now" },
+		{ "daily", "📅 Daily reward ready" },
+		{ "shield", "🛡️ Remove my shield (test stealing)" },
+		{ "tutorial", "🎓 Restart tutorial" },
+		{ "offline", "💤 Test offline earnings (then rejoin)" },
+		{ "reset", "🗑️ RESET my progress" },
+	}
+	for i, c in commands do
+		local b = button(adminPanel.Body, c[2], i == #commands and Color3.fromRGB(200, 60, 60) or Color3.fromRGB(90, 90, 140), function()
+			ActionRemote:FireServer("Admin", c[1])
+		end)
+		b.LayoutOrder = i
+		b.Size = UDim2.new(1, -8, 0, 44)
+	end
+	local open = button(gui, "🛠", Color3.fromRGB(60, 60, 80), function()
+		toggle(adminPanel)
+	end)
+	open.AnchorPoint = Vector2.new(1, 0)
+	open.Position = UDim2.new(0.5, -170, 0, 8)
+	open.Size = UDim2.fromOffset(52, 52)
+
+	-- FPS-Anzeige, um Ruckler zu finden
+	local frames, since = 0, os.clock()
+	RunService.RenderStepped:Connect(function()
+		frames += 1
+		local now = os.clock()
+		if now - since >= 1 then
+			fpsLabel.Text = string.format("FPS: %d   Slimes animated: %d", frames / (now - since), #activeParts)
+			frames, since = 0, now
+		end
+	end)
+end
+
+if player:GetAttribute("IsAdmin") then
+	buildAdminMenu()
+else
+	local conn
+	conn = player:GetAttributeChangedSignal("IsAdmin"):Connect(function()
+		if player:GetAttribute("IsAdmin") then
+			conn:Disconnect()
+			buildAdminMenu()
+		end
+	end)
+end
 ]]></string>
           </Properties>
         </Item>
