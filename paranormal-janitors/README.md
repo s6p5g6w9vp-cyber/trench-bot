@@ -12,7 +12,7 @@ Ein Koop-Spiel für Roblox, in dem man als **Geister-Tatortreiniger** arbeitet: 
    - 5–7 **verfluchte Gegenstände** (Puppe, Buch, Spiegel, Spieluhr, Porträt) → 🧤 **Handschuhe** (aufheben, zur grünen Zone am Van tragen)
    - 5–8 **umgeworfene Möbel** → 🧤 **Handschuhe** (Taste halten zum Aufrichten)
    - Unsichtbare **UV-Fußspuren** führen zu Gegenständen → 🔦 **Taschenlampe** macht sie sichtbar
-3. **Der Geist** streift durchs Haus. Sieht er dich, flackert das Licht und deine **Angst** steigt. Kommt er ganz nah, gibt es einen **Schreck**. Bei 100 % Angst bist du **gelähmt**, bis ein Mitspieler dich mit der Taschenlampe anleuchtet oder dir aufhilft (allein stehst du nach 25 s wieder auf). Ab und zu schaltet er den **Strom** ab (Sicherungskasten im Flur) oder hinterlässt **neue Flecken**, wenn ihr zu langsam seid. Mit der Taschenlampe angeleuchtet verschwindet er für 10 Sekunden.
+3. **Der Geist** streift durchs Haus. Sieht er dich, flackert das Licht und deine **Angst** steigt. Kommt er ganz nah, gibt es einen **Schreck**. Bei 100 % Angst bist du **gelähmt**, bis ein Mitspieler dich mit der Taschenlampe anleuchtet oder dir aufhilft (allein stehst du nach 25 s wieder auf). Ab und zu schaltet er den **Strom** ab (Sicherungskasten im Flur) oder hinterlässt **neue Flecken**, wenn ihr zu langsam seid. Mit der Taschenlampe angeleuchtet verschwindet er für 22 Sekunden.
 4. **Ende**: bei 100 % Sauberkeit, wenn alle am Van stehen, oder wenn die Zeit abläuft. Danach kommt eine **Auswertung** (Zeit, Aufgaben, verdientes Geld). Das Haus wird geleert und neu verteilt.
 5. **Geld & Upgrades** werden gespeichert: Turbo-Mopp (3 → 1 Wischer), Mega-Staubsauger (Reichweite und Saugkraft), Laufschuhe, hellere Taschenlampe.
 

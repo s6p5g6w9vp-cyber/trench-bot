@@ -31,7 +31,7 @@ Config.ToolOrder = { "Mop", "Vacuum", "Flashlight", "Gloves" }
 
 Config.Mop = { range = 11, cooldown = 0.3 }
 Config.Vacuum = { cone = 0.7, pullSpeed = 6 }
-Config.Flashlight = { angle = 24, banishTime = 0.8 }
+Config.Flashlight = { angle = 32, banishTime = 0.5 }
 Config.CarrySlowdown = 4
 Config.InteractRange = 14 -- Abstand zu Spind/Terminal
 
@@ -65,10 +65,10 @@ Config.Ghost = {
 	chaseSpeed = 9,
 	sightRange = 45,
 	chaseTime = 6,
-	banishedFor = 10,
+	banishedFor = 22,
 	flickerCooldown = 4,
-	sabotageMin = 45,
-	sabotageMax = 75,
+	sabotageMin = 60,
+	sabotageMax = 95,
 	slowProgress = 0.06, -- weniger als 6 % Fortschritt in 60 s = "zu langsam" -> neuer Fleck
 }
 
