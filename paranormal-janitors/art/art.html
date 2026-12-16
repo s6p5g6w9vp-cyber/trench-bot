@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0718}
+svg{display:block;width:100%;height:100%}
+text{font-family:"Arial Black","DejaVu Sans",sans-serif;font-weight:900}
+</style></head><body>
+<svg id="s" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+const mode = new URLSearchParams(location.search).get('mode') || 'thumb';
+const W = mode === 'icon' ? 512 : 1920, H = mode === 'icon' ? 512 : 1080;
+const s = document.getElementById('s');
+s.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+const defs = `
+<defs>
+ <radialGradient id="sky" cx="0.7" cy="0.25" r="0.9">
+  <stop offset="0" stop-color="#4b2a86"/><stop offset="0.45" stop-color="#221040"/><stop offset="1" stop-color="#080512"/>
+ </radialGradient>
+ <radialGradient id="moon" cx="0.4" cy="0.4" r="0.6">
+  <stop offset="0" stop-color="#f4ffd8"/><stop offset="0.7" stop-color="#c8f59a"/><stop offset="1" stop-color="#8fd46a"/>
+ </radialGradient>
+ <radialGradient id="moonGlow" r="0.5"><stop offset="0" stop-color="#b9ff8a" stop-opacity="0.55"/><stop offset="1" stop-color="#b9ff8a" stop-opacity="0"/></radialGradient>
+ <linearGradient id="ghost" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#ffffff"/><stop offset="0.6" stop-color="#d9ccff"/><stop offset="1" stop-color="#9b84e8" stop-opacity="0.85"/>
+ </linearGradient>
+ <radialGradient id="ghostGlow" r="0.5"><stop offset="0" stop-color="#c7a9ff" stop-opacity="0.7"/><stop offset="1" stop-color="#c7a9ff" stop-opacity="0"/></radialGradient>
+ <linearGradient id="title" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#d9ff8a"/><stop offset="0.5" stop-color="#7cf05a"/><stop offset="1" stop-color="#2fae3a"/>
+ </linearGradient>
+ <linearGradient id="title2" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9b8ff"/>
+ </linearGradient>
+ <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#b06bff" stop-opacity="0.9"/><stop offset="1" stop-color="#b06bff" stop-opacity="0"/>
+ </linearGradient>
+ <linearGradient id="vac" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#ffd85a"/><stop offset="1" stop-color="#e08a12"/>
+ </linearGradient>
+ <linearGradient id="suit" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#3fb8ff"/><stop offset="1" stop-color="#1d6fd0"/>
+ </linearGradient>
+ <linearGradient id="slimeG" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#9dff6a"/><stop offset="1" stop-color="#3bc43c"/>
+ </linearGradient>
+ <filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>`;
+
+// Geist (Größe r, Mittelpunkt x,y), Gesicht erschrocken
+function ghost(x, y, r, tilt = 0) {
+  const w = r, h = r * 1.35;
+  let wave = '';
+  const n = 4;
+  for (let i = 0; i < n; i++) {
+    const x0 = -w + (2 * w / n) * i, x1 = x0 + w / n, x2 = x0 + 2 * w / n;
+    wave += ` Q ${x1} ${h + r * 0.35} ${x2} ${h}`;
+  }
+  return `<g transform="translate(${x} ${y}) rotate(${tilt})">
+   <circle r="${r * 1.9}" fill="url(#ghostGlow)"/>
+   <path d="M ${-w} ${h} L ${-w} 0 A ${w} ${w} 0 0 1 ${w} 0 L ${w} ${h} ${wave.replace(/Q/g, 'Q').split(' Q').reverse().join(' Q')}" fill="none"/>
+   <path d="M ${-w} 0 A ${w} ${w} 0 0 1 ${w} 0 L ${w} ${h} ${(() => { let p=''; for (let i=n-1;i>=0;i--){const xa=-w+(2*w/n)*(i+1), xm=xa-w/n, xb=xa-2*w/n; p+=` Q ${xm} ${h + (i%2? r*0.3 : -r*0.05)} ${xb} ${h}`;} return p; })()} Z"
+     fill="url(#ghost)" stroke="#1a0f33" stroke-width="${r * 0.08}" stroke-linejoin="round"/>
+   <ellipse cx="${-r * 0.36}" cy="${-r * 0.05}" rx="${r * 0.2}" ry="${r * 0.3}" fill="#1a0f33"/>
+   <ellipse cx="${r * 0.36}" cy="${-r * 0.05}" rx="${r * 0.2}" ry="${r * 0.3}" fill="#1a0f33"/>
+   <circle cx="${-r * 0.3}" cy="${-r * 0.15}" r="${r * 0.07}" fill="#fff"/>
+   <circle cx="${r * 0.42}" cy="${-r * 0.15}" r="${r * 0.07}" fill="#fff"/>
+   <ellipse cx="0" cy="${r * 0.5}" rx="${r * 0.2}" ry="${r * 0.26}" fill="#1a0f33"/>
+   <ellipse cx="${-r * 0.62}" cy="${r * 0.28}" rx="${r * 0.13}" ry="${r * 0.08}" fill="#ff9ccf" opacity="0.7"/>
+   <ellipse cx="${r * 0.62}" cy="${r * 0.28}" rx="${r * 0.13}" ry="${r * 0.08}" fill="#ff9ccf" opacity="0.7"/>
+  </g>`;
+}
+
+// Hausmeister-Figur (blockig wie ein Roblox-Avatar) mit Staubsauger
+function janitor(x, y, k, flip = false) {
+  const sx = flip ? -k : k;
+  return `<g transform="translate(${x} ${y}) scale(${sx} ${k})" stroke="#120a22" stroke-width="5" stroke-linejoin="round">
+   <!-- Beine -->
+   <rect x="-34" y="70" width="30" height="80" rx="6" fill="#244a8a"/>
+   <rect x="4" y="70" width="30" height="80" rx="6" fill="#244a8a"/>
+   <rect x="-38" y="140" width="36" height="18" rx="6" fill="#2a1d14"/>
+   <rect x="2" y="140" width="36" height="18" rx="6" fill="#2a1d14"/>
+   <!-- Körper -->
+   <rect x="-40" y="-20" width="80" height="96" rx="10" fill="url(#suit)"/>
+   <rect x="-12" y="0" width="24" height="18" rx="3" fill="#ffd85a"/>
+   <!-- Arm hinten -->
+   <rect x="-66" y="-16" width="28" height="80" rx="8" fill="url(#suit)" transform="rotate(14 -52 -16)"/>
+   <!-- Kopf -->
+   <rect x="-34" y="-86" width="68" height="64" rx="14" fill="#ffcc9a"/>
+   <path d="M -38 -70 Q 0 -112 38 -70 L 38 -78 Q 0 -122 -38 -78 Z" fill="#2fae3a"/>
+   <rect x="-42" y="-80" width="84" height="14" rx="6" fill="#2fae3a"/>
+   <rect x="20" y="-76" width="44" height="10" rx="5" fill="#2fae3a"/>
+   <ellipse cx="-12" cy="-52" rx="6" ry="9" fill="#120a22" stroke="none"/>
+   <ellipse cx="14" cy="-52" rx="6" ry="9" fill="#120a22" stroke="none"/>
+   <path d="M -12 -36 Q 2 -26 16 -36" fill="none"/>
+   <!-- Staubsauger -->
+   <rect x="-58" y="-2" width="54" height="74" rx="14" fill="url(#vac)"/>
+   <circle cx="-31" cy="22" r="10" fill="#7cf05a"/>
+   <path d="M -10 30 Q 40 60 70 10" fill="none" stroke="#3a2a55" stroke-width="12"/>
+   <path d="M -10 30 Q 40 60 70 10" fill="none" stroke="#6a5590" stroke-width="5"/>
+   <!-- Arm vorne + Düse -->
+   <rect x="38" y="-16" width="28" height="70" rx="8" fill="url(#suit)" transform="rotate(-60 52 -16)"/>
+   <rect x="62" y="-34" width="80" height="26" rx="8" fill="#8a7ab0" transform="rotate(-14 62 -34)"/>
+   <rect x="134" y="-62" width="26" height="56" rx="6" fill="#ffd85a" transform="rotate(-14 134 -62)"/>
+  </g>`;
+}
+
+function slime(x, y, rx, ry) {
+  return `<g><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#slimeG)" stroke="#145a1c" stroke-width="4"/>
+   <circle cx="${x + rx * 0.9}" cy="${y + ry * 0.3}" r="${ry * 0.45}" fill="url(#slimeG)" stroke="#145a1c" stroke-width="3"/>
+   <circle cx="${x - rx * 1.05}" cy="${y - ry * 0.1}" r="${ry * 0.3}" fill="url(#slimeG)" stroke="#145a1c" stroke-width="3"/>
+   <ellipse cx="${x - rx * 0.3}" cy="${y - ry * 0.35}" rx="${rx * 0.3}" ry="${ry * 0.18}" fill="#fff" opacity="0.5"/></g>`;
+}
+
+function house(x, y, k) {
+  // Spukhaus-Silhouette mit leuchtenden Fenstern
+  let win = '';
+  const ws = [[-120, -40], [-40, -40], [40, -40], [120, -40], [-120, 60], [120, 60], [0, -170]];
+  ws.forEach(([wx, wy], i) => {
+    const c = i === 2 ? '#b9ff8a' : (i % 3 === 0 ? '#ffcf6a' : '#3a2a5e');
+    win += `<rect x="${wx - 22}" y="${wy - 30}" width="44" height="60" rx="4" fill="${c}" stroke="#05030b" stroke-width="6"/>
+      <line x1="${wx}" y1="${wy - 30}" x2="${wx}" y2="${wy + 30}" stroke="#05030b" stroke-width="5"/>
+      <line x1="${wx - 22}" y1="${wy}" x2="${wx + 22}" y2="${wy}" stroke="#05030b" stroke-width="5"/>`;
+  });
+  return `<g transform="translate(${x} ${y}) scale(${k})">
+   <path d="M -200 140 L -200 -100 L -230 -100 L 0 -260 L 230 -100 L 200 -100 L 200 140 Z" fill="#160d2b" stroke="#05030b" stroke-width="8"/>
+   <path d="M -60 -230 L -60 -320 L -20 -320 L -20 -200" fill="#160d2b" stroke="#05030b" stroke-width="8"/>
+   <path d="M 120 -170 L 170 -230 L 200 -150" fill="#160d2b" stroke="#05030b" stroke-width="8"/>
+   ${win}
+   <path d="M -34 140 L -34 50 Q 0 20 34 50 L 34 140 Z" fill="#05030b"/>
+  </g>`;
+}
+
+function tree(x, y, k) {
+  return `<g transform="translate(${x} ${y}) scale(${k})" fill="none" stroke="#06040d" stroke-linecap="round">
+   <path d="M 0 0 L 0 -200" stroke-width="26"/>
+   <path d="M 0 -120 L -70 -200 L -110 -210" stroke-width="14"/>
+   <path d="M 0 -160 L 60 -240 L 100 -250" stroke-width="12"/>
+   <path d="M -70 -200 L -60 -260" stroke-width="8"/>
+   <path d="M 60 -240 L 50 -290" stroke-width="7"/>
+  </g>`;
+}
+
+function stars(n, w, h, seed) {
+  let out = '', a = seed;
+  const rnd = () => (a = (a * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < n; i++) out += `<circle cx="${rnd() * w}" cy="${rnd() * h * 0.6}" r="${0.6 + rnd() * 2}" fill="#fff" opacity="${0.3 + rnd() * 0.6}"/>`;
+  return out;
+}
+
+function outlined(txt, x, y, size, fill, anchor = 'middle', rot = 0) {
+  return `<g transform="rotate(${rot} ${x} ${y})">
+   <text x="${x}" y="${y + size * 0.08}" font-size="${size}" text-anchor="${anchor}" fill="#05030b" stroke="#05030b" stroke-width="${size * 0.22}" stroke-linejoin="round">${txt}</text>
+   <text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}" fill="${fill}" stroke="#05030b" stroke-width="${size * 0.12}" stroke-linejoin="round" paint-order="stroke">${txt}</text>
+  </g>`;
+}
+
+let body = defs;
+if (mode === 'thumb') {
+  body += `<rect width="${W}" height="${H}" fill="url(#sky)"/>${stars(140, W, H, 7)}
+   <circle cx="1500" cy="250" r="330" fill="url(#moonGlow)"/>
+   <circle cx="1500" cy="250" r="150" fill="url(#moon)"/>
+   <circle cx="1450" cy="210" r="22" fill="#a6dd7a" opacity="0.6"/><circle cx="1550" cy="300" r="30" fill="#a6dd7a" opacity="0.5"/>
+   ${house(1420, 760, 1.35)}
+   ${tree(240, 1000, 1.6)}${tree(1830, 1000, 1.2)}
+   <path d="M 0 900 Q 480 850 960 900 T 1920 880 L 1920 1080 L 0 1080 Z" fill="#120a20"/>
+   <path d="M 0 960 Q 600 920 1100 970 T 1920 950 L 1920 1080 L 0 1080 Z" fill="#0a0614"/>
+   ${slime(1000, 1000, 120, 26)}${slime(1650, 1030, 80, 18)}
+   <!-- Saugstrahl -->
+   <path d="M 1020 560 L 1360 420 L 1400 700 Z" fill="url(#beam)" opacity="0.55" transform="rotate(180 1200 560)"/>
+   ${ghost(1300, 470, 120, 14)}${ghost(1640, 560, 60, -10)}
+   ${janitor(860, 690, 2.3)}
+   <path d="M 1185 540 q 40 -30 80 -10 M 1170 600 q 50 -10 90 20 M 1180 480 q 30 -40 70 -40" stroke="#e6d8ff" stroke-width="8" fill="none" stroke-linecap="round" opacity="0.8"/>
+   ${outlined('PARANORMAL', 90, 240, 170, 'url(#title)', 'start', -3)}
+   ${outlined('JANITORS', 110, 410, 190, 'url(#title2)', 'start', -3)}
+   <g transform="translate(120 480) rotate(-3)">
+    <rect width="640" height="78" rx="39" fill="#ffd85a" stroke="#05030b" stroke-width="8"/>
+    <text x="320" y="54" font-size="40" text-anchor="middle" fill="#05030b">CO-OP GHOST CLEANUP!</text>
+   </g>`;
+} else {
+  body += `<rect width="${W}" height="${H}" rx="0" fill="url(#sky)"/>${stars(40, W, H, 3)}
+   <circle cx="420" cy="215" r="130" fill="url(#moonGlow)"/>
+   <circle cx="420" cy="215" r="50" fill="url(#moon)"/>
+   ${house(400, 470, 0.55)}
+   <path d="M 0 470 Q 256 450 512 470 L 512 512 L 0 512 Z" fill="#0a0614"/>
+   ${slime(330, 492, 56, 12)}
+   ${ghost(360, 290, 62, 14)}
+   ${janitor(150, 360, 0.95)}
+   ${outlined('PARANORMAL', 256, 78, 64, 'url(#title)')}
+   ${outlined('JANITORS', 256, 140, 58, 'url(#title2)')}`;
+}
+s.innerHTML = body;
+document.fonts.ready.then(() => { document.body.dataset.ready = '1'; });
+</script>
+</body></html>

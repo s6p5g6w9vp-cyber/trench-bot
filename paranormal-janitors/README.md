@@ -50,9 +50,9 @@ Wichtig:
 - **Crew**: Werkzeuge aus dem Spind, Upgrades, Laufgeschwindigkeit, Taschenlampe, Angst, Lähmung und Retten.
 - **Ghost**: Schatten-Geist (Bewegung durch Türen, Sichtprüfung, Licht flackern, Schreck, Verjagen mit der Taschenlampe, Sabotage).
 - **ToolFactory**: baut die 4 Werkzeuge aus Bauteilen (keine Toolbox-Modelle nötig).
-- **HUD** (Client): Timer, Sauberkeitsbalken, Angstbalken, Geld, Meldungen, Spind-Menü, Upgrade-Shop, Auswertung, Ablegen-Knopf.
+- **HUD** (Client): Timer, Sauberkeitsbalken, Aufgaben-Zähler, Angstbalken, Geld, Meldungen, Spind-Menü, Upgrade-Shop mit Robux-Bereich, Auswertung, Ablegen-Knopf, Einladen-Knopf, Test-Menü.
 - **Tools** (Client): Steuerung von Mopp, Staubsauger und Taschenlampe (PC und Handy), UV-Fußspuren sichtbar machen.
-- **Effects** (Client): Angst-Rand am Bildschirm, Schreck-Effekt, Lähmungs-Anzeige, Putz-Funken.
+- **Effects** (Client): Sounds und Musik, Herzschlag bei viel Angst, Angst-Rand am Bildschirm, Schreck-Effekt, Lähmungs-Anzeige, Putz-Funken.
 
 ## Sicherheit im Mehrspieler-Modus
 Der Client schickt nur **Wünsche** („ich wische diesen Fleck“). Der Server prüft jedes Mal Werkzeug, Abstand, Abklingzeit, Rundenstatus und Geld. Ausnutzen ist dadurch sehr schwer.
@@ -60,7 +60,30 @@ Der Client schickt nur **Wünsche** („ich wische diesen Fleck“). Der Server 
 ## Veröffentlichen ohne Studio
 Der GitHub-Workflow `.github/workflows/paranormal-publish.yml` prüft und baut das Spiel bei jeder Änderung. Sobald du ein zweites Erlebnis angelegt und die Secrets **`PJ_UNIVERSE_ID`** und **`PJ_PLACE_ID`** eingetragen hast, lädt er es automatisch hoch. Dafür muss der vorhandene API-Key auch für dieses Erlebnis freigegeben sein.
 
-## Noch offen / Ideen
-- **Sounds** (Schritte, Geisterflüstern, Staubsauger, Herzschlag): Sound-IDs aus dem Creator Store eintragen.
+## Extras, die schon drin sind
+- **Mehr Spieler = mehr Arbeit**: pro zusätzlichem Spieler +20 % Aufgaben (höchstens doppelt so viele).
+- **Freunde-Bonus**: +10 % Geld pro Freund auf dem Server (höchstens +30 %). Dazu gibt es oben rechts den Knopf **„👥 Invite“**.
+- **Robux**: Game Pass „2x Cash“ und zwei Geld-Pakete im Terminal. Solange keine IDs eingetragen sind, steht dort „Coming soon“.
+- **Sounds**: Schreck, Herzschlag, Mopp, Staubsauger, Türen, Strom aus, Belohnung (eingebaute Roblox-Sounds). Musik und Grusel-Hintergrund sind leer, bis du eigene IDs einträgst.
+- **Ziel-Anzeige**: Oben steht immer, was noch fehlt (🧽 Flecken, 🌀 Orbs, 📦 Gegenstände, 🪑 Möbel) und was du gerade tun sollst.
+- **Analytics**: Unter *Creator Dashboard → Analytics → Funnels* siehst du, wo Spieler aufhören (Beitreten → Werkzeug → Schicht → Aufgabe → Auswertung → Upgrade).
+- **🛠 Test-Menü**: Das gibt es nur in Studio und für dich als Ersteller (bzw. Gruppen-Rang ab 254). Damit kannst du die Runde starten, alles erledigen, die Zeit verkürzen, Geld bekommen, dich lähmen, den Strom abschalten oder den Geist holen. Siehe `TESTING.md`.
+- **Bilder**: `art/icon.png` (512×512) und `art/thumb.png` (1920×1080) zum Hochladen im Creator Hub.
+
+## ✅ Was du zu Hause noch machen musst
+1. **Erlebnis anlegen**: Creator Hub → *Create* → neues Erlebnis „Paranormal Janitors“. Lade dort `art/icon.png` und `art/thumb.png` hoch. Unter *Places → Settings* stellst du **Max Players** auf 6–8.
+2. **IDs als GitHub-Secrets** eintragen: Repo → *Settings → Secrets and variables → Actions*:
+   - `PJ_UNIVERSE_ID`: die Zahl aus der Erlebnis-URL im Creator Hub
+   - `PJ_PLACE_ID`: die Zahl in der Spiel-URL (`roblox.com/games/<Zahl>/…`)
+   - Beim vorhandenen API-Key unter *Access Permissions* dieses Erlebnis hinzufügen (Place Publishing).
+   - Den Key **niemals in den Chat oder in Dateien** kopieren, nur in die Secrets.
+3. **Einmal in Studio testen** mit `TESTING.md` (Datei → `ParanormalJanitors.rbxlx` öffnen → Play). Schick mir Screenshots vom *Output*-Fenster, falls rote Fehler auftauchen.
+4. **API-Zugriff für Speichern**: *Game Settings → Security → Enable Studio Access to API Services*.
+5. Optional **Robux**: Game Pass und 2 Developer Products anlegen (*Monetization*), dann die IDs in `Config.luau` bei `GamePasses` und `Products` eintragen.
+6. Optional **Musik**: Im Creator Store unter *Audio* nach „horror ambience“ und „spooky music“ suchen und die IDs bei `Config.Sounds.Ambience` und `LobbyMusic` als `"rbxassetid://123…"` eintragen.
+7. Auf geteilten Computern nach dem Arbeiten in Roblox Studio **abmelden**.
+
+## Ideen für später
 - Mehr Häuser (Keller, Dachboden), verschiedene Geisterarten, Schwierigkeitsstufen.
-- Game Pass „Gold-Mopp“ oder Kosmetik für den Van.
+- Kosmetik: Mopp-Skins, Van-Lackierungen, Hausmeister-Kappen.
+- Tägliche Belohnung und Ranglisten-Tafel am Van.
