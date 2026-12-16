@@ -53,6 +53,10 @@ Config.Steal = {
 	carrySpeed = 13, -- Dieb ist langsam -> kann eingeholt werden
 	timeout = 40, -- so lange hat er Zeit, zur eigenen Farm zu kommen
 	minIncomeRatio = 0.5, -- nur Spieler mit mind. 50% deines Einkommens beklaubar
+	-- Diebes-Fusion: Geklauter Schleim + gleicher Schleim zu Hause = sofortige Fusion,
+	-- mit Chance auf Gold-Mutation. Macht Klauen zur Abkürzung im Fusions-Spiel.
+	heistFusionGoldChance = 0.25,
+	heistCoinSeconds = 30, -- plus Beute: so viele Sekunden Einkommen des neuen Schleims
 }
 Config.Push = { cooldown = 1.5, range = 10, force = 70 }
 Config.Shield = { duration = 60, cooldown = 180, joinProtection = 120 }

@@ -1,4 +1,4 @@
--- Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
+-- Slime Heist – Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -658,3 +658,28 @@ if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
 		end
 	end
 end
+
+-- Diebes-Fusion: Lichtsäule über dem Dieb, für alle sichtbar
+local HeistFxRemote = remotes:WaitForChild("HeistFx") :: RemoteEvent
+HeistFxRemote.OnClientEvent:Connect(function(thief: Player, golden: boolean)
+	local hrp = thief.Character and thief.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return
+	end
+	local beam = Instance.new("Part")
+	beam.Shape = Enum.PartType.Cylinder
+	beam.Size = Vector3.new(60, 4, 4)
+	beam.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 28, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	beam.Material = Enum.Material.Neon
+	beam.Color = golden and Color3.fromRGB(255, 205, 40) or Color3.fromRGB(140, 255, 120)
+	beam.Transparency = 0.2
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.CanTouch = false
+	beam.Parent = workspace
+	TweenService:Create(beam, TweenInfo.new(1.2), { Size = Vector3.new(60, 12, 12), Transparency = 1 }):Play()
+	task.delay(1.3, function()
+		beam:Destroy()
+	end)
+end)

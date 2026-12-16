@@ -1,4 +1,4 @@
--- Hauptlogik: Fangen, Fusionieren, Einkommen, Upgrades, Rebirth, Daily, Codes, Game Passes.
+-- Slime Heist – Hauptlogik: Fangen, Fusionieren, Einkommen, Upgrades, Rebirth, Daily, Codes, Game Passes.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -28,6 +28,7 @@ local ActionRemote = remote("Action") -- Client -> Server: Aktion
 local PetCatchRemote = remote("PetCatch") -- Server -> alle Clients: Haustier hat gefangen
 local KnockRemote = remote("Knock") -- Server -> Client: du wurdest geschubst
 local PushFxRemote = remote("PushFx") -- Server -> alle Clients: Schubs-Effekt
+local HeistFxRemote = remote("HeistFx") -- Server -> alle Clients: Diebes-Fusion-Effekt
 
 -- Laufzeitdaten pro Spieler (nicht gespeichert)
 type Session = { plot: any?, double: boolean, vip: boolean, lastAction: number, lastFullWarning: number, nextPetCatch: number }
@@ -166,6 +167,7 @@ PvP.init({
 	World = World,
 	KnockRemote = KnockRemote,
 	PushFxRemote = PushFxRemote,
+	HeistFxRemote = HeistFxRemote,
 })
 
 ------------------------------------------------------------------------

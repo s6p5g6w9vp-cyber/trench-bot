@@ -87,6 +87,34 @@ local function endCarry(thief: Player, delivered: boolean, reason: string?)
 	local thiefData = ctx.DataService.get(thief)
 	local thiefSession = ctx.live[thief]
 	if delivered and thiefData and thiefSession then
+		-- ⚡ Diebes-Fusion: passender normaler Schleim zu Hause -> sofort fusionieren
+		local tier = carry.tier
+		if not carry.mutation and tier < Config.MaxTier and thiefData.slimes[tier] > 0 then
+			thiefData.slimes[tier] -= 1
+			local newTier = tier + 1
+			local golden = math.random() < Config.Steal.heistFusionGoldChance
+			if golden then
+				thiefData.golden[newTier] += 1
+			else
+				thiefData.slimes[newTier] += 1
+			end
+			if newTier > thiefData.bestTier then
+				thiefData.bestTier = newTier
+			end
+			local mult = golden and Config.Mutations[1].mult or 1
+			local loot = Config.Tiers[newTier].income * mult * Util.multiplier(thiefData, thiefSession.double) * Config.Steal.heistCoinSeconds
+			thiefData.coins += loot
+			thiefData.totalCoins += loot
+			local result = slimeName(newTier, golden and "golden" or nil)
+			ctx.notify(thief, "⚡ DIEBES-FUSION! " .. result .. " + 🪙" .. Util.format(loot), golden and Color3.fromRGB(255, 215, 60) or GREEN)
+			if carry.owner.Parent then
+				ctx.notify(carry.owner, "😡 " .. thief.DisplayName .. " hat deinen " .. name .. " geklaut! Hol ihn dir zurück!", RED)
+			end
+			ctx.HeistFxRemote:FireAllClients(thief, golden)
+			ctx.renderPlot(thief)
+			ctx.pushState(thief)
+			return
+		end
 		if Util.totalSlimes(thiefData) < Util.capacity(thiefData, thiefSession.vip) then
 			listFor(thiefData, carry.mutation)[carry.tier] += 1
 			if carry.tier > thiefData.bestTier then

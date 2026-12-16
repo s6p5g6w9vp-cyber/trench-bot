@@ -90,6 +90,20 @@ function World.build()
 	spawn.Duration = 0
 	spawn.Parent = root
 
+	-- Großer Titel über dem Spawn
+	local titleAnchor = part({
+		Name = "Title",
+		Size = Vector3.new(1, 1, 1),
+		Transparency = 1,
+		CanCollide = false,
+		Position = Vector3.new(0, 30, 0),
+		Parent = root,
+	})
+	local title = label(titleAnchor, "🦹 SLIME HEIST 🟢", UDim2.fromOffset(600, 110), Vector3.zero)
+	title.TextColor3 = Color3.fromRGB(140, 255, 120)
+	local sub = label(titleAnchor, "Fangen • Fusionieren • Klauen", UDim2.fromOffset(500, 50), Vector3.new(0, -5, 0))
+	sub.TextColor3 = Color3.fromRGB(255, 220, 80)
+
 	local wild = Instance.new("Folder")
 	wild.Name = "WildSlimes"
 	wild.Parent = root

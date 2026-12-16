@@ -1,8 +1,28 @@
-# 🟢 Schleim Fusion – Roblox Simulator
+# 🦹 Slime Heist – Roblox Simulator
+**Fangen • Fusionieren • Klauen**
 
 Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schleimfarm aus und mach Rebirths für immer höhere Multiplikatoren.
 
-## Spielablauf
+## Name und Texte für Roblox
+**Titel:** `Slime Heist 🟢` (bei Updates z. B. `[⚡ UPDATE] Slime Heist 🟢`)
+
+**Beschreibung (zum Kopieren):**
+```
+🟢 Fang wilde Schleime, fusioniere sie zu seltenen Monstern und baue die reichste Schleimfarm!
+🦹 Schleich dich an fremde Nester und klau Schleime – aber pass auf, sie können dich schubsen!
+⚡ DIEBES-FUSION: Bring einen geklauten Schleim nach Hause und er fusioniert sofort!
+✨ Finde Gold- und Schatten-Mutationen
+🐾 Dein Schleim-Haustier fängt für dich
+🌀 Rebirth für riesige Multiplikatoren
+
+🎁 Codes: RELEASE, SCHLEIM, FUSION
+
+Catch slimes, fuse them into rare monsters and steal from other players' nests! 🦹🟢
+```
+
+**Genre:** Simulation · **Altersfreigabe:** Fragebogen im Creator Hub ausfüllen (keine Gewalt, kein Blut).
+
+
 1. **Fangen**: Lauf im lila Feld in der Mitte in wilde Schleime hinein.
 2. **Fusionieren**: 2 gleiche ergeben die nächste Stufe (12 Stufen, von *Glibber* bis *Regenbogen-Gott*).
 3. **Verdienen**: Jeder Schleim auf deiner Farm bringt jede Sekunde Münzen.
@@ -13,6 +33,7 @@ Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schl
    - 👊 **Schubsen** (Taste F oder Button): stößt alle Spieler in der Nähe weg. Trägt einer gerade einen geklauten Schleim, lässt er ihn fallen und der Schleim hüpft zurück zum Besitzer.
    - 🦹 **Klauen**: Am rosa **Nest** einer fremden Farm 2 Sekunden gedrückt halten, um einen zufälligen Schleim zu klauen. Der Dieb leuchtet rot, ist langsamer und hat 40 Sekunden Zeit, zur eigenen Farm zu kommen. Der Besitzer wird sofort alarmiert.
    - 🛡️ **Schild**: schützt die eigene Farm 60 Sekunden lang (Abklingzeit 3 Minuten). Neue Spieler sind beim Beitreten 2 Minuten geschützt.
+   - ⚡ **Diebes-Fusion**: Hast du zu Hause schon einen normalen Schleim derselben Stufe, fusioniert der geklaute sofort zur nächsten Stufe. Dazu gibt es eine Beute von 30 Sekunden Einkommen und eine 25 %-Chance auf eine Gold-Mutation. Eine Lichtsäule zeigt allen den Coup.
    - Fair bleiben: Spieler mit weniger als der Hälfte deines Einkommens kannst du nicht beklauen. Mit aktivem Schild kannst du selbst nicht klauen.
 8. **Rebirth**: Fortschritt zurücksetzen und dafür dauerhaft +50 % Einkommen. Alle 3 Rebirths gibt es bessere wilde Schleime.
 
@@ -38,11 +59,11 @@ GitHub baut das Spiel und lädt es über die offizielle Roblox-Open-Cloud-Schnit
 Spielstände werden im Live-Spiel automatisch gespeichert, ohne weitere Einstellung.
 
 ## Schnellstart am PC (ohne Rojo)
-1. `SchleimFusion.rbxlx` herunterladen und mit Roblox Studio öffnen (PC oder Mac).
+1. `SlimeHeist.rbxlx` herunterladen und mit Roblox Studio öffnen (PC oder Mac).
 2. *File → Publish to Roblox*, dann in den Game Settings den API-Zugriff einschalten und das Spiel auf **Public** setzen.
 3. Fertig, ab jetzt läuft es in der Roblox-App auf jedem Handy.
 
-Die Datei wird mit `rojo build -o SchleimFusion.rbxlx` neu erzeugt, wenn sich der Code ändert.
+Die Datei wird mit `rojo build -o SlimeHeist.rbxlx` neu erzeugt, wenn sich der Code ändert.
 
 ## Installation mit Rojo (für Entwickler)
 1. [Rojo](https://rojo.space) installieren (VS-Code-Erweiterung **oder** `aftman add rojo-rbx/rojo`) und das Rojo-Plugin in Roblox Studio installieren.

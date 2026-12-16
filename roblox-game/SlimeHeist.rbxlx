@@ -65,6 +65,10 @@ Config.Steal = {
 	carrySpeed = 13, -- Dieb ist langsam -> kann eingeholt werden
 	timeout = 40, -- so lange hat er Zeit, zur eigenen Farm zu kommen
 	minIncomeRatio = 0.5, -- nur Spieler mit mind. 50% deines Einkommens beklaubar
+	-- Diebes-Fusion: Geklauter Schleim + gleicher Schleim zu Hause = sofortige Fusion,
+	-- mit Chance auf Gold-Mutation. Macht Klauen zur Abkürzung im Fusions-Spiel.
+	heistFusionGoldChance = 0.25,
+	heistCoinSeconds = 30, -- plus Beute: so viele Sekunden Einkommen des neuen Schleims
 }
 Config.Push = { cooldown = 1.5, range = 10, force = 70 }
 Config.Shield = { duration = 60, cooldown = 180, joinProtection = 120 }
@@ -364,7 +368,7 @@ return DataService
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
-          <string name="Source"><![CDATA[-- Hauptlogik: Fangen, Fusionieren, Einkommen, Upgrades, Rebirth, Daily, Codes, Game Passes.
+          <string name="Source"><![CDATA[-- Slime Heist – Hauptlogik: Fangen, Fusionieren, Einkommen, Upgrades, Rebirth, Daily, Codes, Game Passes.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -394,6 +398,7 @@ local ActionRemote = remote("Action") -- Client -> Server: Aktion
 local PetCatchRemote = remote("PetCatch") -- Server -> alle Clients: Haustier hat gefangen
 local KnockRemote = remote("Knock") -- Server -> Client: du wurdest geschubst
 local PushFxRemote = remote("PushFx") -- Server -> alle Clients: Schubs-Effekt
+local HeistFxRemote = remote("HeistFx") -- Server -> alle Clients: Diebes-Fusion-Effekt
 
 -- Laufzeitdaten pro Spieler (nicht gespeichert)
 type Session = { plot: any?, double: boolean, vip: boolean, lastAction: number, lastFullWarning: number, nextPetCatch: number }
@@ -532,6 +537,7 @@ PvP.init({
 	World = World,
 	KnockRemote = KnockRemote,
 	PushFxRemote = PushFxRemote,
+	HeistFxRemote = HeistFxRemote,
 })
 
 ------------------------------------------------------------------------
@@ -1048,6 +1054,34 @@ local function endCarry(thief: Player, delivered: boolean, reason: string?)
 	local thiefData = ctx.DataService.get(thief)
 	local thiefSession = ctx.live[thief]
 	if delivered and thiefData and thiefSession then
+		-- ⚡ Diebes-Fusion: passender normaler Schleim zu Hause -> sofort fusionieren
+		local tier = carry.tier
+		if not carry.mutation and tier < Config.MaxTier and thiefData.slimes[tier] > 0 then
+			thiefData.slimes[tier] -= 1
+			local newTier = tier + 1
+			local golden = math.random() < Config.Steal.heistFusionGoldChance
+			if golden then
+				thiefData.golden[newTier] += 1
+			else
+				thiefData.slimes[newTier] += 1
+			end
+			if newTier > thiefData.bestTier then
+				thiefData.bestTier = newTier
+			end
+			local mult = golden and Config.Mutations[1].mult or 1
+			local loot = Config.Tiers[newTier].income * mult * Util.multiplier(thiefData, thiefSession.double) * Config.Steal.heistCoinSeconds
+			thiefData.coins += loot
+			thiefData.totalCoins += loot
+			local result = slimeName(newTier, golden and "golden" or nil)
+			ctx.notify(thief, "⚡ DIEBES-FUSION! " .. result .. " + 🪙" .. Util.format(loot), golden and Color3.fromRGB(255, 215, 60) or GREEN)
+			if carry.owner.Parent then
+				ctx.notify(carry.owner, "😡 " .. thief.DisplayName .. " hat deinen " .. name .. " geklaut! Hol ihn dir zurück!", RED)
+			end
+			ctx.HeistFxRemote:FireAllClients(thief, golden)
+			ctx.renderPlot(thief)
+			ctx.pushState(thief)
+			return
+		end
 		if Util.totalSlimes(thiefData) < Util.capacity(thiefData, thiefSession.vip) then
 			listFor(thiefData, carry.mutation)[carry.tier] += 1
 			if carry.tier > thiefData.bestTier then
@@ -1381,6 +1415,20 @@ function World.build()
 	spawn.Duration = 0
 	spawn.Parent = root
 
+	-- Großer Titel über dem Spawn
+	local titleAnchor = part({
+		Name = "Title",
+		Size = Vector3.new(1, 1, 1),
+		Transparency = 1,
+		CanCollide = false,
+		Position = Vector3.new(0, 30, 0),
+		Parent = root,
+	})
+	local title = label(titleAnchor, "🦹 SLIME HEIST 🟢", UDim2.fromOffset(600, 110), Vector3.zero)
+	title.TextColor3 = Color3.fromRGB(140, 255, 120)
+	local sub = label(titleAnchor, "Fangen • Fusionieren • Klauen", UDim2.fromOffset(500, 50), Vector3.new(0, -5, 0))
+	sub.TextColor3 = Color3.fromRGB(255, 220, 80)
+
 	local wild = Instance.new("Folder")
 	wild.Name = "WildSlimes"
 	wild.Parent = root
@@ -1570,7 +1618,7 @@ return World
         <Item class="LocalScript" referent="13">
           <Properties>
             <string name="Name">Main</string>
-            <string name="Source"><![CDATA[-- Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
+            <string name="Source"><![CDATA[-- Slime Heist – Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -2230,6 +2278,31 @@ if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
 		end
 	end
 end
+
+-- Diebes-Fusion: Lichtsäule über dem Dieb, für alle sichtbar
+local HeistFxRemote = remotes:WaitForChild("HeistFx") :: RemoteEvent
+HeistFxRemote.OnClientEvent:Connect(function(thief: Player, golden: boolean)
+	local hrp = thief.Character and thief.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return
+	end
+	local beam = Instance.new("Part")
+	beam.Shape = Enum.PartType.Cylinder
+	beam.Size = Vector3.new(60, 4, 4)
+	beam.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 28, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	beam.Material = Enum.Material.Neon
+	beam.Color = golden and Color3.fromRGB(255, 205, 40) or Color3.fromRGB(140, 255, 120)
+	beam.Transparency = 0.2
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.CanTouch = false
+	beam.Parent = workspace
+	TweenService:Create(beam, TweenInfo.new(1.2), { Size = Vector3.new(60, 12, 12), Transparency = 1 }):Play()
+	task.delay(1.3, function()
+		beam:Destroy()
+	end)
+end)
 ]]></string>
           </Properties>
         </Item>
