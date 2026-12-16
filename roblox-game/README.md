@@ -3,6 +3,23 @@
 
 Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schleimfarm aus und mach Rebirths für immer höhere Multiplikatoren.
 
+## ✅ Deine Checkliste (nur du kannst das, das meiste geht am Handy)
+1. [ ] Spiel einmal veröffentlichen (Laptop, siehe unten) und die GitHub-Secrets eintragen
+2. [ ] Name „Slime Thieves“ in der Roblox-App suchen, ob er frei ist
+3. [ ] Icon `art/icon.png` und Thumbnail `art/thumb.png` hochladen, Beschreibung einfügen
+4. [ ] Creator Hub → *Localization* → automatische Übersetzung an
+5. [ ] Creator Hub → *Monetization*: Game Passes (2x Coins, VIP) und 2 Developer Products (Coin Pack, Coin Mountain) anlegen
+       und mir die IDs schicken, ich trage sie in `Config.luau` ein
+6. [ ] Mit 1–2 Freunden testen: Klauen, Schubsen, Schild
+7. [ ] Nach ein paar Tagen: Creator Hub → *Analytics* → *Onboarding Funnel* ansehen, wo neue Spieler aufhören
+
+## Bindung & Monetarisierung
+- 🎁 **Spielzeit-Geschenke**: alle 5 Minuten eins (max. 6 pro Besuch), jedes 3. ist ein Schleim
+- 💤 **Offline-Einnahmen**: 50 % des Einkommens für bis zu 2 Stunden Abwesenheit
+- 👫 **Freunde-Bonus**: +10 % Einkommen pro Freund auf dem Server (max. +50 %)
+- 💰 **Coin-Pakete** (Developer Products) mit sicherer Verbuchung: jeder Kauf zählt genau einmal, und erst nach dem Speichern wird er bestätigt
+- 📊 **Onboarding-Funnel**: Beitreten → erster Fang → 3 Fänge → erste Fusion → erstes Upgrade
+
 ## Präsentation
 - **Sprache:** Das Spiel ist auf **Englisch**. Für deutsche und andere Spieler im Creator Hub unter
   *Localization* die **automatische Übersetzung** einschalten. Dann übersetzt Roblox alle Texte automatisch.

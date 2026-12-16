@@ -81,6 +81,22 @@ Config.Sounds = {
 	Music = { id = "", pitch = 1, volume = 0.25 }, -- z. B. "rbxassetid://1234567890"
 }
 
+-- Spielzeit-Geschenke: alle 5 Minuten eins, max. 6 pro Besuch
+Config.PlaytimeGifts = { interval = 300, max = 6, incomeSeconds = 120, minCoins = 150 }
+
+-- Offline-Einnahmen: 50% des Einkommens, max. 2 Stunden
+Config.Offline = { rate = 0.5, maxHours = 2, minSeconds = 120 }
+
+-- Freunde-Bonus: +10% pro Freund auf dem Server, max. +50%
+Config.FriendBoost = { perFriend = 0.1, max = 0.5 }
+
+-- Developer Products (Robux-Käufe, beliebig oft). IDs aus dem Creator Hub, 0 = aus.
+-- Belohnung = so viele Sekunden des aktuellen Einkommens, mindestens minCoins.
+Config.Products = {
+	{ key = "CoinsSmall", id = 0, label = "💰 Coin Pack", incomeSeconds = 900, minCoins = 2000 },
+	{ key = "CoinsBig", id = 0, label = "💰💰 Coin Mountain", incomeSeconds = 5400, minCoins = 15000 },
+}
+
 -- Rebirth
 Config.RebirthBaseCost = 25000
 Config.RebirthCostGrowth = 4

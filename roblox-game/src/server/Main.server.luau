@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
 local CollectionService = game:GetService("CollectionService")
+local AnalyticsService = game:GetService("AnalyticsService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Util = require(ReplicatedStorage.Shared.Util)
@@ -32,11 +33,33 @@ local HeistFxRemote = remote("HeistFx") -- Server -> alle Clients: Diebes-Fusion
 local FxRemote = remote("Fx") -- Server -> Client(s): Sound/Effekt (art, position?, farbe?)
 
 -- Laufzeitdaten pro Spieler (nicht gespeichert)
-type Session = { plot: any?, double: boolean, vip: boolean, lastAction: number, lastFullWarning: number, nextPetCatch: number }
+type Session = {
+	plot: any?,
+	double: boolean,
+	vip: boolean,
+	lastAction: number,
+	lastFullWarning: number,
+	nextPetCatch: number,
+	joinedAt: number,
+	giftsClaimed: number,
+	friendBoost: number,
+}
 local live: { [Player]: Session } = {}
 
 local function notify(player: Player, text: string, color: Color3?)
 	NotifyRemote:FireClient(player, text, color or Color3.fromRGB(255, 255, 255))
+end
+
+-- Gesamtmultiplikator inkl. Freunde-Bonus
+local function totalMult(data: any, s: Session): number
+	return Util.multiplier(data, s.double) * (1 + s.friendBoost)
+end
+
+-- Statistik im Creator Hub (Analytics → Funnels): wo hören neue Spieler auf?
+local function logFunnel(player: Player, step: number, name: string)
+	pcall(function()
+		AnalyticsService:LogOnboardingFunnelStepEvent(player, step, name)
+	end)
 end
 
 local function fx(player: Player?, kind: string, pos: Vector3?, color: Color3?)
@@ -57,13 +80,19 @@ local function tutorialEvent(player: Player, event: string)
 	local t = data.tutorial
 	if t.step == 1 and event == "catch" then
 		t.count += 1
+		if t.count == 1 then
+			logFunnel(player, 2, "First catch")
+		end
 		if t.count >= Config.Tutorial.catchGoal then
 			t.step = 2
+			logFunnel(player, 3, "Caught 3")
 		end
 	elseif t.step == 2 and event == "fuse" then
 		t.step = 3
+		logFunnel(player, 4, "First fuse")
 	elseif t.step == 3 and event == "upgrade" then
 		t.step = TUTORIAL_DONE
+		logFunnel(player, 5, "First upgrade (done)")
 		data.coins += Config.Tutorial.reward
 		notify(player, "🎉 Tutorial done! +" .. Config.Tutorial.reward .. " coins. Now go steal some slimes! 🦹", Color3.fromRGB(255, 220, 80))
 		fx(player, "Reward")
@@ -94,8 +123,11 @@ local function pushState(player: Player)
 		upgrades = data.upgrades,
 		daily = data.daily,
 		capacity = Util.capacity(data, s.vip),
-		income = Util.totalIncome(data) * Util.multiplier(data, s.double),
-		multiplier = Util.multiplier(data, s.double),
+		income = Util.totalIncome(data) * totalMult(data, s),
+		multiplier = math.floor(totalMult(data, s) * 100 + 0.5) / 100,
+		friendBoost = s.friendBoost,
+		giftLeft = s.giftsClaimed >= Config.PlaytimeGifts.max and -1
+			or math.max(0, math.ceil((s.giftsClaimed + 1) * Config.PlaytimeGifts.interval - (os.clock() - s.joinedAt))),
 		serverTime = os.time(),
 	})
 	player:SetAttribute("PetTier", data.bestTier)
@@ -141,7 +173,7 @@ local function renderPlot(player: Player)
 			end
 		end
 	end
-	plot.signText.Text = player.DisplayName .. "'s Slime Farm\n" .. Util.format(Util.totalIncome(data) * Util.multiplier(data, s.double)) .. "/s"
+	plot.signText.Text = player.DisplayName .. "'s Slime Farm\n" .. Util.format(Util.totalIncome(data) * totalMult(data, s)) .. "/s"
 end
 
 local function addSlime(player: Player, tier: number): boolean
@@ -402,6 +434,46 @@ function actions.Shield(player: Player)
 	PvP.shield(player)
 end
 
+function actions.Gift(player: Player)
+	local data = DataService.get(player)
+	local s = live[player]
+	local cfg = Config.PlaytimeGifts
+	if s.giftsClaimed >= cfg.max then
+		return notify(player, "No more gifts this visit. Come back later!", Color3.fromRGB(255, 200, 120))
+	end
+	if os.clock() - s.joinedAt < (s.giftsClaimed + 1) * cfg.interval then
+		return notify(player, "Gift not ready yet!", Color3.fromRGB(255, 200, 120))
+	end
+	s.giftsClaimed += 1
+	-- Jedes 3. Geschenk ist ein Schleim, sonst Münzen
+	if s.giftsClaimed % 3 == 0 then
+		local tier = math.max(1, data.bestTier - 1)
+		if addSlime(player, tier) then
+			renderPlot(player)
+			fx(player, "Reward")
+			return notify(player, "🎁 Gift: a " .. Config.Tiers[tier].name .. " slime!", Color3.fromRGB(255, 220, 80))
+		end
+	end
+	local coins = math.max(cfg.minCoins * (1 + data.rebirths), Util.totalIncome(data) * totalMult(data, s) * cfg.incomeSeconds)
+	data.coins += coins
+	data.totalCoins += coins
+	fx(player, "Reward")
+	notify(player, "🎁 Gift: +" .. Util.format(coins) .. " coins!", Color3.fromRGB(255, 220, 80))
+end
+
+function actions.BuyProduct(player: Player, key: any)
+	for _, product in Config.Products do
+		if product.key == key then
+			if product.id > 0 then
+				MarketplaceService:PromptProductPurchase(player, product.id)
+			else
+				notify(player, "Coming soon!", Color3.fromRGB(255, 200, 120))
+			end
+			return
+		end
+	end
+end
+
 function actions.BuyPass(player: Player, name: any)
 	local id = Config.GamePasses[name]
 	if type(id) == "number" and id > 0 then
@@ -451,6 +523,71 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, id, p
 	pushState(player)
 end)
 
+-- Developer Products: sicher verbuchen (jeder Kauf genau einmal, erst nach dem Speichern bestätigt)
+MarketplaceService.ProcessReceipt = function(receipt)
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	local data = player and DataService.get(player)
+	local s = player and live[player]
+	if not player or not data or not s then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	if data.receipts[receipt.PurchaseId] then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	local product
+	for _, p in Config.Products do
+		if p.id == receipt.ProductId then
+			product = p
+		end
+	end
+	if not product then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local coins = math.max(product.minCoins * (1 + data.rebirths), Util.totalIncome(data) * totalMult(data, s) * product.incomeSeconds)
+	data.coins += coins
+	data.totalCoins += coins
+	data.receipts[receipt.PurchaseId] = true
+	-- Alte Quittungen begrenzen
+	local count = 0
+	for _ in data.receipts do
+		count += 1
+	end
+	if count > 50 then
+		data.receipts = { [receipt.PurchaseId] = true }
+	end
+	DataService.save(player)
+	fx(player, "Reward")
+	notify(player, "💰 +" .. Util.format(coins) .. " coins! Thank you! 💜", Color3.fromRGB(255, 150, 255))
+	pushState(player)
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+------------------------------------------------------------------------
+-- Freunde-Bonus
+------------------------------------------------------------------------
+local function updateFriendBoosts()
+	local list = Players:GetPlayers()
+	for _, p in list do
+		local s = live[p]
+		if s then
+			local friends = 0
+			for _, other in list do
+				if other ~= p then
+					local ok, isFriend = pcall(p.IsFriendsWith, p, other.UserId)
+					if ok and isFriend then
+						friends += 1
+					end
+				end
+			end
+			local boost = math.min(friends * Config.FriendBoost.perFriend, Config.FriendBoost.max)
+			if boost > s.friendBoost then
+				notify(p, "👫 Friend bonus: +" .. math.floor(boost * 100) .. "% income!", Color3.fromRGB(150, 220, 255))
+			end
+			s.friendBoost = boost
+		end
+	end
+end
+
 ------------------------------------------------------------------------
 -- Spieler beitreten / verlassen
 ------------------------------------------------------------------------
@@ -467,7 +604,11 @@ local function onPlayerAdded(player: Player)
 		lastAction = 0,
 		lastFullWarning = 0,
 		nextPetCatch = 0,
+		joinedAt = os.clock(),
+		giftsClaimed = 0,
+		friendBoost = 0,
 	}
+	logFunnel(player, 1, "Joined")
 	player:SetAttribute("PetLevel", data.upgrades.Pet)
 	live[player] = s
 
@@ -503,13 +644,29 @@ local function onPlayerAdded(player: Player)
 		end
 	end)
 	if player.Character then
-		task.spawn(function()
-			local hum = player.Character:FindFirstChildOfClass("Humanoid")
-			if hum then
-				hum.WalkSpeed = Config.Upgrades.Speed.start + data.upgrades.Speed * Config.Upgrades.Speed.step
-			end
-		end)
+		local hum = player.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.WalkSpeed = Config.Upgrades.Speed.start + data.upgrades.Speed * Config.Upgrades.Speed.step
+		end
+		player.Character:PivotTo(s.plot.base.CFrame * CFrame.new(0, 5, -Config.PlotSize / 2 + 6))
 	end
+
+	-- 💤 Offline-Einnahmen
+	if data.lastOnline > 0 then
+		local away = math.min(os.time() - data.lastOnline, Config.Offline.maxHours * 3600)
+		if away >= Config.Offline.minSeconds then
+			local earned = Util.totalIncome(data) * Util.multiplier(data, s.double) * away * Config.Offline.rate
+			if earned >= 1 then
+				data.coins += earned
+				data.totalCoins += earned
+				task.delay(2, function()
+					fx(player, "Reward")
+					notify(player, "💤 While you were away you earned " .. Util.format(earned) .. " coins!", Color3.fromRGB(255, 220, 80))
+				end)
+			end
+		end
+	end
+	task.spawn(updateFriendBoosts)
 
 	renderPlot(player)
 	pushState(player)
@@ -541,6 +698,7 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 	live[player] = nil
 	DataService.release(player)
+	task.defer(updateFriendBoosts)
 end)
 
 ------------------------------------------------------------------------
@@ -552,7 +710,7 @@ task.spawn(function()
 		for player, s in live do
 			local data = DataService.get(player)
 			if data then
-				local gain = Util.totalIncome(data) * Util.multiplier(data, s.double)
+				local gain = Util.totalIncome(data) * totalMult(data, s)
 				data.coins += gain
 				data.totalCoins += gain
 				pushState(player)

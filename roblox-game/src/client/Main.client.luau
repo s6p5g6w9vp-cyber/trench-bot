@@ -273,6 +273,13 @@ local passVip = button(shopPanel.Body, "👑 VIP: Luck + Space", Color3.fromRGB(
 end)
 passVip.LayoutOrder = 4
 passVip.Size = UDim2.new(1, -8, 0, 52)
+for i, product in Config.Products do
+	local b = button(shopPanel.Body, product.label .. " (Robux)", Color3.fromRGB(255, 190, 40), function()
+		ActionRemote:FireServer("BuyProduct", product.key)
+	end)
+	b.LayoutOrder = 4 + i
+	b.Size = UDim2.new(1, -8, 0, 52)
+end
 
 -- Sammelbuch (Index): treibt das "alle sammeln"-Gefühl
 local indexPanel = panel("📖 Slime Index")
@@ -366,7 +373,7 @@ local function refresh()
 	if not state then
 		return
 	end
-	incomeLabel.Text = "+" .. Util.format(state.income) .. "/s  (x" .. state.multiplier .. ")"
+	incomeLabel.Text = "+" .. Util.format(state.income) .. "/s  (x" .. state.multiplier .. ")" .. (state.friendBoost > 0 and "  👫" or "")
 	capLabel.Text = "Slimes: " .. Util.totalSlimes(state) .. "/" .. state.capacity
 
 	for key, b in upgradeButtons do
@@ -576,7 +583,7 @@ local actionsFrame = Instance.new("Frame")
 -- Rechts mittig: frei vom Sprung-Knopf (rechts unten) am Handy
 actionsFrame.AnchorPoint = Vector2.new(1, 0.5)
 actionsFrame.Position = UDim2.new(1, -12, 0.5, -30)
-actionsFrame.Size = UDim2.fromOffset(90, 190)
+actionsFrame.Size = UDim2.fromOffset(90, 290)
 actionsFrame.BackgroundTransparency = 1
 actionsFrame.Parent = gui
 local actionsList = Instance.new("UIListLayout")
@@ -599,6 +606,11 @@ local shieldBtn = button(actionsFrame, "🛡️\nShield", Color3.fromRGB(80, 160
 end)
 shieldBtn.LayoutOrder = 1
 shieldBtn.Size = UDim2.fromOffset(88, 88)
+local giftBtn = button(actionsFrame, "🎁\n5:00", Color3.fromRGB(120, 110, 140), function()
+	ActionRemote:FireServer("Gift")
+end)
+giftBtn.LayoutOrder = 0
+giftBtn.Size = UDim2.fromOffset(88, 88)
 local pushBtn = button(actionsFrame, "👊\nPush", Color3.fromRGB(255, 90, 90), doPush)
 pushBtn.LayoutOrder = 2
 pushBtn.Size = UDim2.fromOffset(88, 88)
@@ -635,6 +647,22 @@ local function refreshPvP()
 	else
 		shieldBtn.Text = "🛡️\nShield"
 		shieldBtn.BackgroundColor3 = Color3.fromRGB(80, 160, 255)
+	end
+	-- Spielzeit-Geschenk
+	if state.giftLeft < 0 then
+		giftBtn.Visible = false
+	elseif state.giftLeft == 0 then
+		giftBtn.Visible = true
+		giftBtn.Text = "🎁\nCLAIM!"
+		giftBtn.BackgroundColor3 = Color3.fromRGB(255, 200, 40)
+		local scale = giftBtn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+		scale.Parent = giftBtn
+		scale.Scale = 1.12
+		TweenService:Create(scale, TweenInfo.new(0.6), { Scale = 1 }):Play()
+	else
+		giftBtn.Visible = true
+		giftBtn.Text = string.format("🎁\n%d:%02d", state.giftLeft // 60, state.giftLeft % 60)
+		giftBtn.BackgroundColor3 = Color3.fromRGB(120, 110, 140)
 	end
 	carryLabel.Visible = state.carrying
 	carryLabel.Text = "🦹 Bring it to your farm! " .. state.carryLeft .. "s"
@@ -715,6 +743,13 @@ if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
 		if child:IsA("TextButton") then
 			child.Size = UDim2.new(1, 0, 1 / 6, -6)
 		end
+	end
+	-- Aktionsknöpfe rechts etwas kleiner, damit 3 Stück auch auf kleine Handys passen
+	actionsFrame.Size = UDim2.fromOffset(76, 240)
+	actionsFrame.Position = UDim2.new(1, -10, 0.5, -10)
+	actionsList.Padding = UDim.new(0, 8)
+	for _, b in { giftBtn, shieldBtn, pushBtn } do
+		b.Size = UDim2.fromOffset(72, 72)
 	end
 end
 

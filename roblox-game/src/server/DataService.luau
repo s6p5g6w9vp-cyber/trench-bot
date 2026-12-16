@@ -35,6 +35,8 @@ local function defaultData()
 		daily = { last = 0, streak = 0 },
 		codes = {},
 		tutorial = { step = 1, count = 0 },
+		lastOnline = 0,
+		receipts = {},
 	}
 end
 
@@ -89,6 +91,7 @@ function DataService.save(player: Player)
 	if not data or not store then
 		return
 	end
+	data.lastOnline = os.time()
 	retry(function()
 		store:SetAsync("p_" .. player.UserId, data, { player.UserId })
 	end)
