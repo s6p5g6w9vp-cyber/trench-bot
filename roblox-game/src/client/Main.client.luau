@@ -94,13 +94,51 @@ local function stroke(parent: Instance, color: Color3?, t: number?)
 	s.Parent = parent
 end
 
+-- Farbverlauf: oben heller, unten dunkler (wirkt mit jeder Hintergrundfarbe, auch wenn sie sich ändert)
+local function shade(parent: Instance, top: Color3?, bottom: Color3?)
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(top or Color3.new(1, 1, 1), bottom or Color3.fromRGB(150, 150, 160))
+	g.Rotation = 90
+	g.Parent = parent
+end
+
+-- Glanzstreifen oben, wie bei Bonbon-Knöpfen
+local function gloss(parent: GuiObject, radius: UDim?)
+	local f = Instance.new("Frame")
+	f.Name = "Gloss"
+	f.AnchorPoint = Vector2.new(0.5, 0)
+	f.Position = UDim2.new(0.5, 0, 0, 3)
+	f.Size = UDim2.new(1, -10, 0.45, 0)
+	f.BackgroundColor3 = Color3.new(1, 1, 1)
+	f.BorderSizePixel = 0
+	f.Active = false
+	local c = Instance.new("UICorner")
+	c.CornerRadius = radius or UDim.new(0, 10)
+	c.Parent = f
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Transparency = NumberSequence.new(0.55, 1)
+	g.Parent = f
+	f.Parent = parent
+	return f
+end
+
+local function textOutline(parent: Instance, t: number?)
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	s.Color = Color3.fromRGB(30, 20, 50)
+	s.Thickness = t or 2
+	s.Parent = parent
+end
+
 local function text(parent: Instance, props: any): TextLabel
 	local t = Instance.new("TextLabel")
 	t.BackgroundTransparency = 1
 	t.Font = FONT
 	t.TextScaled = true
 	t.TextColor3 = Color3.new(1, 1, 1)
-	t.TextStrokeTransparency = 0.3
+	t.TextStrokeTransparency = 1
+	textOutline(t)
 	for k, v in props do
 		(t :: any)[k] = v
 	end
@@ -114,11 +152,23 @@ local function button(parent: Instance, label: string, color: Color3, onClick: (
 	b.TextScaled = true
 	b.Text = label
 	b.TextColor3 = Color3.new(1, 1, 1)
-	b.TextStrokeTransparency = 0.3
+	b.TextStrokeTransparency = 1
 	b.BackgroundColor3 = color
 	b.AutoButtonColor = true
-	corner(b)
-	stroke(b)
+	corner(b, 14)
+	stroke(b, Color3.fromRGB(25, 15, 45), 3.5)
+	textOutline(b)
+	shade(b)
+	gloss(b)
+	-- leicht größer beim Drüberfahren (PC)
+	local scale = Instance.new("UIScale")
+	scale.Parent = b
+	b.MouseEnter:Connect(function()
+		TweenService:Create(scale, TweenInfo.new(0.12), { Scale = 1.06 }):Play()
+	end)
+	b.MouseLeave:Connect(function()
+		TweenService:Create(scale, TweenInfo.new(0.12), { Scale = 1 }):Play()
+	end)
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop = UDim.new(0, 6)
 	pad.PaddingBottom = UDim.new(0, 6)
@@ -151,9 +201,11 @@ local top = Instance.new("Frame")
 top.AnchorPoint = Vector2.new(0.5, 0)
 top.Position = UDim2.new(0.5, 0, 0, 8)
 top.Size = UDim2.fromOffset(320, 80)
-top.BackgroundColor3 = Color3.fromRGB(60, 40, 100)
-corner(top, 16)
-stroke(top)
+top.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+corner(top, 18)
+stroke(top, Color3.fromRGB(25, 15, 45), 4)
+shade(top, Color3.fromRGB(110, 70, 190), Color3.fromRGB(50, 30, 95))
+gloss(top, UDim.new(0, 14))
 top.Parent = gui
 
 local coinsLabel = text(top, { Size = UDim2.new(1, -16, 0.6, 0), Position = UDim2.fromOffset(8, 4), Text = "🪙 0" })
@@ -195,10 +247,19 @@ local function panel(title: string): Frame
 	f.AnchorPoint = Vector2.new(0.5, 0.5)
 	f.Position = UDim2.fromScale(0.5, 0.5)
 	f.Size = UDim2.fromOffset(380, 360)
-	f.BackgroundColor3 = Color3.fromRGB(45, 30, 80)
+	f.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	f.Visible = false
-	corner(f, 18)
-	stroke(f, nil, 4)
+	corner(f, 20)
+	stroke(f, Color3.fromRGB(25, 15, 45), 5)
+	shade(f, Color3.fromRGB(95, 60, 160), Color3.fromRGB(40, 25, 75))
+	-- Kopfzeile
+	local head = Instance.new("Frame")
+	head.Size = UDim2.new(1, 0, 0, 56)
+	head.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	head.BorderSizePixel = 0
+	corner(head, 20)
+	shade(head, Color3.fromRGB(255, 120, 200), Color3.fromRGB(170, 70, 230))
+	head.Parent = f
 	local sizeLimit = Instance.new("UISizeConstraint")
 	sizeLimit.MaxSize = Vector2.new(380, 360)
 	sizeLimit.Parent = f
@@ -698,6 +759,13 @@ giftBtn.Size = UDim2.fromOffset(88, 88)
 local pushBtn = button(actionsFrame, "👊\nPush", Color3.fromRGB(255, 90, 90), doPush)
 pushBtn.LayoutOrder = 2
 pushBtn.Size = UDim2.fromOffset(88, 88)
+for _, b in { giftBtn, shieldBtn, pushBtn } do
+	(b:FindFirstChildOfClass("UICorner") :: UICorner).CornerRadius = UDim.new(1, 0)
+	local gl = b:FindFirstChild("Gloss") :: Frame
+	gl.Size = UDim2.new(0.7, 0, 0.38, 0)
+	gl.Position = UDim2.new(0.5, 0, 0, 5);
+	(gl:FindFirstChildOfClass("UICorner") :: UICorner).CornerRadius = UDim.new(1, 0)
+end
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then

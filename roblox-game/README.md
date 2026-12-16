@@ -32,6 +32,8 @@ Bei jedem Push prüft GitHub automatisch den Code. Fehlerhafter Code wird nie ve
   *Localization* die **automatische Übersetzung** einschalten. Dann übersetzt Roblox alle Texte automatisch.
 - **Schleime** haben süße Gesichter (Augen mit Glanz, Bäckchen, Mund), wackeln, hüpfen und platzen beim Fangen in Glibber-Tropfen.
 - **Map** mit Terrain-Gras, Bäumen, Büschen, Riesenpilzen und Blumenring. In der Mitte steht die **Fusionsmaschine** (Glastank mit Schleimen, bunte Rohre; mit E werden alle Schleime fusioniert). Drei **Stände** (Upgrades, Shop, Rebirth) öffnen per E das Menü. Die 8 Farmen haben eigene Farben, einen Torbogen mit Laternen und einen Steinweg zum Feld. Am Himmel fliegen **Schleim-Heißluftballons**, über dem Feld schweben Seifenblasen.
+- **Boden**: Terrain mit echtem Gras (3D-Halme), lila Schleimwiese in der Mitte, Hügel, Berge mit Schnee am Horizont und ein See mit Sandstrand.
+- **Knöpfe**: Farbverlauf, Glanzstreifen, dicker Rand, Text mit Umriss, leichtes Vergrößern beim Drüberfahren. Die Aktionsknöpfe rechts sind rund.
 - **Licht**: Schatten (ShadowMap), Wolken, Farbkorrektur, Bloom, Sonnenstrahlen, Atmosphäre.
 - **Flüssig**: Schleime werden nur in Kameranähe und gesammelt animiert (`BulkMoveTo`). Farmen werden nur bei Änderungen angepasst, statt jedes Mal neu gebaut zu werden.
 - **Fusions-Moment:** Beim Fusionieren erscheint eine große Karte mit Lichtstrahlen, dem neuen Schleim und „⭐ NEW SLIME! ⭐“ (bei einer neuen Stufe).

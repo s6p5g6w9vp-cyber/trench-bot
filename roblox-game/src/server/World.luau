@@ -211,10 +211,44 @@ function World.build()
 		clouds.Parent = workspace.Terrain
 	end)
 
-	-- Boden aus Terrain-Gras (sieht deutlich besser aus als ein Part)
+	-- Boden aus Terrain: echtes Gras (mit 3D-Halmen), lila Schleimwiese, Hügel, Berge und ein See
 	local okTerrain = pcall(function()
-		workspace.Terrain:FillBlock(CFrame.new(0, -4, 0), Vector3.new(1000, 8, 1000), Enum.Material.Grass)
-		workspace.Terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(105, 190, 85))
+		local T = workspace.Terrain
+		T.Decoration = true
+		T:FillBlock(CFrame.new(0, -4, 0), Vector3.new(1600, 8, 1600), Enum.Material.Grass)
+		T:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(95, 185, 75))
+		-- Schleimwiese: eigenes Material, damit sie lila sein kann
+		T:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(185, 120, 235))
+		T:FillCylinder(CFrame.new(0, 0, 0), 2, Config.FieldRadius, Enum.Material.LeafyGrass)
+		-- Wege und Erde
+		T:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(150, 115, 80))
+		T:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(245, 225, 170))
+		T:SetMaterialColor(Enum.Material.Rock, Color3.fromRGB(150, 140, 170))
+		local trng = Random.new(7)
+		-- sanfte Hügel ringsum
+		for i = 1, 28 do
+			local a = (i / 28) * math.pi * 2 + trng:NextNumber(-0.1, 0.1)
+			local r = trng:NextNumber(400, 520)
+			local size = trng:NextNumber(50, 95)
+			T:FillBall(Vector3.new(math.cos(a) * r, -size * 0.45, math.sin(a) * r), size, Enum.Material.Grass)
+		end
+		-- Berge mit Schneekappen am Horizont
+		for i = 1, 14 do
+			local a = (i / 14) * math.pi * 2 + 0.2
+			local r = trng:NextNumber(640, 720)
+			local size = trng:NextNumber(110, 170)
+			local c = Vector3.new(math.cos(a) * r, -size * 0.25, math.sin(a) * r)
+			T:FillBall(c, size, Enum.Material.Rock)
+			T:FillBall(c + Vector3.new(0, size * 0.55, 0), size * 0.42, Enum.Material.Snow)
+		end
+		-- See mit Sandstrand zwischen zwei Grundstücken
+		local la = (2.5 / Config.PlotCount) * math.pi * 2
+		local lake = Vector3.new(math.cos(la), 0, math.sin(la)) * 265
+		T:FillCylinder(CFrame.new(lake + Vector3.new(0, -1, 0)), 4, 44, Enum.Material.Sand)
+		T:FillCylinder(CFrame.new(lake + Vector3.new(0, -2.5, 0)), 5, 36, Enum.Material.Water)
+		T.WaterColor = Color3.fromRGB(60, 170, 220)
+		T.WaterTransparency = 0.6
+		T.WaterWaveSize = 0.12
 	end)
 	if not okTerrain then
 		part({
@@ -227,15 +261,15 @@ function World.build()
 		})
 	end
 
-	-- Schleimfeld in der Mitte
+	-- Schleimfeld in der Mitte (unsichtbarer Boden zur Sicherheit, die Wiese ist Terrain)
 	local field = part({
 		Name = "Field",
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(1, Config.FieldRadius * 2, Config.FieldRadius * 2),
 		CFrame = CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = Color3.fromRGB(170, 120, 230),
-		Material = Enum.Material.SmoothPlastic,
-		Reflectance = 0.08,
+		Material = Enum.Material.LeafyGrass,
+		Transparency = if okTerrain then 1 else 0,
 		Parent = root,
 	})
 	field.CanCollide = true
@@ -243,8 +277,8 @@ function World.build()
 	part({
 		Name = "FieldRim",
 		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.9, Config.FieldRadius * 2 + 3, Config.FieldRadius * 2 + 3),
-		CFrame = CFrame.new(0, 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Size = Vector3.new(0.6, Config.FieldRadius * 2 + 3, Config.FieldRadius * 2 + 3),
+		CFrame = CFrame.new(0, 0.55, 0) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = Color3.fromRGB(255, 120, 220),
 		Material = Enum.Material.Neon,
 		Parent = root,
