@@ -118,6 +118,40 @@ Config.Pay = {
 
 Config.StartCash = 0
 
+-- Mehr Spieler = mehr Dreck (Faktor pro zusätzlichem Spieler, gedeckelt)
+Config.PlayerScaling = { perPlayer = 0.2, max = 2.0 }
+
+-- Mit Freunden spielen: +10 % Geld pro Freund auf dem Server (max. +30 %)
+Config.FriendBonus = { perFriend = 0.1, max = 0.3 }
+
+-- Robux: IDs aus dem Creator Hub eintragen (0 = noch nicht angelegt, Knopf zeigt "Coming soon")
+Config.GamePasses = {
+	DoubleCash = 0, -- 2x Geld nach jeder Schicht
+}
+Config.Products = {
+	{ key = "CashSmall", id = 0, cash = 500, label = "💵 Cash Bag  +$500" },
+	{ key = "CashBig", id = 0, cash = 3000, label = "💰 Cash Truck  +$3000" },
+}
+
+-- Sounds: "rbxasset://..." sind eingebaute Roblox-Sounds (immer verfügbar).
+-- Leere IDs ("") bitte im Creator Store (Audio) suchen und als "rbxassetid://123..." eintragen,
+-- z. B. "horror ambience", "ghost whisper", "jumpscare", "vacuum".
+Config.Sounds = {
+	Ambience = { id = "", volume = 0.35 }, -- Grusel-Hintergrund im Einsatz (Schleife)
+	LobbyMusic = { id = "", volume = 0.25 }, -- ruhige Musik am Van (Schleife)
+	Scare = { id = "rbxasset://sounds/swoosh.wav", volume = 1, pitch = 0.6 },
+	Heartbeat = { id = "rbxasset://sounds/action_jump_land.mp3", volume = 0.7, pitch = 0.45 },
+	Mop = { id = "rbxasset://sounds/splat.wav", volume = 0.6 },
+	Clean = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.5, pitch = 1.3 },
+	Vacuum = { id = "rbxasset://sounds/action_swim.mp3", volume = 0.5, pitch = 1.8 }, -- Schleife beim Saugen
+	Click = { id = "rbxasset://sounds/clickfast.wav", volume = 0.6 },
+	Door = { id = "rbxasset://sounds/snap.wav", volume = 0.8, pitch = 0.5 },
+	PowerOut = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.9, pitch = 0.35 },
+	Banish = { id = "rbxasset://sounds/swoosh.wav", volume = 0.9, pitch = 1.4 },
+	Reward = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.7, pitch = 1.6 },
+	Error = { id = "rbxasset://sounds/clickfast.wav", volume = 0.6, pitch = 0.5 },
+}
+
 return Config
 ]]></string>
         </Properties>
@@ -140,6 +174,8 @@ return Config
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local AnalyticsService = game:GetService("AnalyticsService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local DataService = require(script.Parent.DataService)
@@ -170,6 +206,25 @@ Crew.hrpOf = hrpOf
 local function humanoidOf(player: Player): Humanoid?
 	local char = player.Character
 	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+------------------------------------------------------------------------
+-- Analytics: Einstiegs-Trichter (Creator Hub -> Analytics -> Onboarding Funnel)
+-- 1 Beigetreten, 2 Werkzeug geholt, 3 Schicht gestartet, 4 Erste Aufgabe, 5 Schicht beendet, 6 Upgrade gekauft
+------------------------------------------------------------------------
+function Crew.funnel(player: Player, step: number, name: string)
+	local data = DataService.get(player)
+	if not data or (data.funnel or 0) >= step then
+		return
+	end
+	-- Schritte nur der Reihe nach melden
+	if step ~= (data.funnel or 0) + 1 then
+		return
+	end
+	data.funnel = step
+	pcall(function()
+		AnalyticsService:LogOnboardingFunnelStepEvent(player, step, name)
+	end)
 end
 
 ------------------------------------------------------------------------
@@ -226,6 +281,7 @@ function Crew.buy(player: Player, key: any)
 	Crew.applySpeed(player)
 	Crew.updateFlashlight(player)
 	ctx.fx(player, "Buy")
+	Crew.funnel(player, 6, "Bought upgrade")
 	ctx.notify(player, "✅ " .. up.name .. " upgraded!", Color3.fromRGB(120, 255, 160))
 	task.spawn(DataService.save, player)
 end
@@ -263,6 +319,7 @@ function Crew.takeTool(player: Player, name: any)
 		end)
 	end
 	tool.Parent = player:FindFirstChild("Backpack")
+	Crew.funnel(player, 2, "Took a tool")
 	ctx.fx(player, "Equip")
 	ctx.notify(player, Config.Tools[name].icon .. " " .. Config.Tools[name].label .. " added to your backpack!", Color3.fromRGB(150, 220, 255))
 end
@@ -565,9 +622,50 @@ function Crew.onJoin(player: Player)
 	end
 	syncData(player)
 	Crew.applySpeed(player)
+	Crew.funnel(player, 1, "Joined")
+	task.spawn(Crew.checkPasses, player)
 end
 
+------------------------------------------------------------------------
+-- Freunde-Bonus und 2x-Geld-Pass
+------------------------------------------------------------------------
+local friendCache: { [Player]: { [number]: boolean } } = {}
+function Crew.friendBonus(player: Player): number
+	friendCache[player] = friendCache[player] or {}
+	local friends = 0
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			local known = friendCache[player][other.UserId]
+			if known == nil then
+				local ok, isFriend = pcall(player.IsFriendsWith, player, other.UserId)
+				known = ok and isFriend or false
+				friendCache[player][other.UserId] = known
+			end
+			if known then
+				friends += 1
+			end
+		end
+	end
+	return math.min(friends * Config.FriendBonus.perFriend, Config.FriendBonus.max)
+end
+
+function Crew.checkPasses(player: Player)
+	local id = Config.GamePasses.DoubleCash
+	if id > 0 then
+		local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, id)
+		player:SetAttribute("DoubleCash", ok and owns or nil)
+	end
+end
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, bought)
+	if bought and passId == Config.GamePasses.DoubleCash then
+		player:SetAttribute("DoubleCash", true)
+		ctx.notify(player, "💰 2x Cash unlocked! Thank you!", Color3.fromRGB(255, 220, 120))
+	end
+end)
+
 function Crew.onLeave(player: Player)
+	friendCache[player] = nil
 	ctx.tasks.drop(player)
 	fear[player] = nil
 	frozenAt[player] = nil
@@ -617,6 +715,8 @@ local function defaultData()
 		bestClean = 0,
 		upgrades = { Mop = 0, Vacuum = 0, Speed = 0, Flashlight = 0 },
 		lastOnline = 0,
+		receipts = {},
+		funnel = 0, -- höchster bereits gemeldeter Einstiegs-Schritt (Analytics)
 	}
 end
 
@@ -1176,6 +1276,19 @@ function Ghost.start()
 	task.spawn(sabotageLoop, generation)
 end
 
+-- Test-Menü: Geist neben einen Spieler holen
+function Ghost.debugNear(player: Player)
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart
+	if not active or not hrp then
+		return
+	end
+	pos = hover(hrp.Position + hrp.CFrame.LookVector * 14)
+	path = {}
+	mode = "wander"
+	setVisible(true)
+	model:PivotTo(CFrame.new(pos))
+end
+
 function Ghost.stop()
 	active = false
 	if model then
@@ -1195,6 +1308,8 @@ return Ghost
 -- steuert die Runden (Lobby -> Einsatz 6 Min. -> Auswertung -> Reset) und prüft alle Aktionen.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local DataService = require(script.Parent.DataService)
@@ -1237,6 +1352,9 @@ end
 ------------------------------------------------------------------------
 -- Welt + Module
 ------------------------------------------------------------------------
+World.sfx = function(kind: string, pos: Vector3?)
+	fx(nil, kind, pos)
+end
 World.build()
 local context = { notify = notify, notifyAll = notifyAll, fx = fx }
 context.crew = Crew
@@ -1249,6 +1367,7 @@ Ghost.init(World, context)
 -- Runden-Zustand (für alle Clients als Attribute an ReplicatedStorage)
 ------------------------------------------------------------------------
 local state = "Lobby"
+local roundEnds = 0
 local startRequested = false
 local departRequested = false
 
@@ -1313,6 +1432,86 @@ function actions.Drop(player: Player)
 	Tasks.drop(player)
 end
 
+function actions.BuyPass(player: Player)
+	local id = Config.GamePasses.DoubleCash
+	if id > 0 then
+		MarketplaceService:PromptGamePassPurchase(player, id)
+	else
+		notify(player, "Coming soon!", Color3.fromRGB(255, 200, 120))
+	end
+end
+function actions.BuyProduct(player: Player, key: any)
+	for _, p in Config.Products do
+		if p.key == key then
+			if p.id > 0 then
+				MarketplaceService:PromptProductPurchase(player, p.id)
+			else
+				notify(player, "Coming soon!", Color3.fromRGB(255, 200, 120))
+			end
+		end
+	end
+end
+
+-- Test-Menü (nur in Studio, für den Ersteller oder Gruppen-Admins)
+local function isAdmin(player: Player): boolean
+	if RunService:IsStudio() then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.User then
+		return player.UserId == game.CreatorId
+	end
+	local ok, rank = pcall(player.GetRankInGroup, player, game.CreatorId)
+	return ok and rank >= 254
+end
+local adminCommands = {
+	start = function()
+		if state == "Lobby" then
+			startRequested = true
+		end
+	end,
+	finish = function()
+		if state == "Playing" then
+			Tasks.debugCompleteAll()
+		end
+	end,
+	time = function()
+		if state == "Playing" then
+			roundEnds = workspace:GetServerTimeNow() + 20
+			ReplicatedStorage:SetAttribute("RoundEnds", roundEnds)
+		end
+	end,
+	cash = function(player)
+		Crew.addCash(player, 1000)
+	end,
+	fear = function(player)
+		Crew.freeze(player)
+	end,
+	power = function()
+		World.setPower(false)
+		fx(nil, "PowerOut")
+	end,
+	ghost = function(player)
+		Ghost.debugNear(player)
+	end,
+	reset = function(player)
+		local data = DataService.get(player)
+		if data then
+			data.cash = 0
+			for k in data.upgrades do
+				data.upgrades[k] = 0
+			end
+			Crew.syncData(player)
+			Crew.applySpeed(player)
+		end
+	end,
+}
+function actions.Admin(player: Player, cmd: any)
+	if type(cmd) == "string" and adminCommands[cmd] and isAdmin(player) then
+		adminCommands[cmd](player)
+		notify(player, "🛠 " .. cmd, Color3.fromRGB(200, 200, 255))
+	end
+end
+
 -- Aktionen, die oft kommen dürfen (gedrückt halten / zielen)
 local frequent = { Vacuum = true, FlashAim = true, Mop = true }
 
@@ -1333,9 +1532,53 @@ end)
 ------------------------------------------------------------------------
 -- Spieler
 ------------------------------------------------------------------------
-Players.PlayerAdded:Connect(Crew.onJoin)
+-- Robux-Käufe (Geld-Pakete). Doppelte Gutschrift wird über data.receipts verhindert.
+MarketplaceService.ProcessReceipt = function(info)
+	local player = Players:GetPlayerByUserId(info.PlayerId)
+	local data = player and DataService.get(player)
+	if not player or not data then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local key = tostring(info.PurchaseId)
+	if data.receipts[key] then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	for _, p in Config.Products do
+		if p.id > 0 and p.id == info.ProductId then
+			Crew.addCash(player, p.cash)
+			data.receipts[key] = os.time()
+			-- alte Belege begrenzen
+			local n = 0
+			for _ in data.receipts do
+				n += 1
+			end
+			if n > 50 then
+				for k, t in data.receipts do
+					if os.time() - t > 86400 * 30 then
+						data.receipts[k] = nil
+					end
+				end
+			end
+			local ok = pcall(DataService.save, player)
+			if not ok then
+				return Enum.ProductPurchaseDecision.NotProcessedYet
+			end
+			notify(player, "💵 +$" .. p.cash .. " – thank you!", Color3.fromRGB(130, 255, 150))
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+	end
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+local function onJoin(p: Player)
+	if isAdmin(p) then
+		p:SetAttribute("IsAdmin", true)
+	end
+	Crew.onJoin(p)
+end
+Players.PlayerAdded:Connect(onJoin)
 for _, p in Players:GetPlayers() do
-	task.spawn(Crew.onJoin, p)
+	task.spawn(onJoin, p)
 end
 Players.PlayerRemoving:Connect(function(p)
 	lastAction[p] = nil
@@ -1374,13 +1617,16 @@ local function payout(reason: string, timeUsed: number, timeLeft: number)
 	for _, player in Players:GetPlayers() do
 		local personalTasks = Tasks.personal[player] or 0
 		local personal = personalTasks * Config.Pay.personalPerTask + (Crew.bonus[player] or 0)
-		local earned = team + personal
+		local friend = Crew.friendBonus(player)
+		local mult = (1 + friend) * (player:GetAttribute("DoubleCash") and 2 or 1)
+		local earned = math.floor((team + personal) * mult)
 		Crew.addCash(player, earned)
 		local data = DataService.get(player)
 		if data then
 			data.rounds += 1
 			data.bestClean = math.max(data.bestClean, clean)
 		end
+		Crew.funnel(player, 5, "Finished a shift")
 		ResultsRemote:FireClient(player, {
 			reason = reason,
 			timeUsed = math.floor(timeUsed),
@@ -1391,6 +1637,8 @@ local function payout(reason: string, timeUsed: number, timeLeft: number)
 			personalTasks = personalTasks,
 			team = team,
 			personal = personal,
+			friendBonus = math.floor(friend * 100),
+			double = player:GetAttribute("DoubleCash") == true,
 			earned = earned,
 			cash = data and math.floor(data.cash) or 0,
 		})
@@ -1422,11 +1670,15 @@ task.spawn(function()
 
 		-- EINSATZ
 		World.resetHouse()
-		Tasks.spawnAll()
+		local scale = math.min(1 + (#Players:GetPlayers() - 1) * Config.PlayerScaling.perPlayer, Config.PlayerScaling.max)
+		Tasks.spawnAll(scale)
 		departRequested = false
 		local started = workspace:GetServerTimeNow()
-		local roundEnds = started + Config.RoundTime
+		roundEnds = started + Config.RoundTime
 		setState("Playing", roundEnds)
+		for _, p in Players:GetPlayers() do
+			Crew.funnel(p, 3, "Started a shift")
+		end
 		notifyAll("🧹 Shift started! Clean the haunted house before time runs out. Watch out for the ghost...", Color3.fromRGB(150, 255, 170))
 		fx(nil, "RoundStart")
 		task.delay(4, function()
@@ -1550,12 +1802,16 @@ local function publish()
 	ReplicatedStorage:SetAttribute("TasksDone", d)
 	ReplicatedStorage:SetAttribute("TasksTotal", t)
 	ReplicatedStorage:SetAttribute("Clean", Tasks.cleanliness())
+	for k, v in total do
+		ReplicatedStorage:SetAttribute("Left_" .. k, v - done[k])
+	end
 end
 
 local function complete(kind: string, player: Player?, pos: Vector3?)
 	done[kind] += 1
 	if player then
 		Tasks.personal[player] = (Tasks.personal[player] or 0) + 1
+		ctx.crew.funnel(player, 4, "First task done")
 	end
 	if pos then
 		ctx.fx(nil, "Clean", pos)
@@ -2104,24 +2360,60 @@ end
 ------------------------------------------------------------------------
 -- Rundenstart / -ende
 ------------------------------------------------------------------------
-function Tasks.spawnAll()
+-- scale: mehr Spieler = mehr Aufgaben (1 = Standard)
+function Tasks.spawnAll(scale: number?)
 	Tasks.clear()
+	local k = scale or 1
 	local c = Config.Counts
-	for _ = 1, math.random(c.Stain[1], c.Stain[2]) do
+	local function n(range): number
+		return math.max(1, math.floor(math.random(range[1], range[2]) * k + 0.5))
+	end
+	for _ = 1, n(c.Stain) do
 		Tasks.spawnStain(nil)
 	end
-	for _ = 1, math.random(c.Orb[1], c.Orb[2]) do
+	for _ = 1, n(c.Orb) do
 		spawnOrb()
 	end
 	local defs = table.clone(CURSED)
-	for i = 1, math.random(c.Cursed[1], c.Cursed[2]) do
+	for i = 1, n(c.Cursed) do
 		spawnCursed(defs[(i - 1) % #defs + 1])
 	end
 	-- Möbel zufällig auswählen
 	local pool = table.clone(World.tippables)
-	for _ = 1, math.min(math.random(c.Furniture[1], c.Furniture[2]), #pool) do
+	for _ = 1, math.min(n(c.Furniture), #pool) do
 		local e = table.remove(pool, math.random(1, #pool))
 		tip(e)
+	end
+	publish()
+end
+
+-- Test-Menü: alle Aufgaben sofort erledigen
+function Tasks.debugCompleteAll()
+	for _, st in table.clone(stains) do
+		st:Destroy()
+	end
+	table.clear(stains)
+	for _, o in table.clone(orbs) do
+		o:Destroy()
+	end
+	table.clear(orbs)
+	for player in carried do
+		player:SetAttribute("Carrying", nil)
+		ctx.crew.applySpeed(player)
+	end
+	table.clear(carried)
+	for _, c in folder:GetChildren() do
+		if c:GetAttribute("Kind") == "Cursed" then
+			c:Destroy()
+		end
+	end
+	for _, r in tipped do
+		r.prompt:Destroy()
+		r.entry.model:PivotTo(r.entry.upright)
+	end
+	table.clear(tipped)
+	for kind in total do
+		done[kind] = total[kind]
 	end
 	publish()
 end
@@ -2371,6 +2663,8 @@ end
 -- Türen, Lichtschalter, Lampen
 ------------------------------------------------------------------------
 World.doors = {}
+-- Wird von Main gesetzt: spielt einen Effekt/Sound für alle (art, position)
+World.sfx = function(_kind: string, _pos: Vector3?) end
 World.rooms = {}
 World.power = true
 
@@ -2404,9 +2698,13 @@ local function makeDoor(parent: Instance, cf0: CFrame, at: number, color: Color3
 	local pp = prompt(door, "Open", "Door", 0, 8)
 	local d = { part = door, closedCF = closed, openCF = open, isOpen = false, prompt = pp }
 	local function set(isOpen: boolean)
+		local changed = d.isOpen ~= isOpen
 		d.isOpen = isOpen
 		pp.ActionText = isOpen and "Close" or "Open"
 		TweenService:Create(door, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { CFrame = isOpen and open or closed }):Play()
+		if changed then
+			World.sfx("Door", door.Position)
+		end
 	end
 	d.set = set
 	pp.Triggered:Connect(function()
@@ -2507,6 +2805,7 @@ local function makeSwitch(room, cf0: CFrame, at: number)
 	local pp = prompt(plate, "Light", room.name, 0, 8)
 	pp.Triggered:Connect(function()
 		World.setRoomLight(room, not room.lightOn)
+		World.sfx("Click", plate.Position)
 	end)
 end
 
@@ -2988,6 +3287,7 @@ function World.buildHouse(root: Instance)
 	World.fuse = { part = box, led = led, prompt = fp }
 	fp.Triggered:Connect(function()
 		World.setPower(true)
+		World.sfx("PowerOn", box.Position)
 	end)
 
 	buildFurniture(house)
@@ -3052,11 +3352,97 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
+local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local player = Players.LocalPlayer
 local FxRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Fx") :: RemoteEvent
+
+------------------------------------------------------------------------
+-- Sounds
+------------------------------------------------------------------------
+local soundCache: { [string]: Sound } = {}
+local function playSound(name: string, pos: Vector3?, pitchMul: number?)
+	local cfg = Config.Sounds[name]
+	if not cfg or cfg.id == "" then
+		return
+	end
+	local pitch = (cfg.pitch or 1) * (pitchMul or 1) * (0.94 + math.random() * 0.12)
+	if pos then
+		local holder = Instance.new("Part")
+		holder.Anchored = true
+		holder.CanCollide = false
+		holder.CanQuery = false
+		holder.CanTouch = false
+		holder.Transparency = 1
+		holder.Size = Vector3.one
+		holder.Position = pos
+		local snd = Instance.new("Sound")
+		snd.SoundId = cfg.id
+		snd.Volume = cfg.volume
+		snd.PlaybackSpeed = pitch
+		snd.RollOffMaxDistance = 90
+		snd.Parent = holder
+		holder.Parent = workspace
+		snd:Play()
+		Debris:AddItem(holder, 4)
+		return
+	end
+	local snd = soundCache[name]
+	if not snd then
+		snd = Instance.new("Sound")
+		snd.SoundId = cfg.id
+		snd.Volume = cfg.volume
+		snd.Parent = SoundService
+		soundCache[name] = snd
+	end
+	snd.PlaybackSpeed = pitch
+	SoundService:PlayLocalSound(snd)
+end
+
+-- Hintergrund: Grusel-Atmosphäre im Einsatz, ruhige Musik am Van
+local function loop(name: string): Sound?
+	local cfg = Config.Sounds[name]
+	if not cfg or cfg.id == "" then
+		return nil
+	end
+	local s = Instance.new("Sound")
+	s.SoundId = cfg.id
+	s.Volume = 0
+	s.Looped = true
+	s.Parent = SoundService
+	s:Play()
+	return s
+end
+local ambience = loop("Ambience")
+local lobbyMusic = loop("LobbyMusic")
+local function updateMusic()
+	local playing = ReplicatedStorage:GetAttribute("RoundState") == "Playing"
+	if ambience then
+		TweenService:Create(ambience, TweenInfo.new(2), { Volume = playing and Config.Sounds.Ambience.volume or 0 }):Play()
+	end
+	if lobbyMusic then
+		TweenService:Create(lobbyMusic, TweenInfo.new(2), { Volume = playing and 0 or Config.Sounds.LobbyMusic.volume }):Play()
+	end
+end
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(updateMusic)
+updateMusic()
+
+-- Herzschlag bei viel Angst ("bumm-bumm", schneller je mehr Angst)
+task.spawn(function()
+	while true do
+		local fear = player:GetAttribute("Fear") or 0
+		if fear > 55 or player:GetAttribute("Frozen") then
+			playSound("Heartbeat")
+			task.wait(0.2)
+			playSound("Heartbeat", nil, 1.15)
+			task.wait(1.1 - math.clamp((fear - 55) / 45, 0, 1) * 0.6)
+		else
+			task.wait(0.3)
+		end
+	end
+end)
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "JanitorFX"
@@ -3208,7 +3594,28 @@ scareFace.ZIndex = 21
 scareFace.Visible = false
 scareFace.Parent = gui
 
+local SOUND_FOR = {
+	Scare = "Scare",
+	Frozen = "Scare",
+	Rescued = "Reward",
+	Clean = "Clean",
+	Mop = "Mop",
+	Banish = "Banish",
+	PowerOut = "PowerOut",
+	PowerOn = "Reward",
+	Flicker = "Click",
+	RoundStart = "Reward",
+	Buy = "Reward",
+	Equip = "Click",
+	Error = "Error",
+	Click = "Click",
+	Door = "Door",
+}
+
 FxRemote.OnClientEvent:Connect(function(kind: string, pos: Vector3?)
+	if SOUND_FOR[kind] then
+		playSound(SOUND_FOR[kind], pos, kind == "Frozen" and 0.6 or nil)
+	end
 	if kind == "Scare" then
 		scareFace.Visible = true
 		scareFace.Size = UDim2.fromScale(0.1, 0.1)
@@ -3263,6 +3670,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local SocialService = game:GetService("SocialService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
@@ -3411,13 +3819,15 @@ gui.Parent = player:WaitForChild("PlayerGui")
 ------------------------------------------------------------------------
 -- Oben Mitte: Runde, Timer, Sauberkeit
 ------------------------------------------------------------------------
-local top = panelFrame(gui, UDim2.fromOffset(360, 92), UDim2.new(0.5, 0, 0, 6), Vector2.new(0.5, 0))
+local top = panelFrame(gui, UDim2.fromOffset(360, 118), UDim2.new(0.5, 0, 0, 6), Vector2.new(0.5, 0))
 local stateLabel = text(top, { Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, 4), Text = "LOBBY", TextColor3 = Color3.fromRGB(200, 200, 230) })
 local timerLabel = text(top, { Size = UDim2.new(1, -16, 0, 34), Position = UDim2.fromOffset(8, 24), Text = "0:00", Font = TITLE, TextColor3 = SLIME })
 local _, cleanFill = bar(top, UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 62), SLIME)
 local cleanLabel = text(cleanFill.Parent :: Frame, { Size = UDim2.fromScale(1, 1), Text = "Clean 0%", ZIndex = 3 })
 
-local powerLabel = text(gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 104), Size = UDim2.fromOffset(460, 26), Text = "", TextColor3 = Color3.fromRGB(255, 220, 90) })
+-- Offene Aufgaben je Art
+local trackerLabel = text(top, { Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, 90), Text = "", TextColor3 = Color3.fromRGB(220, 220, 240) })
+local powerLabel = text(gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 130), Size = UDim2.fromOffset(460, 26), Text = "", TextColor3 = Color3.fromRGB(255, 220, 90) })
 
 ------------------------------------------------------------------------
 -- Links oben: Angst-Anzeige
@@ -3432,12 +3842,23 @@ local _, fearFill = bar(fearPanel, UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8,
 local cashPanel = panelFrame(gui, UDim2.fromOffset(150, 46), UDim2.new(1, -10, 0, 8), Vector2.new(1, 0))
 local cashLabel = text(cashPanel, { Size = UDim2.new(1, -12, 1, -8), Position = UDim2.fromOffset(6, 4), Text = "$0", TextColor3 = Color3.fromRGB(130, 255, 150) })
 
+-- Freunde einladen (mehr Spieler = mehr Spaß und +Geld-Bonus)
+local inviteBtn = button(gui, "👥 Invite +10%", Color3.fromRGB(80, 120, 230), function()
+	local ok, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
+	if ok and can then
+		pcall(SocialService.PromptGameInvite, SocialService, player)
+	end
+end)
+inviteBtn.Size = UDim2.fromOffset(150, 38)
+inviteBtn.AnchorPoint = Vector2.new(1, 0)
+inviteBtn.Position = UDim2.new(1, -10, 0, 60)
+
 ------------------------------------------------------------------------
 -- Meldungen
 ------------------------------------------------------------------------
 local toasts = Instance.new("Frame")
 toasts.AnchorPoint = Vector2.new(0.5, 0)
-toasts.Position = UDim2.new(0.5, 0, 0, 134)
+toasts.Position = UDim2.new(0.5, 0, 0, 160)
 toasts.Size = UDim2.fromOffset(520, 220)
 toasts.BackgroundTransparency = 1
 toasts.Parent = gui
@@ -3569,6 +3990,20 @@ for i, key in Config.UpgradeOrder do
 	b.Size = UDim2.new(1, -8, 0, 64)
 	shopButtons[key] = { button = b, up = up }
 end
+-- Robux-Bereich
+text(shopBody, { Size = UDim2.new(1, -8, 0, 30), Text = "⭐ Support the crew", TextColor3 = Color3.fromRGB(255, 220, 120), LayoutOrder = 100 })
+local passBtn = button(shopBody, "💰 2x Cash forever (Game Pass)", Color3.fromRGB(200, 150, 40), function()
+	ActionRemote:FireServer("BuyPass")
+end)
+passBtn.LayoutOrder = 101
+passBtn.Size = UDim2.new(1, -8, 0, 46)
+for i, p in Config.Products do
+	local b = button(shopBody, p.label, Color3.fromRGB(60, 150, 90), function()
+		ActionRemote:FireServer("BuyProduct", p.key)
+	end)
+	b.LayoutOrder = 101 + i
+	b.Size = UDim2.new(1, -8, 0, 46)
+end
 local function refreshShop()
 	local cash = player:GetAttribute("Cash") or 0
 	for key, e in shopButtons do
@@ -3617,6 +4052,12 @@ ResultsRemote.OnClientEvent:Connect(function(r)
 	table.insert(lines, "")
 	table.insert(lines, "Your tasks: " .. r.personalTasks)
 	table.insert(lines, "Team pay: $" .. r.team .. "   Your bonus: $" .. r.personal)
+	if (r.friendBonus or 0) > 0 then
+		table.insert(lines, "👥 Friends bonus: +" .. r.friendBonus .. "%")
+	end
+	if r.double then
+		table.insert(lines, "💰 2x Cash pass active")
+	end
 	table.insert(lines, '<font color="#82ff96"><b>Earned: $' .. r.earned .. "</b></font>   (total $" .. r.cash .. ")")
 	resultsText.Text = table.concat(lines, "\n")
 	open(resultsWin)
@@ -3624,6 +4065,40 @@ ResultsRemote.OnClientEvent:Connect(function(r)
 		resultsWin.Visible = false
 	end)
 end)
+
+-- Test-Menü (nur für Admins / in Studio sichtbar)
+local adminWin, adminBody = window("🛠 Test Menu", 380, 460)
+local adminCmds = {
+	{ "start", "▶ Start shift now" },
+	{ "finish", "✨ Complete all tasks" },
+	{ "time", "⏱ 20 seconds left" },
+	{ "cash", "💵 +$1000" },
+	{ "fear", "😱 Freeze me (test rescue)" },
+	{ "power", "⚡ Power outage" },
+	{ "ghost", "👻 Ghost to me" },
+	{ "reset", "🗑 Reset my cash + upgrades" },
+}
+for i, c in adminCmds do
+	local b = button(adminBody, c[2], Color3.fromRGB(90, 90, 160), function()
+		ActionRemote:FireServer("Admin", c[1])
+	end)
+	b.LayoutOrder = i
+	b.Size = UDim2.new(1, -8, 0, 42)
+end
+local adminBtn = button(gui, "🛠", Color3.fromRGB(90, 90, 160), function()
+	if adminWin.Visible then
+		adminWin.Visible = false
+	else
+		open(adminWin)
+	end
+end)
+adminBtn.Size = UDim2.fromOffset(46, 46)
+adminBtn.Position = UDim2.fromOffset(10, 74)
+local function updateAdmin()
+	adminBtn.Visible = player:GetAttribute("IsAdmin") == true
+end
+updateAdmin()
+player:GetAttributeChangedSignal("IsAdmin"):Connect(updateAdmin)
 
 -- Taste G: ablegen
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -3640,6 +4115,7 @@ end)
 ------------------------------------------------------------------------
 local shownFear = 0
 RunService.RenderStepped:Connect(function(dt)
+	local char = player.Character
 	local now = workspace:GetServerTimeNow()
 	local st = ReplicatedStorage:GetAttribute("RoundState") or "Lobby"
 	local ends = ReplicatedStorage:GetAttribute("RoundEnds") or now
@@ -3670,8 +4146,34 @@ RunService.RenderStepped:Connect(function(dt)
 
 	cashLabel.Text = "$" .. tostring(player:GetAttribute("Cash") or 0)
 
+	if st == "Playing" then
+		local parts = {}
+		for _, k in { { "Stain", "🧽" }, { "Orb", "🌀" }, { "Cursed", "📦" }, { "Furniture", "🪑" } } do
+			table.insert(parts, k[2] .. " " .. tostring(ReplicatedStorage:GetAttribute("Left_" .. k[1]) or 0))
+		end
+		trackerLabel.Text = "Left:  " .. table.concat(parts, "    ")
+	else
+		trackerLabel.Text = ""
+	end
+
+	-- Ziel-Hinweis: was soll ich gerade tun?
 	local power = ReplicatedStorage:GetAttribute("Power")
-	powerLabel.Text = (st == "Playing" and power == false) and "⚡ POWER OUT – fix the fuse box in the hallway!" or ""
+	local hint = ""
+	if st == "Playing" and power == false then
+		hint = "⚡ POWER OUT – fix the fuse box in the hallway!"
+	elseif st == "Playing" and clean >= 100 then
+		hint = "🚐 Spotless! Everyone back to the van!"
+	elseif st == "Lobby" then
+		local count = 0
+		local bp = player:FindFirstChild("Backpack")
+		for _, key in Config.ToolOrder do
+			if (bp and bp:FindFirstChild(key)) or (char and char:FindFirstChild(key)) then
+				count += 1
+			end
+		end
+		hint = count < #Config.ToolOrder and "🧰 Grab your tools at the blue LOCKER" or "▶ Press the big red START button when your crew is ready"
+	end
+	powerLabel.Text = hint
 
 	local carrying = player:GetAttribute("Carrying")
 	carryFrame.Visible = carrying ~= nil
@@ -3679,7 +4181,6 @@ RunService.RenderStepped:Connect(function(dt)
 		carryLabel.Text = "📦 " .. carrying .. " → green zone at the van"
 	end
 
-	local char = player.Character
 	local tool = char and char:FindFirstChildOfClass("Tool")
 	toolHint.Text = tool and HINTS[tool.Name] or ""
 end)
@@ -3786,8 +4287,26 @@ end
 -- Staubsauger: gedrückt halten (Handy: antippen = an/aus)
 ------------------------------------------------------------------------
 local sucking = false
+local vacuumSound: Sound? = nil
 local function setSucking(tool: Tool, on: boolean)
 	sucking = on
+	local cfg = Config.Sounds.Vacuum
+	if cfg.id ~= "" then
+		local handle = tool:FindFirstChild("Handle")
+		if on and handle and not vacuumSound then
+			local snd = Instance.new("Sound")
+			snd.SoundId = cfg.id
+			snd.Volume = cfg.volume
+			snd.PlaybackSpeed = cfg.pitch or 1
+			snd.Looped = true
+			snd.Parent = handle
+			snd:Play()
+			vacuumSound = snd
+		elseif not on and vacuumSound then
+			vacuumSound:Destroy()
+			vacuumSound = nil
+		end
+	end
 	local nozzle = tool:FindFirstChild("Nozzle")
 	local pe = nozzle and nozzle:FindFirstChild("Suction") :: ParticleEmitter
 	if pe then
@@ -3900,6 +4419,7 @@ end
 player.CharacterAdded:Connect(function(char)
 	flashOn = false
 	sucking = false
+	vacuumSound = nil
 	watch(char)
 	watch(player:WaitForChild("Backpack"))
 end)

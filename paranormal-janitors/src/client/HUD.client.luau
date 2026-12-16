@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local SocialService = game:GetService("SocialService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
@@ -154,13 +155,15 @@ gui.Parent = player:WaitForChild("PlayerGui")
 ------------------------------------------------------------------------
 -- Oben Mitte: Runde, Timer, Sauberkeit
 ------------------------------------------------------------------------
-local top = panelFrame(gui, UDim2.fromOffset(360, 92), UDim2.new(0.5, 0, 0, 6), Vector2.new(0.5, 0))
+local top = panelFrame(gui, UDim2.fromOffset(360, 118), UDim2.new(0.5, 0, 0, 6), Vector2.new(0.5, 0))
 local stateLabel = text(top, { Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, 4), Text = "LOBBY", TextColor3 = Color3.fromRGB(200, 200, 230) })
 local timerLabel = text(top, { Size = UDim2.new(1, -16, 0, 34), Position = UDim2.fromOffset(8, 24), Text = "0:00", Font = TITLE, TextColor3 = SLIME })
 local _, cleanFill = bar(top, UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 62), SLIME)
 local cleanLabel = text(cleanFill.Parent :: Frame, { Size = UDim2.fromScale(1, 1), Text = "Clean 0%", ZIndex = 3 })
 
-local powerLabel = text(gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 104), Size = UDim2.fromOffset(460, 26), Text = "", TextColor3 = Color3.fromRGB(255, 220, 90) })
+-- Offene Aufgaben je Art
+local trackerLabel = text(top, { Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, 90), Text = "", TextColor3 = Color3.fromRGB(220, 220, 240) })
+local powerLabel = text(gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 130), Size = UDim2.fromOffset(460, 26), Text = "", TextColor3 = Color3.fromRGB(255, 220, 90) })
 
 ------------------------------------------------------------------------
 -- Links oben: Angst-Anzeige
@@ -175,12 +178,23 @@ local _, fearFill = bar(fearPanel, UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8,
 local cashPanel = panelFrame(gui, UDim2.fromOffset(150, 46), UDim2.new(1, -10, 0, 8), Vector2.new(1, 0))
 local cashLabel = text(cashPanel, { Size = UDim2.new(1, -12, 1, -8), Position = UDim2.fromOffset(6, 4), Text = "$0", TextColor3 = Color3.fromRGB(130, 255, 150) })
 
+-- Freunde einladen (mehr Spieler = mehr Spaß und +Geld-Bonus)
+local inviteBtn = button(gui, "👥 Invite +10%", Color3.fromRGB(80, 120, 230), function()
+	local ok, can = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
+	if ok and can then
+		pcall(SocialService.PromptGameInvite, SocialService, player)
+	end
+end)
+inviteBtn.Size = UDim2.fromOffset(150, 38)
+inviteBtn.AnchorPoint = Vector2.new(1, 0)
+inviteBtn.Position = UDim2.new(1, -10, 0, 60)
+
 ------------------------------------------------------------------------
 -- Meldungen
 ------------------------------------------------------------------------
 local toasts = Instance.new("Frame")
 toasts.AnchorPoint = Vector2.new(0.5, 0)
-toasts.Position = UDim2.new(0.5, 0, 0, 134)
+toasts.Position = UDim2.new(0.5, 0, 0, 160)
 toasts.Size = UDim2.fromOffset(520, 220)
 toasts.BackgroundTransparency = 1
 toasts.Parent = gui
@@ -312,6 +326,20 @@ for i, key in Config.UpgradeOrder do
 	b.Size = UDim2.new(1, -8, 0, 64)
 	shopButtons[key] = { button = b, up = up }
 end
+-- Robux-Bereich
+text(shopBody, { Size = UDim2.new(1, -8, 0, 30), Text = "⭐ Support the crew", TextColor3 = Color3.fromRGB(255, 220, 120), LayoutOrder = 100 })
+local passBtn = button(shopBody, "💰 2x Cash forever (Game Pass)", Color3.fromRGB(200, 150, 40), function()
+	ActionRemote:FireServer("BuyPass")
+end)
+passBtn.LayoutOrder = 101
+passBtn.Size = UDim2.new(1, -8, 0, 46)
+for i, p in Config.Products do
+	local b = button(shopBody, p.label, Color3.fromRGB(60, 150, 90), function()
+		ActionRemote:FireServer("BuyProduct", p.key)
+	end)
+	b.LayoutOrder = 101 + i
+	b.Size = UDim2.new(1, -8, 0, 46)
+end
 local function refreshShop()
 	local cash = player:GetAttribute("Cash") or 0
 	for key, e in shopButtons do
@@ -360,6 +388,12 @@ ResultsRemote.OnClientEvent:Connect(function(r)
 	table.insert(lines, "")
 	table.insert(lines, "Your tasks: " .. r.personalTasks)
 	table.insert(lines, "Team pay: $" .. r.team .. "   Your bonus: $" .. r.personal)
+	if (r.friendBonus or 0) > 0 then
+		table.insert(lines, "👥 Friends bonus: +" .. r.friendBonus .. "%")
+	end
+	if r.double then
+		table.insert(lines, "💰 2x Cash pass active")
+	end
 	table.insert(lines, '<font color="#82ff96"><b>Earned: $' .. r.earned .. "</b></font>   (total $" .. r.cash .. ")")
 	resultsText.Text = table.concat(lines, "\n")
 	open(resultsWin)
@@ -367,6 +401,40 @@ ResultsRemote.OnClientEvent:Connect(function(r)
 		resultsWin.Visible = false
 	end)
 end)
+
+-- Test-Menü (nur für Admins / in Studio sichtbar)
+local adminWin, adminBody = window("🛠 Test Menu", 380, 460)
+local adminCmds = {
+	{ "start", "▶ Start shift now" },
+	{ "finish", "✨ Complete all tasks" },
+	{ "time", "⏱ 20 seconds left" },
+	{ "cash", "💵 +$1000" },
+	{ "fear", "😱 Freeze me (test rescue)" },
+	{ "power", "⚡ Power outage" },
+	{ "ghost", "👻 Ghost to me" },
+	{ "reset", "🗑 Reset my cash + upgrades" },
+}
+for i, c in adminCmds do
+	local b = button(adminBody, c[2], Color3.fromRGB(90, 90, 160), function()
+		ActionRemote:FireServer("Admin", c[1])
+	end)
+	b.LayoutOrder = i
+	b.Size = UDim2.new(1, -8, 0, 42)
+end
+local adminBtn = button(gui, "🛠", Color3.fromRGB(90, 90, 160), function()
+	if adminWin.Visible then
+		adminWin.Visible = false
+	else
+		open(adminWin)
+	end
+end)
+adminBtn.Size = UDim2.fromOffset(46, 46)
+adminBtn.Position = UDim2.fromOffset(10, 74)
+local function updateAdmin()
+	adminBtn.Visible = player:GetAttribute("IsAdmin") == true
+end
+updateAdmin()
+player:GetAttributeChangedSignal("IsAdmin"):Connect(updateAdmin)
 
 -- Taste G: ablegen
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -383,6 +451,7 @@ end)
 ------------------------------------------------------------------------
 local shownFear = 0
 RunService.RenderStepped:Connect(function(dt)
+	local char = player.Character
 	local now = workspace:GetServerTimeNow()
 	local st = ReplicatedStorage:GetAttribute("RoundState") or "Lobby"
 	local ends = ReplicatedStorage:GetAttribute("RoundEnds") or now
@@ -413,8 +482,34 @@ RunService.RenderStepped:Connect(function(dt)
 
 	cashLabel.Text = "$" .. tostring(player:GetAttribute("Cash") or 0)
 
+	if st == "Playing" then
+		local parts = {}
+		for _, k in { { "Stain", "🧽" }, { "Orb", "🌀" }, { "Cursed", "📦" }, { "Furniture", "🪑" } } do
+			table.insert(parts, k[2] .. " " .. tostring(ReplicatedStorage:GetAttribute("Left_" .. k[1]) or 0))
+		end
+		trackerLabel.Text = "Left:  " .. table.concat(parts, "    ")
+	else
+		trackerLabel.Text = ""
+	end
+
+	-- Ziel-Hinweis: was soll ich gerade tun?
 	local power = ReplicatedStorage:GetAttribute("Power")
-	powerLabel.Text = (st == "Playing" and power == false) and "⚡ POWER OUT – fix the fuse box in the hallway!" or ""
+	local hint = ""
+	if st == "Playing" and power == false then
+		hint = "⚡ POWER OUT – fix the fuse box in the hallway!"
+	elseif st == "Playing" and clean >= 100 then
+		hint = "🚐 Spotless! Everyone back to the van!"
+	elseif st == "Lobby" then
+		local count = 0
+		local bp = player:FindFirstChild("Backpack")
+		for _, key in Config.ToolOrder do
+			if (bp and bp:FindFirstChild(key)) or (char and char:FindFirstChild(key)) then
+				count += 1
+			end
+		end
+		hint = count < #Config.ToolOrder and "🧰 Grab your tools at the blue LOCKER" or "▶ Press the big red START button when your crew is ready"
+	end
+	powerLabel.Text = hint
 
 	local carrying = player:GetAttribute("Carrying")
 	carryFrame.Visible = carrying ~= nil
@@ -422,7 +517,6 @@ RunService.RenderStepped:Connect(function(dt)
 		carryLabel.Text = "📦 " .. carrying .. " → green zone at the van"
 	end
 
-	local char = player.Character
 	local tool = char and char:FindFirstChildOfClass("Tool")
 	toolHint.Text = tool and HINTS[tool.Name] or ""
 end)

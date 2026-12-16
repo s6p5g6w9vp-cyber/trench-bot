@@ -382,6 +382,19 @@ function Ghost.start()
 	task.spawn(sabotageLoop, generation)
 end
 
+-- Test-Menü: Geist neben einen Spieler holen
+function Ghost.debugNear(player: Player)
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart
+	if not active or not hrp then
+		return
+	end
+	pos = hover(hrp.Position + hrp.CFrame.LookVector * 14)
+	path = {}
+	mode = "wander"
+	setVisible(true)
+	model:PivotTo(CFrame.new(pos))
+end
+
 function Ghost.stop()
 	active = false
 	if model then

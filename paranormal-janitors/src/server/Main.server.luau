@@ -2,6 +2,8 @@
 -- steuert die Runden (Lobby -> Einsatz 6 Min. -> Auswertung -> Reset) und prüft alle Aktionen.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local DataService = require(script.Parent.DataService)
@@ -44,6 +46,9 @@ end
 ------------------------------------------------------------------------
 -- Welt + Module
 ------------------------------------------------------------------------
+World.sfx = function(kind: string, pos: Vector3?)
+	fx(nil, kind, pos)
+end
 World.build()
 local context = { notify = notify, notifyAll = notifyAll, fx = fx }
 context.crew = Crew
@@ -56,6 +61,7 @@ Ghost.init(World, context)
 -- Runden-Zustand (für alle Clients als Attribute an ReplicatedStorage)
 ------------------------------------------------------------------------
 local state = "Lobby"
+local roundEnds = 0
 local startRequested = false
 local departRequested = false
 
@@ -120,6 +126,86 @@ function actions.Drop(player: Player)
 	Tasks.drop(player)
 end
 
+function actions.BuyPass(player: Player)
+	local id = Config.GamePasses.DoubleCash
+	if id > 0 then
+		MarketplaceService:PromptGamePassPurchase(player, id)
+	else
+		notify(player, "Coming soon!", Color3.fromRGB(255, 200, 120))
+	end
+end
+function actions.BuyProduct(player: Player, key: any)
+	for _, p in Config.Products do
+		if p.key == key then
+			if p.id > 0 then
+				MarketplaceService:PromptProductPurchase(player, p.id)
+			else
+				notify(player, "Coming soon!", Color3.fromRGB(255, 200, 120))
+			end
+		end
+	end
+end
+
+-- Test-Menü (nur in Studio, für den Ersteller oder Gruppen-Admins)
+local function isAdmin(player: Player): boolean
+	if RunService:IsStudio() then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.User then
+		return player.UserId == game.CreatorId
+	end
+	local ok, rank = pcall(player.GetRankInGroup, player, game.CreatorId)
+	return ok and rank >= 254
+end
+local adminCommands = {
+	start = function()
+		if state == "Lobby" then
+			startRequested = true
+		end
+	end,
+	finish = function()
+		if state == "Playing" then
+			Tasks.debugCompleteAll()
+		end
+	end,
+	time = function()
+		if state == "Playing" then
+			roundEnds = workspace:GetServerTimeNow() + 20
+			ReplicatedStorage:SetAttribute("RoundEnds", roundEnds)
+		end
+	end,
+	cash = function(player)
+		Crew.addCash(player, 1000)
+	end,
+	fear = function(player)
+		Crew.freeze(player)
+	end,
+	power = function()
+		World.setPower(false)
+		fx(nil, "PowerOut")
+	end,
+	ghost = function(player)
+		Ghost.debugNear(player)
+	end,
+	reset = function(player)
+		local data = DataService.get(player)
+		if data then
+			data.cash = 0
+			for k in data.upgrades do
+				data.upgrades[k] = 0
+			end
+			Crew.syncData(player)
+			Crew.applySpeed(player)
+		end
+	end,
+}
+function actions.Admin(player: Player, cmd: any)
+	if type(cmd) == "string" and adminCommands[cmd] and isAdmin(player) then
+		adminCommands[cmd](player)
+		notify(player, "🛠 " .. cmd, Color3.fromRGB(200, 200, 255))
+	end
+end
+
 -- Aktionen, die oft kommen dürfen (gedrückt halten / zielen)
 local frequent = { Vacuum = true, FlashAim = true, Mop = true }
 
@@ -140,9 +226,53 @@ end)
 ------------------------------------------------------------------------
 -- Spieler
 ------------------------------------------------------------------------
-Players.PlayerAdded:Connect(Crew.onJoin)
+-- Robux-Käufe (Geld-Pakete). Doppelte Gutschrift wird über data.receipts verhindert.
+MarketplaceService.ProcessReceipt = function(info)
+	local player = Players:GetPlayerByUserId(info.PlayerId)
+	local data = player and DataService.get(player)
+	if not player or not data then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local key = tostring(info.PurchaseId)
+	if data.receipts[key] then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	for _, p in Config.Products do
+		if p.id > 0 and p.id == info.ProductId then
+			Crew.addCash(player, p.cash)
+			data.receipts[key] = os.time()
+			-- alte Belege begrenzen
+			local n = 0
+			for _ in data.receipts do
+				n += 1
+			end
+			if n > 50 then
+				for k, t in data.receipts do
+					if os.time() - t > 86400 * 30 then
+						data.receipts[k] = nil
+					end
+				end
+			end
+			local ok = pcall(DataService.save, player)
+			if not ok then
+				return Enum.ProductPurchaseDecision.NotProcessedYet
+			end
+			notify(player, "💵 +$" .. p.cash .. " – thank you!", Color3.fromRGB(130, 255, 150))
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+	end
+	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+local function onJoin(p: Player)
+	if isAdmin(p) then
+		p:SetAttribute("IsAdmin", true)
+	end
+	Crew.onJoin(p)
+end
+Players.PlayerAdded:Connect(onJoin)
 for _, p in Players:GetPlayers() do
-	task.spawn(Crew.onJoin, p)
+	task.spawn(onJoin, p)
 end
 Players.PlayerRemoving:Connect(function(p)
 	lastAction[p] = nil
@@ -181,13 +311,16 @@ local function payout(reason: string, timeUsed: number, timeLeft: number)
 	for _, player in Players:GetPlayers() do
 		local personalTasks = Tasks.personal[player] or 0
 		local personal = personalTasks * Config.Pay.personalPerTask + (Crew.bonus[player] or 0)
-		local earned = team + personal
+		local friend = Crew.friendBonus(player)
+		local mult = (1 + friend) * (player:GetAttribute("DoubleCash") and 2 or 1)
+		local earned = math.floor((team + personal) * mult)
 		Crew.addCash(player, earned)
 		local data = DataService.get(player)
 		if data then
 			data.rounds += 1
 			data.bestClean = math.max(data.bestClean, clean)
 		end
+		Crew.funnel(player, 5, "Finished a shift")
 		ResultsRemote:FireClient(player, {
 			reason = reason,
 			timeUsed = math.floor(timeUsed),
@@ -198,6 +331,8 @@ local function payout(reason: string, timeUsed: number, timeLeft: number)
 			personalTasks = personalTasks,
 			team = team,
 			personal = personal,
+			friendBonus = math.floor(friend * 100),
+			double = player:GetAttribute("DoubleCash") == true,
 			earned = earned,
 			cash = data and math.floor(data.cash) or 0,
 		})
@@ -229,11 +364,15 @@ task.spawn(function()
 
 		-- EINSATZ
 		World.resetHouse()
-		Tasks.spawnAll()
+		local scale = math.min(1 + (#Players:GetPlayers() - 1) * Config.PlayerScaling.perPlayer, Config.PlayerScaling.max)
+		Tasks.spawnAll(scale)
 		departRequested = false
 		local started = workspace:GetServerTimeNow()
-		local roundEnds = started + Config.RoundTime
+		roundEnds = started + Config.RoundTime
 		setState("Playing", roundEnds)
+		for _, p in Players:GetPlayers() do
+			Crew.funnel(p, 3, "Started a shift")
+		end
 		notifyAll("🧹 Shift started! Clean the haunted house before time runs out. Watch out for the ghost...", Color3.fromRGB(150, 255, 170))
 		fx(nil, "RoundStart")
 		task.delay(4, function()

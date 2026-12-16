@@ -25,6 +25,8 @@ local function defaultData()
 		bestClean = 0,
 		upgrades = { Mop = 0, Vacuum = 0, Speed = 0, Flashlight = 0 },
 		lastOnline = 0,
+		receipts = {},
+		funnel = 0, -- höchster bereits gemeldeter Einstiegs-Schritt (Analytics)
 	}
 end
 

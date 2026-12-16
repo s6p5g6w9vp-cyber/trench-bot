@@ -84,4 +84,38 @@ Config.Pay = {
 
 Config.StartCash = 0
 
+-- Mehr Spieler = mehr Dreck (Faktor pro zusätzlichem Spieler, gedeckelt)
+Config.PlayerScaling = { perPlayer = 0.2, max = 2.0 }
+
+-- Mit Freunden spielen: +10 % Geld pro Freund auf dem Server (max. +30 %)
+Config.FriendBonus = { perFriend = 0.1, max = 0.3 }
+
+-- Robux: IDs aus dem Creator Hub eintragen (0 = noch nicht angelegt, Knopf zeigt "Coming soon")
+Config.GamePasses = {
+	DoubleCash = 0, -- 2x Geld nach jeder Schicht
+}
+Config.Products = {
+	{ key = "CashSmall", id = 0, cash = 500, label = "💵 Cash Bag  +$500" },
+	{ key = "CashBig", id = 0, cash = 3000, label = "💰 Cash Truck  +$3000" },
+}
+
+-- Sounds: "rbxasset://..." sind eingebaute Roblox-Sounds (immer verfügbar).
+-- Leere IDs ("") bitte im Creator Store (Audio) suchen und als "rbxassetid://123..." eintragen,
+-- z. B. "horror ambience", "ghost whisper", "jumpscare", "vacuum".
+Config.Sounds = {
+	Ambience = { id = "", volume = 0.35 }, -- Grusel-Hintergrund im Einsatz (Schleife)
+	LobbyMusic = { id = "", volume = 0.25 }, -- ruhige Musik am Van (Schleife)
+	Scare = { id = "rbxasset://sounds/swoosh.wav", volume = 1, pitch = 0.6 },
+	Heartbeat = { id = "rbxasset://sounds/action_jump_land.mp3", volume = 0.7, pitch = 0.45 },
+	Mop = { id = "rbxasset://sounds/splat.wav", volume = 0.6 },
+	Clean = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.5, pitch = 1.3 },
+	Vacuum = { id = "rbxasset://sounds/action_swim.mp3", volume = 0.5, pitch = 1.8 }, -- Schleife beim Saugen
+	Click = { id = "rbxasset://sounds/clickfast.wav", volume = 0.6 },
+	Door = { id = "rbxasset://sounds/snap.wav", volume = 0.8, pitch = 0.5 },
+	PowerOut = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.9, pitch = 0.35 },
+	Banish = { id = "rbxasset://sounds/swoosh.wav", volume = 0.9, pitch = 1.4 },
+	Reward = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.7, pitch = 1.6 },
+	Error = { id = "rbxasset://sounds/clickfast.wav", volume = 0.6, pitch = 0.5 },
+}
+
 return Config

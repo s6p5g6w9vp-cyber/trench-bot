@@ -6,11 +6,97 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
+local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local player = Players.LocalPlayer
 local FxRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Fx") :: RemoteEvent
+
+------------------------------------------------------------------------
+-- Sounds
+------------------------------------------------------------------------
+local soundCache: { [string]: Sound } = {}
+local function playSound(name: string, pos: Vector3?, pitchMul: number?)
+	local cfg = Config.Sounds[name]
+	if not cfg or cfg.id == "" then
+		return
+	end
+	local pitch = (cfg.pitch or 1) * (pitchMul or 1) * (0.94 + math.random() * 0.12)
+	if pos then
+		local holder = Instance.new("Part")
+		holder.Anchored = true
+		holder.CanCollide = false
+		holder.CanQuery = false
+		holder.CanTouch = false
+		holder.Transparency = 1
+		holder.Size = Vector3.one
+		holder.Position = pos
+		local snd = Instance.new("Sound")
+		snd.SoundId = cfg.id
+		snd.Volume = cfg.volume
+		snd.PlaybackSpeed = pitch
+		snd.RollOffMaxDistance = 90
+		snd.Parent = holder
+		holder.Parent = workspace
+		snd:Play()
+		Debris:AddItem(holder, 4)
+		return
+	end
+	local snd = soundCache[name]
+	if not snd then
+		snd = Instance.new("Sound")
+		snd.SoundId = cfg.id
+		snd.Volume = cfg.volume
+		snd.Parent = SoundService
+		soundCache[name] = snd
+	end
+	snd.PlaybackSpeed = pitch
+	SoundService:PlayLocalSound(snd)
+end
+
+-- Hintergrund: Grusel-Atmosphäre im Einsatz, ruhige Musik am Van
+local function loop(name: string): Sound?
+	local cfg = Config.Sounds[name]
+	if not cfg or cfg.id == "" then
+		return nil
+	end
+	local s = Instance.new("Sound")
+	s.SoundId = cfg.id
+	s.Volume = 0
+	s.Looped = true
+	s.Parent = SoundService
+	s:Play()
+	return s
+end
+local ambience = loop("Ambience")
+local lobbyMusic = loop("LobbyMusic")
+local function updateMusic()
+	local playing = ReplicatedStorage:GetAttribute("RoundState") == "Playing"
+	if ambience then
+		TweenService:Create(ambience, TweenInfo.new(2), { Volume = playing and Config.Sounds.Ambience.volume or 0 }):Play()
+	end
+	if lobbyMusic then
+		TweenService:Create(lobbyMusic, TweenInfo.new(2), { Volume = playing and 0 or Config.Sounds.LobbyMusic.volume }):Play()
+	end
+end
+ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(updateMusic)
+updateMusic()
+
+-- Herzschlag bei viel Angst ("bumm-bumm", schneller je mehr Angst)
+task.spawn(function()
+	while true do
+		local fear = player:GetAttribute("Fear") or 0
+		if fear > 55 or player:GetAttribute("Frozen") then
+			playSound("Heartbeat")
+			task.wait(0.2)
+			playSound("Heartbeat", nil, 1.15)
+			task.wait(1.1 - math.clamp((fear - 55) / 45, 0, 1) * 0.6)
+		else
+			task.wait(0.3)
+		end
+	end
+end)
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "JanitorFX"
@@ -162,7 +248,28 @@ scareFace.ZIndex = 21
 scareFace.Visible = false
 scareFace.Parent = gui
 
+local SOUND_FOR = {
+	Scare = "Scare",
+	Frozen = "Scare",
+	Rescued = "Reward",
+	Clean = "Clean",
+	Mop = "Mop",
+	Banish = "Banish",
+	PowerOut = "PowerOut",
+	PowerOn = "Reward",
+	Flicker = "Click",
+	RoundStart = "Reward",
+	Buy = "Reward",
+	Equip = "Click",
+	Error = "Error",
+	Click = "Click",
+	Door = "Door",
+}
+
 FxRemote.OnClientEvent:Connect(function(kind: string, pos: Vector3?)
+	if SOUND_FOR[kind] then
+		playSound(SOUND_FOR[kind], pos, kind == "Frozen" and 0.6 or nil)
+	end
 	if kind == "Scare" then
 		scareFace.Visible = true
 		scareFace.Size = UDim2.fromScale(0.1, 0.1)

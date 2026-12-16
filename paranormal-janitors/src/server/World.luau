@@ -115,6 +115,8 @@ end
 -- Türen, Lichtschalter, Lampen
 ------------------------------------------------------------------------
 World.doors = {}
+-- Wird von Main gesetzt: spielt einen Effekt/Sound für alle (art, position)
+World.sfx = function(_kind: string, _pos: Vector3?) end
 World.rooms = {}
 World.power = true
 
@@ -148,9 +150,13 @@ local function makeDoor(parent: Instance, cf0: CFrame, at: number, color: Color3
 	local pp = prompt(door, "Open", "Door", 0, 8)
 	local d = { part = door, closedCF = closed, openCF = open, isOpen = false, prompt = pp }
 	local function set(isOpen: boolean)
+		local changed = d.isOpen ~= isOpen
 		d.isOpen = isOpen
 		pp.ActionText = isOpen and "Close" or "Open"
 		TweenService:Create(door, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { CFrame = isOpen and open or closed }):Play()
+		if changed then
+			World.sfx("Door", door.Position)
+		end
 	end
 	d.set = set
 	pp.Triggered:Connect(function()
@@ -251,6 +257,7 @@ local function makeSwitch(room, cf0: CFrame, at: number)
 	local pp = prompt(plate, "Light", room.name, 0, 8)
 	pp.Triggered:Connect(function()
 		World.setRoomLight(room, not room.lightOn)
+		World.sfx("Click", plate.Position)
 	end)
 end
 
@@ -732,6 +739,7 @@ function World.buildHouse(root: Instance)
 	World.fuse = { part = box, led = led, prompt = fp }
 	fp.Triggered:Connect(function()
 		World.setPower(true)
+		World.sfx("PowerOn", box.Position)
 	end)
 
 	buildFurniture(house)

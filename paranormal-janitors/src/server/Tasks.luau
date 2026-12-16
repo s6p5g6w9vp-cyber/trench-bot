@@ -70,12 +70,16 @@ local function publish()
 	ReplicatedStorage:SetAttribute("TasksDone", d)
 	ReplicatedStorage:SetAttribute("TasksTotal", t)
 	ReplicatedStorage:SetAttribute("Clean", Tasks.cleanliness())
+	for k, v in total do
+		ReplicatedStorage:SetAttribute("Left_" .. k, v - done[k])
+	end
 end
 
 local function complete(kind: string, player: Player?, pos: Vector3?)
 	done[kind] += 1
 	if player then
 		Tasks.personal[player] = (Tasks.personal[player] or 0) + 1
+		ctx.crew.funnel(player, 4, "First task done")
 	end
 	if pos then
 		ctx.fx(nil, "Clean", pos)
@@ -624,24 +628,60 @@ end
 ------------------------------------------------------------------------
 -- Rundenstart / -ende
 ------------------------------------------------------------------------
-function Tasks.spawnAll()
+-- scale: mehr Spieler = mehr Aufgaben (1 = Standard)
+function Tasks.spawnAll(scale: number?)
 	Tasks.clear()
+	local k = scale or 1
 	local c = Config.Counts
-	for _ = 1, math.random(c.Stain[1], c.Stain[2]) do
+	local function n(range): number
+		return math.max(1, math.floor(math.random(range[1], range[2]) * k + 0.5))
+	end
+	for _ = 1, n(c.Stain) do
 		Tasks.spawnStain(nil)
 	end
-	for _ = 1, math.random(c.Orb[1], c.Orb[2]) do
+	for _ = 1, n(c.Orb) do
 		spawnOrb()
 	end
 	local defs = table.clone(CURSED)
-	for i = 1, math.random(c.Cursed[1], c.Cursed[2]) do
+	for i = 1, n(c.Cursed) do
 		spawnCursed(defs[(i - 1) % #defs + 1])
 	end
 	-- Möbel zufällig auswählen
 	local pool = table.clone(World.tippables)
-	for _ = 1, math.min(math.random(c.Furniture[1], c.Furniture[2]), #pool) do
+	for _ = 1, math.min(n(c.Furniture), #pool) do
 		local e = table.remove(pool, math.random(1, #pool))
 		tip(e)
+	end
+	publish()
+end
+
+-- Test-Menü: alle Aufgaben sofort erledigen
+function Tasks.debugCompleteAll()
+	for _, st in table.clone(stains) do
+		st:Destroy()
+	end
+	table.clear(stains)
+	for _, o in table.clone(orbs) do
+		o:Destroy()
+	end
+	table.clear(orbs)
+	for player in carried do
+		player:SetAttribute("Carrying", nil)
+		ctx.crew.applySpeed(player)
+	end
+	table.clear(carried)
+	for _, c in folder:GetChildren() do
+		if c:GetAttribute("Kind") == "Cursed" then
+			c:Destroy()
+		end
+	end
+	for _, r in tipped do
+		r.prompt:Destroy()
+		r.entry.model:PivotTo(r.entry.upright)
+	end
+	table.clear(tipped)
+	for kind in total do
+		done[kind] = total[kind]
 	end
 	publish()
 end

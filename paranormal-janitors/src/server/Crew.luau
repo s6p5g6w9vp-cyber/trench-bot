@@ -3,6 +3,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local AnalyticsService = game:GetService("AnalyticsService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local DataService = require(script.Parent.DataService)
@@ -33,6 +35,25 @@ Crew.hrpOf = hrpOf
 local function humanoidOf(player: Player): Humanoid?
 	local char = player.Character
 	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+------------------------------------------------------------------------
+-- Analytics: Einstiegs-Trichter (Creator Hub -> Analytics -> Onboarding Funnel)
+-- 1 Beigetreten, 2 Werkzeug geholt, 3 Schicht gestartet, 4 Erste Aufgabe, 5 Schicht beendet, 6 Upgrade gekauft
+------------------------------------------------------------------------
+function Crew.funnel(player: Player, step: number, name: string)
+	local data = DataService.get(player)
+	if not data or (data.funnel or 0) >= step then
+		return
+	end
+	-- Schritte nur der Reihe nach melden
+	if step ~= (data.funnel or 0) + 1 then
+		return
+	end
+	data.funnel = step
+	pcall(function()
+		AnalyticsService:LogOnboardingFunnelStepEvent(player, step, name)
+	end)
 end
 
 ------------------------------------------------------------------------
@@ -89,6 +110,7 @@ function Crew.buy(player: Player, key: any)
 	Crew.applySpeed(player)
 	Crew.updateFlashlight(player)
 	ctx.fx(player, "Buy")
+	Crew.funnel(player, 6, "Bought upgrade")
 	ctx.notify(player, "✅ " .. up.name .. " upgraded!", Color3.fromRGB(120, 255, 160))
 	task.spawn(DataService.save, player)
 end
@@ -126,6 +148,7 @@ function Crew.takeTool(player: Player, name: any)
 		end)
 	end
 	tool.Parent = player:FindFirstChild("Backpack")
+	Crew.funnel(player, 2, "Took a tool")
 	ctx.fx(player, "Equip")
 	ctx.notify(player, Config.Tools[name].icon .. " " .. Config.Tools[name].label .. " added to your backpack!", Color3.fromRGB(150, 220, 255))
 end
@@ -428,9 +451,50 @@ function Crew.onJoin(player: Player)
 	end
 	syncData(player)
 	Crew.applySpeed(player)
+	Crew.funnel(player, 1, "Joined")
+	task.spawn(Crew.checkPasses, player)
 end
 
+------------------------------------------------------------------------
+-- Freunde-Bonus und 2x-Geld-Pass
+------------------------------------------------------------------------
+local friendCache: { [Player]: { [number]: boolean } } = {}
+function Crew.friendBonus(player: Player): number
+	friendCache[player] = friendCache[player] or {}
+	local friends = 0
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			local known = friendCache[player][other.UserId]
+			if known == nil then
+				local ok, isFriend = pcall(player.IsFriendsWith, player, other.UserId)
+				known = ok and isFriend or false
+				friendCache[player][other.UserId] = known
+			end
+			if known then
+				friends += 1
+			end
+		end
+	end
+	return math.min(friends * Config.FriendBonus.perFriend, Config.FriendBonus.max)
+end
+
+function Crew.checkPasses(player: Player)
+	local id = Config.GamePasses.DoubleCash
+	if id > 0 then
+		local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, id)
+		player:SetAttribute("DoubleCash", ok and owns or nil)
+	end
+end
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, bought)
+	if bought and passId == Config.GamePasses.DoubleCash then
+		player:SetAttribute("DoubleCash", true)
+		ctx.notify(player, "💰 2x Cash unlocked! Thank you!", Color3.fromRGB(255, 220, 120))
+	end
+end)
+
 function Crew.onLeave(player: Player)
+	friendCache[player] = nil
 	ctx.tasks.drop(player)
 	fear[player] = nil
 	frozenAt[player] = nil

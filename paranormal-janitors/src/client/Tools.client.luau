@@ -86,8 +86,26 @@ end
 -- Staubsauger: gedrückt halten (Handy: antippen = an/aus)
 ------------------------------------------------------------------------
 local sucking = false
+local vacuumSound: Sound? = nil
 local function setSucking(tool: Tool, on: boolean)
 	sucking = on
+	local cfg = Config.Sounds.Vacuum
+	if cfg.id ~= "" then
+		local handle = tool:FindFirstChild("Handle")
+		if on and handle and not vacuumSound then
+			local snd = Instance.new("Sound")
+			snd.SoundId = cfg.id
+			snd.Volume = cfg.volume
+			snd.PlaybackSpeed = cfg.pitch or 1
+			snd.Looped = true
+			snd.Parent = handle
+			snd:Play()
+			vacuumSound = snd
+		elseif not on and vacuumSound then
+			vacuumSound:Destroy()
+			vacuumSound = nil
+		end
+	end
 	local nozzle = tool:FindFirstChild("Nozzle")
 	local pe = nozzle and nozzle:FindFirstChild("Suction") :: ParticleEmitter
 	if pe then
@@ -200,6 +218,7 @@ end
 player.CharacterAdded:Connect(function(char)
 	flashOn = false
 	sucking = false
+	vacuumSound = nil
 	watch(char)
 	watch(player:WaitForChild("Backpack"))
 end)
