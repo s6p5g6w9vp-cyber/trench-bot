@@ -1,0 +1,51 @@
+# 🟢 Schleim Fusion – Roblox Simulator
+
+Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schleimfarm aus und mach Rebirths für immer höhere Multiplikatoren.
+
+## Spielablauf
+1. **Fangen**: Lauf im lila Feld in der Mitte in wilde Schleime hinein.
+2. **Fusionieren**: 2 gleiche ergeben die nächste Stufe (12 Stufen, von *Glibber* bis *Regenbogen-Gott*).
+3. **Verdienen**: Jeder Schleim auf deiner Farm bringt jede Sekunde Münzen.
+4. **Upgraden**: mehr Platz, mehr Glück (seltenere Fänge), mehr Tempo, Auto-Fusion.
+5. **Rebirth**: Fortschritt zurücksetzen und dafür dauerhaft +50 % Einkommen. Alle 3 Rebirths gibt es bessere wilde Schleime.
+
+Dazu: tägliche Belohnung mit Streak, Codes, ein Schleim-Index zum Sammeln, eine globale Bestenliste und zwei Game Passes.
+
+## Installation (ca. 5 Minuten)
+1. [Rojo](https://rojo.space) installieren (VS-Code-Erweiterung **oder** `aftman add rojo-rbx/rojo`) und das Rojo-Plugin in Roblox Studio installieren.
+2. In diesem Ordner `rojo serve` ausführen.
+3. In Roblox Studio eine neue **Baseplate** öffnen → Rojo-Plugin → **Connect**.
+4. **Game Settings → Security → „Enable Studio Access to API Services“** aktivieren (zum Speichern).
+5. **Play** drücken. Die komplette Welt wird per Code gebaut, Modelle brauchst du keine.
+6. Veröffentlichen: *File → Publish to Roblox*. **Max. Spieler auf 8** stellen (8 Grundstücke).
+
+## Game Passes einrichten
+Im Creator Dashboard zwei Game Passes anlegen und die IDs in `src/shared/Config.luau` unter `Config.GamePasses` eintragen.
+Empfohlene Preise: 2x Münzen für 149 Robux, VIP für 249 Robux.
+
+## Dateien
+| Datei | Inhalt |
+|---|---|
+| `src/shared/Config.luau` | **Alles Balancing**: Stufen, Preise, Codes, Belohnungen |
+| `src/shared/Util.luau` | Formeln (Kosten, Multiplikator) und Zahlenformat (1.2K, 3.4M) |
+| `src/server/Main.server.luau` | Spiellogik, komplett serverseitig geprüft (gegen Exploits) |
+| `src/server/DataService.luau` | Speichern mit Retries, Autosave, Bestenliste |
+| `src/server/World.luau` | Baut Map, Grundstücke und Schleime |
+| `src/client/Main.client.luau` | HUD, Menüs, Animationen (Handy-tauglich) |
+
+## Damit es wirklich beliebt wird
+Der Code liefert die Spielmechanik. Ob ein Spiel groß wird, hängt auf Roblox vor allem hieran:
+
+- **Icon & Thumbnail**: bestimmen den größten Teil der Klicks. Knallige Farben, ein großer süßer Schleim, wenig Text. Mehrere Varianten testen (Dashboard → Thumbnail-Tests).
+- **Die ersten 60 Sekunden**: Neue Spieler müssen sofort fangen und fusionieren. Das Spiel lenkt sie mit pulsierendem Button und Hinweisen dahin.
+- **Wöchentliche Updates**: neue Schleim-Stufen, Events, neue Codes. Den Algorithmus interessieren vor allem Rückkehrrate und Spielzeit.
+- **Codes in Beschreibung, Discord und TikTok** posten, das bringt Spieler zurück.
+- **Kurze Clips** auf TikTok/YouTube Shorts: „Ich habe den REGENBOGEN-GOTT fusioniert!“
+- **Werbung**: Mit kleinem Budget über Roblox Sponsored Experiences testen und dann auf das beste Thumbnail setzen.
+
+### Ideen für die nächsten Updates
+- Mutationen (goldene oder Schatten-Varianten jeder Stufe, 1 % Chance)
+- Handel zwischen Spielern
+- Neue Welten mit eigenen Schleimen (Lava-Insel, Eis-Welt)
+- Zeitlich begrenzte Event-Schleime (Weihnachten, Halloween)
+- Haustier-Schleim, der dir folgt und automatisch fängt

@@ -1,0 +1,198 @@
+-- Baut die komplette Welt per Code: Spielfeld, Grundstücke, Spawn, Bestenliste.
+-- So läuft das Spiel in einer leeren Baseplate ohne gebaute Modelle.
+local Lighting = game:GetService("Lighting")
+
+local Config = require(game.ReplicatedStorage.Shared.Config)
+
+local World = {}
+
+local function part(props): Part
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for k, v in props do
+		(p :: any)[k] = v
+	end
+	return p
+end
+
+local function label(parent: Instance, text: string, size: UDim2, offset: Vector3)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = size
+	gui.StudsOffset = offset
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 250
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0
+	t.Text = text
+	t.Parent = gui
+	gui.Parent = parent
+	return t
+end
+
+function World.build()
+	local root = Instance.new("Folder")
+	root.Name = "SchleimWelt"
+	root.Parent = workspace
+
+	local old = workspace:FindFirstChild("Baseplate")
+	if old then
+		old:Destroy()
+	end
+
+	-- Atmosphäre
+	Lighting.ClockTime = 14
+	Lighting.Brightness = 2.5
+	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 170)
+	local atmo = Instance.new("Atmosphere")
+	atmo.Density = 0.25
+	atmo.Color = Color3.fromRGB(200, 230, 255)
+	atmo.Parent = Lighting
+	local bloom = Instance.new("BloomEffect")
+	bloom.Intensity = 0.4
+	bloom.Parent = Lighting
+
+	-- Boden
+	part({
+		Name = "Ground",
+		Size = Vector3.new(600, 4, 600),
+		Position = Vector3.new(0, -2, 0),
+		Color = Color3.fromRGB(110, 190, 90),
+		Material = Enum.Material.Grass,
+		Parent = root,
+	})
+
+	-- Schleimfeld in der Mitte
+	local field = part({
+		Name = "Field",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(1, Config.FieldRadius * 2, Config.FieldRadius * 2),
+		CFrame = CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(170, 120, 230),
+		Material = Enum.Material.SmoothPlastic,
+		Parent = root,
+	})
+	field.CanCollide = true
+
+	-- Spawn
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(12, 1, 12)
+	spawn.Position = Vector3.new(0, 1.6, 0)
+	spawn.Color = Color3.fromRGB(255, 255, 255)
+	spawn.Material = Enum.Material.Neon
+	spawn.Duration = 0
+	spawn.Parent = root
+
+	local wild = Instance.new("Folder")
+	wild.Name = "WildSlimes"
+	wild.Parent = root
+
+	-- Grundstücke im Kreis
+	local plots = {}
+	for i = 1, Config.PlotCount do
+		local angle = (i / Config.PlotCount) * math.pi * 2
+		local pos = Vector3.new(math.cos(angle) * Config.PlotRadius, 0.5, math.sin(angle) * Config.PlotRadius)
+		local base = part({
+			Name = "Plot" .. i,
+			Size = Vector3.new(Config.PlotSize, 1, Config.PlotSize),
+			CFrame = CFrame.lookAt(pos, Vector3.new(0, 0.5, 0)),
+			Color = Color3.fromRGB(230, 230, 240),
+			Material = Enum.Material.SmoothPlastic,
+			Parent = root,
+		})
+		-- Zaun-Rand
+		for _, side in { -1, 1 } do
+			part({
+				Size = Vector3.new(1, 2, Config.PlotSize),
+				CFrame = base.CFrame * CFrame.new(side * Config.PlotSize / 2, 1.5, 0),
+				Color = Color3.fromRGB(255, 170, 70),
+				Parent = base,
+			})
+		end
+		local sign = part({
+			Name = "Sign",
+			Size = Vector3.new(1, 1, 1),
+			Transparency = 1,
+			CanCollide = false,
+			CFrame = base.CFrame * CFrame.new(0, 12, Config.PlotSize / 2),
+			Parent = base,
+		})
+		local signText = label(sign, "Freies Grundstück", UDim2.fromOffset(300, 70), Vector3.zero)
+
+		local slimes = Instance.new("Folder")
+		slimes.Name = "Slimes"
+		slimes.Parent = base
+
+		plots[i] = { base = base, signText = signText, slimes = slimes, owner = nil }
+	end
+
+	-- Bestenliste
+	local board = part({
+		Name = "Leaderboard",
+		Size = Vector3.new(24, 30, 1),
+		Position = Vector3.new(0, 15, -Config.FieldRadius - 20),
+		Color = Color3.fromRGB(40, 30, 70),
+		Parent = root,
+	})
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Back
+	sg.CanvasSize = Vector2.new(480, 600)
+	sg.Parent = board
+	local boardText = Instance.new("TextLabel")
+	boardText.Size = UDim2.fromScale(1, 1)
+	boardText.BackgroundTransparency = 1
+	boardText.Font = Enum.Font.FredokaOne
+	boardText.TextColor3 = Color3.new(1, 1, 1)
+	boardText.TextSize = 30
+	boardText.TextYAlignment = Enum.TextYAlignment.Top
+	boardText.Text = "🏆 TOP SAMMLER 🏆\n\nLädt..."
+	boardText.Parent = sg
+
+	return {
+		root = root,
+		field = field,
+		wild = wild,
+		plots = plots,
+		boardText = boardText,
+	}
+end
+
+function World.makeSlime(tier: number, size: number?): Part
+	local info = Config.Tiers[tier]
+	local s = size or (2 + tier * 0.35)
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType.Ball
+	p.Size = Vector3.new(s, s * 0.85, s)
+	p.Color = info.color
+	p.Material = tier >= 10 and Enum.Material.Neon or Enum.Material.Glass
+	p.Transparency = tier >= 10 and 0 or 0.15
+	p.Anchored = true
+	p.CanCollide = false
+	p.Name = info.name
+	p:SetAttribute("Tier", tier)
+	if tier >= 6 then
+		local light = Instance.new("PointLight")
+		light.Color = info.color
+		light.Range = 8
+		light.Parent = p
+	end
+	if tier >= 8 then
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Color = ColorSequence.new(info.color)
+		sparkle.Rate = 5
+		sparkle.Lifetime = NumberRange.new(0.6, 1.2)
+		sparkle.Speed = NumberRange.new(2)
+		sparkle.Size = NumberSequence.new(0.4, 0)
+		sparkle.Parent = p
+	end
+	return p
+end
+
+return World
