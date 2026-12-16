@@ -3885,8 +3885,8 @@ tl.Padding = UDim.new(0, 4)
 tl.HorizontalAlignment = Enum.HorizontalAlignment.Center
 tl.Parent = toasts
 
-NotifyRemote.OnClientEvent:Connect(function(msg: string, color: Color3)
-	local t = text(toasts, { Size = UDim2.new(1, 0, 0, 30), Text = msg, TextColor3 = color, TextTransparency = 1 })
+local function notify(msg: string, color: Color3?)
+	local t = text(toasts, { Size = UDim2.new(1, 0, 0, 30), Text = msg, TextColor3 = color or Color3.new(1, 1, 1), TextTransparency = 1 })
 	TweenService:Create(t, TweenInfo.new(0.2), { TextTransparency = 0 }):Play()
 	task.delay(4, function()
 		TweenService:Create(t, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
@@ -3901,12 +3901,13 @@ NotifyRemote.OnClientEvent:Connect(function(msg: string, color: Color3)
 			end
 		end
 	end
-end)
+end
+NotifyRemote.OnClientEvent:Connect(notify)
 
 ------------------------------------------------------------------------
 -- Tragen: Hinweis + Ablegen-Knopf
 ------------------------------------------------------------------------
-local carryFrame = panelFrame(gui, UDim2.fromOffset(380, 50), UDim2.new(0.5, 0, 1, -150), Vector2.new(0.5, 0))
+local carryFrame = panelFrame(gui, UDim2.fromOffset(380, 50), UDim2.new(0.5, 0, 1, -190), Vector2.new(0.5, 0))
 carryFrame.Visible = false
 local carryLabel = text(carryFrame, { Size = UDim2.new(1, -120, 1, -10), Position = UDim2.fromOffset(8, 5), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(210, 170, 255) })
 local dropBtn = button(carryFrame, isTouch and "Drop" or "Drop [G]", Color3.fromRGB(200, 80, 90), function()
@@ -4211,6 +4212,83 @@ end)
 for _, key in Config.UpgradeOrder do
 	player:GetAttributeChangedSignal("Up_" .. key):Connect(refreshShop)
 end
+
+------------------------------------------------------------------------
+-- Eigene Werkzeugleiste (4 Plätze, auch am Handy; Roblox zeigt dort nur 3)
+------------------------------------------------------------------------
+pcall(function()
+	game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+end)
+local toolbar = Instance.new("Frame")
+toolbar.AnchorPoint = Vector2.new(0.5, 1)
+toolbar.Position = UDim2.new(0.5, 0, 1, -8)
+toolbar.Size = UDim2.fromOffset(4 * 84 + 3 * 8, 80)
+toolbar.BackgroundTransparency = 1
+toolbar.Parent = gui
+local tl2 = Instance.new("UIListLayout")
+tl2.FillDirection = Enum.FillDirection.Horizontal
+tl2.Padding = UDim.new(0, 8)
+tl2.HorizontalAlignment = Enum.HorizontalAlignment.Center
+tl2.Parent = toolbar
+local slotButtons = {}
+local function findTool(key: string): Tool?
+	local char = player.Character
+	local bp = player:FindFirstChild("Backpack")
+	return (char and char:FindFirstChild(key) :: Tool) or (bp and bp:FindFirstChild(key) :: Tool) or nil
+end
+local function toggleTool(key: string)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or player:GetAttribute("Frozen") then
+		return
+	end
+	local tool = findTool(key)
+	if not tool then
+		notify("🧰 Get the " .. Config.Tools[key].label .. " at the blue LOCKER in the van!", Color3.fromRGB(255, 200, 120))
+		return
+	end
+	if tool.Parent == char then
+		hum:UnequipTools()
+	else
+		hum:EquipTool(tool)
+	end
+end
+for i, key in Config.ToolOrder do
+	local info = Config.Tools[key]
+	local b = button(toolbar, info.icon .. "\n" .. (isTouch and "" or i .. " ") .. key, Color3.fromRGB(60, 70, 110), function()
+		toggleTool(key)
+	end)
+	b.Size = UDim2.fromOffset(84, 76)
+	b.LayoutOrder = i
+	slotButtons[key] = b
+end
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	local keys = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four }
+	for i, kc in keys do
+		if input.KeyCode == kc and Config.ToolOrder[i] then
+			toggleTool(Config.ToolOrder[i])
+		end
+	end
+end)
+RunService.Heartbeat:Connect(function()
+	local char = player.Character
+	for key, b in slotButtons do
+		local tool = findTool(key)
+		if not tool then
+			b.BackgroundColor3 = Color3.fromRGB(45, 45, 60)
+			b.TextTransparency = 0.5
+		elseif char and tool.Parent == char then
+			b.BackgroundColor3 = Color3.fromRGB(70, 190, 100)
+			b.TextTransparency = 0
+		else
+			b.BackgroundColor3 = Color3.fromRGB(60, 90, 170)
+			b.TextTransparency = 0
+		end
+	end
+end)
 
 -- Handy: Anzeigen verkleinern und Abstände mit anpassen (Fenster skalieren sich beim Öffnen)
 if UI_K < 1 then
