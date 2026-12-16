@@ -3,6 +3,19 @@
 
 Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schleimfarm aus und mach Rebirths für immer höhere Multiplikatoren.
 
+## Präsentation
+- **Sprache:** Das Spiel ist auf **Englisch**. Für deutsche und andere Spieler im Creator Hub unter
+  *Localization* die **automatische Übersetzung** einschalten. Dann übersetzt Roblox alle Texte automatisch.
+- **Schleime** haben süße Gesichter (Augen mit Glanz, Bäckchen, Mund), wackeln, hüpfen und platzen beim Fangen in Glibber-Tropfen.
+- **Map** mit Bäumen, Riesenpilzen und einem Blumenring um das Schleimfeld.
+- **Tutorial** für neue Spieler: 1) 3 Schleime fangen (ein gelber Leitstrahl zeigt zum nächsten Schleim) → 2) Fusionieren → 3) Upgrade kaufen → 250 Münzen Belohnung.
+- **Sounds** für Fangen, Fusionieren, Münzen, Schubsen, Treffer, Diebstahl-Alarm und Klicks. Dazu Bildschirm-Blitze bei großen Momenten.
+
+### Musik und bessere Sounds (optional, geht am Handy)
+Eingebaut sind einfache Roblox-Standardsounds. Bessere findest du kostenlos im **Creator Store** (create.roblox.com → Store → Audio),
+z. B. „happy upbeat“ als Musik oder „pop“ und „coin“ als Effekte. Die ID aus der URL kopieren und in `src/shared/Config.luau` unter
+`Config.Sounds` eintragen, z. B. `Music = { id = "rbxassetid://1234567890", ... }`. Schick mir die IDs einfach, dann trage ich sie ein.
+
 ## Name und Texte für Roblox
 **Titel:** `Slime Thieves 🟢` (deutsche Spieler sehen automatisch „Schleimdiebe“) (bei Updates z. B. `[⚡ UPDATE] Slime Thieves 🟢`)
 

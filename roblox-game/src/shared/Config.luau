@@ -6,18 +6,18 @@ local Config = {}
 -- Schleim-Stufen: zwei gleiche Schleime fusionieren zur nächsten Stufe.
 -- income = Münzen pro Sekunde pro Schleim
 Config.Tiers = {
-	{ name = "Glibber", color = Color3.fromRGB(120, 230, 120), income = 1 },
-	{ name = "Blubb", color = Color3.fromRGB(90, 200, 255), income = 3 },
-	{ name = "Wabbel", color = Color3.fromRGB(255, 220, 90), income = 8 },
-	{ name = "Sprudel", color = Color3.fromRGB(255, 150, 60), income = 20 },
-	{ name = "Flummi", color = Color3.fromRGB(255, 90, 160), income = 50 },
-	{ name = "Kristall", color = Color3.fromRGB(170, 120, 255), income = 125 },
+	{ name = "Goopy", color = Color3.fromRGB(120, 230, 120), income = 1 },
+	{ name = "Bubbly", color = Color3.fromRGB(90, 200, 255), income = 3 },
+	{ name = "Wobbly", color = Color3.fromRGB(255, 220, 90), income = 8 },
+	{ name = "Fizzy", color = Color3.fromRGB(255, 150, 60), income = 20 },
+	{ name = "Bouncy", color = Color3.fromRGB(255, 90, 160), income = 50 },
+	{ name = "Crystal", color = Color3.fromRGB(170, 120, 255), income = 125 },
 	{ name = "Lava", color = Color3.fromRGB(255, 60, 30), income = 320 },
 	{ name = "Frost", color = Color3.fromRGB(200, 245, 255), income = 800 },
-	{ name = "Gift", color = Color3.fromRGB(80, 255, 40), income = 2000 },
-	{ name = "Galaxie", color = Color3.fromRGB(60, 40, 160), income = 5000 },
-	{ name = "Gold-König", color = Color3.fromRGB(255, 200, 0), income = 13000 },
-	{ name = "Regenbogen-Gott", color = Color3.fromRGB(255, 255, 255), income = 35000 },
+	{ name = "Toxic", color = Color3.fromRGB(80, 255, 40), income = 2000 },
+	{ name = "Galaxy", color = Color3.fromRGB(60, 40, 160), income = 5000 },
+	{ name = "Gold King", color = Color3.fromRGB(255, 200, 0), income = 13000 },
+	{ name = "Rainbow God", color = Color3.fromRGB(255, 255, 255), income = 35000 },
 }
 Config.MaxTier = #Config.Tiers
 
@@ -27,18 +27,18 @@ Config.WildRespawnSeconds = 2
 
 -- Upgrades: cost = base * growth ^ level
 Config.Upgrades = {
-	Capacity = { label = "Platz +4", base = 50, growth = 1.6, max = 40, start = 10, step = 4 },
-	Luck = { label = "Glück +5%", base = 200, growth = 2.0, max = 20, step = 0.05 },
-	Speed = { label = "Tempo +2", base = 100, growth = 1.8, max = 10, start = 16, step = 2 },
-	AutoMerge = { label = "Auto-Fusion", base = 5000, growth = 1, max = 1 },
-	Pet = { label = "Schleim-Haustier", base = 2000, growth = 2.5, max = 5 },
+	Capacity = { label = "Space +4", base = 50, growth = 1.6, max = 40, start = 10, step = 4 },
+	Luck = { label = "Luck +5%", base = 200, growth = 2.0, max = 20, step = 0.05 },
+	Speed = { label = "Speed +2", base = 100, growth = 1.8, max = 10, start = 16, step = 2 },
+	AutoMerge = { label = "Auto Fuse", base = 5000, growth = 1, max = 1 },
+	Pet = { label = "Slime Pet", base = 2000, growth = 2.5, max = 5 },
 }
 
 -- Mutationen: seltene Varianten beim Fangen. Können nicht fusioniert werden,
 -- bringen aber ein Vielfaches an Einkommen (Sammler-Jagd!).
 Config.Mutations = {
 	{ key = "golden", name = "Gold", chance = 0.02, mult = 3, color = Color3.fromRGB(255, 205, 40), textColor = Color3.fromRGB(255, 215, 60) },
-	{ key = "shadow", name = "Schatten", chance = 0.004, mult = 10, color = Color3.fromRGB(35, 15, 55), textColor = Color3.fromRGB(190, 120, 255) },
+	{ key = "shadow", name = "Shadow", chance = 0.004, mult = 10, color = Color3.fromRGB(35, 15, 55), textColor = Color3.fromRGB(190, 120, 255) },
 }
 
 -- Haustier: folgt dir und fängt automatisch Schleime in der Nähe
@@ -61,6 +61,26 @@ Config.Steal = {
 Config.Push = { cooldown = 1.5, range = 10, force = 70 }
 Config.Shield = { duration = 60, cooldown = 180, joinProtection = 120 }
 
+-- Tutorial für neue Spieler
+Config.Tutorial = {
+	catchGoal = 3,
+	reward = 250,
+}
+
+-- Sounds: eingebaute Roblox-Sounds (rbxasset). Bessere Sounds und Musik aus dem
+-- Creator Store als "rbxassetid://<ID>" eintragen. Leer lassen = aus.
+Config.Sounds = {
+	Catch = { id = "rbxasset://sounds/electronicpingshort.wav", pitch = 1.4, volume = 0.5 },
+	Fuse = { id = "rbxasset://sounds/electronicpingshort.wav", pitch = 0.8, volume = 0.7 },
+	Coin = { id = "rbxasset://sounds/electronicpingshort.wav", pitch = 2.0, volume = 0.4 },
+	Click = { id = "rbxasset://sounds/clickfast.wav", pitch = 1.0, volume = 0.5 },
+	Push = { id = "rbxasset://sounds/swoosh.wav", pitch = 1.0, volume = 0.8 },
+	Hit = { id = "rbxasset://sounds/action_jump_land.mp3", pitch = 0.7, volume = 1 },
+	Alarm = { id = "rbxasset://sounds/electronicpingshort.wav", pitch = 2.6, volume = 0.8 },
+	Error = { id = "rbxasset://sounds/electronicpingshort.wav", pitch = 0.5, volume = 0.4 },
+	Music = { id = "", pitch = 1, volume = 0.25 }, -- z. B. "rbxassetid://1234567890"
+}
+
 -- Rebirth
 Config.RebirthBaseCost = 25000
 Config.RebirthCostGrowth = 4
@@ -75,7 +95,7 @@ Config.DailyRewards = { 100, 250, 500, 1000, 2000, 4000, 10000 }
 -- Codes (Großschreibung egal). Neue Codes = Updates = Spieler kommen zurück.
 Config.Codes = {
 	RELEASE = 500,
-	SCHLEIM = 1000,
+	SLIME = 1000,
 	FUSION = 2500,
 }
 

@@ -90,6 +90,38 @@ function World.build()
 	spawn.Duration = 0
 	spawn.Parent = root
 
+	-- Deko: Bäume, Riesenpilze und Blumen (festes Muster, damit jeder Server gleich aussieht)
+	local deco = Instance.new("Folder")
+	deco.Name = "Deco"
+	deco.Parent = root
+	local rng = Random.new(42)
+	local leafColors = { Color3.fromRGB(90, 200, 90), Color3.fromRGB(120, 220, 110), Color3.fromRGB(255, 150, 200), Color3.fromRGB(255, 200, 90) }
+	for _ = 1, 70 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(330, 480)
+		local pos = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		if rng:NextNumber() < 0.7 then
+			local h = rng:NextNumber(10, 18)
+			part({ Size = Vector3.new(2.5, h, 2.5), Position = pos + Vector3.new(0, h / 2, 0), Color = Color3.fromRGB(120, 80, 50), Material = Enum.Material.Wood, Parent = deco })
+			local leaf = rng:NextNumber(10, 16)
+			part({ Shape = Enum.PartType.Ball, Size = Vector3.one * leaf, Position = pos + Vector3.new(0, h + leaf * 0.3, 0), Color = leafColors[rng:NextInteger(1, #leafColors)], Material = Enum.Material.SmoothPlastic, Parent = deco })
+		else
+			-- Riesenpilz
+			local h = rng:NextNumber(5, 9)
+			part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, 2.5, 2.5), CFrame = CFrame.new(pos + Vector3.new(0, h / 2, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = Color3.fromRGB(250, 240, 220), Parent = deco })
+			part({ Shape = Enum.PartType.Ball, Size = Vector3.new(9, 9, 9), Position = pos + Vector3.new(0, h + 1, 0), Color = Color3.fromRGB(240, 70, 90), Material = Enum.Material.SmoothPlastic, Parent = deco })
+		end
+	end
+	-- Blumenring um das Schleimfeld
+	local flowerColors = { Color3.fromRGB(255, 90, 140), Color3.fromRGB(255, 230, 80), Color3.fromRGB(120, 180, 255), Color3.fromRGB(255, 255, 255) }
+	for i = 1, 90 do
+		local a = (i / 90) * math.pi * 2
+		local r = Config.FieldRadius + 3 + rng:NextNumber(0, 8)
+		local pos = Vector3.new(math.cos(a) * r, 0.8, math.sin(a) * r)
+		local f = part({ Shape = Enum.PartType.Ball, Size = Vector3.one * rng:NextNumber(1.2, 2), Position = pos, Color = flowerColors[rng:NextInteger(1, #flowerColors)], Material = Enum.Material.Neon, Parent = deco })
+		f.CanCollide = false
+	end
+
 	-- Großer Titel über dem Spawn
 	local titleAnchor = part({
 		Name = "Title",
@@ -101,7 +133,7 @@ function World.build()
 	})
 	local title = label(titleAnchor, "🦹 SLIME THIEVES 🟢", UDim2.fromOffset(600, 110), Vector3.zero)
 	title.TextColor3 = Color3.fromRGB(140, 255, 120)
-	local sub = label(titleAnchor, "Fangen • Fusionieren • Klauen", UDim2.fromOffset(500, 50), Vector3.new(0, -5, 0))
+	local sub = label(titleAnchor, "Catch • Fuse • Steal", UDim2.fromOffset(500, 50), Vector3.new(0, -5, 0))
 	sub.TextColor3 = Color3.fromRGB(255, 220, 80)
 
 	local wild = Instance.new("Folder")
@@ -153,7 +185,7 @@ function World.build()
 			CFrame = base.CFrame * CFrame.new(0, 12, Config.PlotSize / 2),
 			Parent = base,
 		})
-		local signText = label(sign, "Freies Grundstück", UDim2.fromOffset(300, 70), Vector3.zero)
+		local signText = label(sign, "Free Plot", UDim2.fromOffset(300, 70), Vector3.zero)
 
 		local slimes = Instance.new("Folder")
 		slimes.Name = "Slimes"
@@ -198,7 +230,7 @@ function World.build()
 	boardText.TextColor3 = Color3.new(1, 1, 1)
 	boardText.TextSize = 30
 	boardText.TextYAlignment = Enum.TextYAlignment.Top
-	boardText.Text = "🏆 TOP SAMMLER 🏆\n\nLädt..."
+	boardText.Text = "🏆 TOP COLLECTORS 🏆\n\nLoading..."
 	boardText.Parent = sg
 
 	return {
@@ -209,6 +241,43 @@ function World.build()
 		addPlot = addPlot,
 		boardText = boardText,
 	}
+end
+
+-- Süßes Gesicht, das immer zur Kamera schaut (BillboardGui, keine Bild-Assets nötig)
+local function circle(parent: Instance, color: Color3, x: number, y: number, w: number, h: number)
+	local f = Instance.new("Frame")
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = UDim2.fromScale(x, y)
+	f.Size = UDim2.fromScale(w, h)
+	f.BackgroundColor3 = color
+	f.BorderSizePixel = 0
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = f
+	f.Parent = parent
+	return f
+end
+
+local DARK = Color3.fromRGB(30, 20, 40)
+local function addFace(p: BasePart, s: number, shadow: boolean)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Face"
+	gui.Size = UDim2.fromScale(s * 0.8, s * 0.55)
+	-- StudsOffset liegt im Kamera-Raum: +Z = zur Kamera hin, also auf die Vorderseite
+	gui.StudsOffset = Vector3.new(0, s * 0.02, s * 0.5)
+	gui.MaxDistance = 90
+	gui.LightInfluence = 0.6
+	gui.Parent = p
+	local eyeColor = shadow and Color3.fromRGB(200, 120, 255) or Color3.new(1, 1, 1)
+	for _, x in { 0.3, 0.7 } do
+		local eye = circle(gui, eyeColor, x, 0.38, 0.2, 0.36)
+		local pupil = circle(eye, DARK, 0.5, 0.58, 0.62, 0.62)
+		circle(pupil, Color3.new(1, 1, 1), 0.32, 0.3, 0.38, 0.38)
+		circle(gui, Color3.fromRGB(255, 110, 160), x + (x < 0.5 and -0.13 or 0.13), 0.68, 0.14, 0.12).BackgroundTransparency = 0.45
+	end
+	local mouth = circle(gui, Color3.fromRGB(110, 25, 55), 0.5, 0.72, 0.16, 0.16)
+	local tongue = circle(mouth, Color3.fromRGB(255, 120, 160), 0.5, 0.75, 0.6, 0.45)
+	tongue.ZIndex = 2
 end
 
 function World.makeSlime(tier: number, size: number?, mutation: string?): Part
@@ -240,7 +309,7 @@ function World.makeSlime(tier: number, size: number?, mutation: string?): Part
 		sparkle.Parent = p
 	end
 	if mutation == "golden" then
-		p.Name = "Gold-" .. info.name
+		p.Name = "Gold " .. info.name
 		p.Color = Color3.fromRGB(255, 205, 40)
 		p.Material = Enum.Material.Neon
 		p.Transparency = 0
@@ -248,7 +317,7 @@ function World.makeSlime(tier: number, size: number?, mutation: string?): Part
 		shine.SparkleColor = Color3.fromRGB(255, 230, 120)
 		shine.Parent = p
 	elseif mutation == "shadow" then
-		p.Name = "Schatten-" .. info.name
+		p.Name = "Shadow " .. info.name
 		p.Color = Color3.fromRGB(35, 15, 55)
 		p.Material = Enum.Material.Neon
 		p.Transparency = 0
@@ -269,6 +338,7 @@ function World.makeSlime(tier: number, size: number?, mutation: string?): Part
 		p.Size *= 1.25
 		p:SetAttribute("Mutation", mutation)
 	end
+	addFace(p, p.Size.X, mutation == "shadow")
 	return p
 end
 

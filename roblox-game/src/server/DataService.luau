@@ -34,6 +34,7 @@ local function defaultData()
 		upgrades = { Capacity = 0, Luck = 0, Speed = 0, AutoMerge = 0, Pet = 0 },
 		daily = { last = 0, streak = 0 },
 		codes = {},
+		tutorial = { step = 1, count = 0 },
 	}
 end
 

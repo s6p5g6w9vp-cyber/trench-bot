@@ -55,9 +55,9 @@ end
 local function slimeName(tier: number, mutation: string?): string
 	local name = Config.Tiers[tier].name
 	if mutation == "golden" then
-		return "Gold-" .. name
+		return "Gold " .. name
 	elseif mutation == "shadow" then
-		return "Schatten-" .. name
+		return "Shadow " .. name
 	end
 	return name
 end
@@ -106,9 +106,9 @@ local function endCarry(thief: Player, delivered: boolean, reason: string?)
 			thiefData.coins += loot
 			thiefData.totalCoins += loot
 			local result = slimeName(newTier, golden and "golden" or nil)
-			ctx.notify(thief, "⚡ DIEBES-FUSION! " .. result .. " + 🪙" .. Util.format(loot), golden and Color3.fromRGB(255, 215, 60) or GREEN)
+			ctx.notify(thief, "⚡ HEIST FUSION! " .. result .. " + 🪙" .. Util.format(loot), golden and Color3.fromRGB(255, 215, 60) or GREEN)
 			if carry.owner.Parent then
-				ctx.notify(carry.owner, "😡 " .. thief.DisplayName .. " hat deinen " .. name .. " geklaut! Hol ihn dir zurück!", RED)
+				ctx.notify(carry.owner, "😡 " .. thief.DisplayName .. " stole your " .. name .. "! Steal it back!", RED)
 			end
 			ctx.HeistFxRemote:FireAllClients(thief, golden)
 			ctx.renderPlot(thief)
@@ -120,15 +120,16 @@ local function endCarry(thief: Player, delivered: boolean, reason: string?)
 			if carry.tier > thiefData.bestTier then
 				thiefData.bestTier = carry.tier
 			end
-			ctx.notify(thief, "🦹 Geklaut: " .. name .. "!", GREEN)
+			ctx.notify(thief, "🦹 Stolen: " .. name .. "!", GREEN)
+			ctx.fx(thief, "Reward")
 			if carry.owner.Parent then
-				ctx.notify(carry.owner, "😡 " .. thief.DisplayName .. " hat deinen " .. name .. " geklaut! Hol ihn dir zurück!", RED)
+				ctx.notify(carry.owner, "😡 " .. thief.DisplayName .. " stole your " .. name .. "! Steal it back!", RED)
 			end
 			ctx.renderPlot(thief)
 			ctx.pushState(thief)
 			return
 		end
-		ctx.notify(thief, "Farm voll, der Schleim hüpft zurück!", ORANGE)
+		ctx.notify(thief, "Farm full, the slime hopped back!", ORANGE)
 	elseif reason and thief.Parent then
 		ctx.notify(thief, reason, RED)
 	end
@@ -137,7 +138,7 @@ local function endCarry(thief: Player, delivered: boolean, reason: string?)
 	local ownerData = ctx.DataService.get(carry.owner)
 	if ownerData then
 		listFor(ownerData, carry.mutation)[carry.tier] += 1
-		ctx.notify(carry.owner, "💚 Dein " .. name .. " ist zurück!", GREEN)
+		ctx.notify(carry.owner, "💚 Your " .. name .. " is back!", GREEN)
 		ctx.renderPlot(carry.owner)
 		ctx.pushState(carry.owner)
 	end
@@ -157,9 +158,9 @@ function PvP.init(context)
 					local r = root(thief)
 					local s = ctx.live[thief]
 					if not r then
-						endCarry(thief, false, "Du hast den Schleim verloren!")
+						endCarry(thief, false, "You lost the slime!")
 					elseif now - carry.startedAt > Config.Steal.timeout then
-						endCarry(thief, false, "Zu langsam! Der Schleim ist zurückgehüpft.")
+						endCarry(thief, false, "Too slow! The slime hopped back home.")
 					elseif s and s.plot then
 						local rel = s.plot.base.CFrame:PointToObjectSpace(r.Position)
 						local half = Config.PlotSize / 2 + 1
@@ -187,8 +188,8 @@ end
 -- Klau-Aufforderung am Schleimnest einer Farm
 function PvP.attachPrompt(nest: BasePart, owner: Player): ProximityPrompt
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Zufälligen Schleim klauen"
-	prompt.ObjectText = owner.DisplayName .. "s Nest"
+	prompt.ActionText = "Steal random slime"
+	prompt.ObjectText = owner.DisplayName .. "'s Nest"
 	prompt.HoldDuration = Config.Steal.holdTime
 	prompt.MaxActivationDistance = 9
 	prompt.RequiresLineOfSight = false
@@ -231,25 +232,25 @@ function PvP.trySteal(thief: Player, owner: Player)
 		return
 	end
 	if tst.carrying then
-		return ctx.notify(thief, "Du trägst schon einen!", ORANGE)
+		return ctx.notify(thief, "You are already carrying one!", ORANGE)
 	end
 	if os.clock() < ost.shieldUntil then
-		return ctx.notify(thief, "🛡️ Diese Farm ist geschützt!", ORANGE)
+		return ctx.notify(thief, "🛡️ This farm is shielded!", ORANGE)
 	end
 	if os.clock() < tst.shieldUntil then
-		return ctx.notify(thief, "Mit aktivem Schild kannst du nicht klauen.", ORANGE)
+		return ctx.notify(thief, "You can't steal while your shield is up.", ORANGE)
 	end
 	-- Fair bleiben: keine viel kleineren Spieler ausrauben
 	if income(owner) < income(thief) * Config.Steal.minIncomeRatio then
-		return ctx.notify(thief, "Such dir jemanden in deiner Größe! 😉", ORANGE)
+		return ctx.notify(thief, "Pick on someone your own size! 😉", ORANGE)
 	end
 	if Util.totalSlimes(thiefData) >= Util.capacity(thiefData, ts.vip) then
-		return ctx.notify(thief, "Deine Farm ist voll!", ORANGE)
+		return ctx.notify(thief, "Your farm is full!", ORANGE)
 	end
 
 	local tier, mutation = randomSlime(ownerData)
 	if not tier then
-		return ctx.notify(thief, "Hier gibt es nichts zu holen.", ORANGE)
+		return ctx.notify(thief, "Nothing to steal here.", ORANGE)
 	end
 	listFor(ownerData, mutation)[tier] -= 1
 	ctx.renderPlot(owner)
@@ -282,8 +283,9 @@ function PvP.trySteal(thief: Player, owner: Player)
 	setSpeed(thief, Config.Steal.carrySpeed)
 
 	local name = slimeName(tier, mutation)
-	ctx.notify(thief, "🦹 " .. name .. " erwischt! Lauf zu deiner Farm! (" .. Config.Steal.timeout .. "s)", Color3.fromRGB(255, 220, 80))
-	ctx.notify(owner, "🚨 " .. thief.DisplayName .. " klaut deinen " .. name .. "! SCHUBS IHN!", RED)
+	ctx.notify(thief, "🦹 " .. name .. " grabbed! Run to your farm! (" .. Config.Steal.timeout .. "s)", Color3.fromRGB(255, 220, 80))
+	ctx.fx(owner, "Alarm")
+	ctx.notify(owner, "🚨 " .. thief.DisplayName .. " is stealing your " .. name .. "! PUSH THEM!", RED)
 end
 
 -- Aktion: Schubsen (Taste F oder Button)
@@ -299,6 +301,7 @@ function PvP.push(player: Player)
 	end
 	st.pushReadyAt = now + Config.Push.cooldown
 	ctx.PushFxRemote:FireAllClients(r.Position)
+	ctx.fx(nil, "Push", r.Position)
 
 	for _, other in Players:GetPlayers() do
 		local orr = other ~= player and root(other)
@@ -310,8 +313,8 @@ function PvP.push(player: Player)
 				ctx.KnockRemote:FireClient(other, dir * Config.Push.force)
 				local ost = states[other]
 				if ost and ost.carrying then
-					endCarry(other, false, "💥 Geschubst! Du hast den Schleim fallen lassen!")
-					ctx.notify(player, "💪 Dieb gestoppt!", GREEN)
+					endCarry(other, false, "💥 Pushed! You dropped the slime!")
+					ctx.notify(player, "💪 Thief stopped!", GREEN)
 				end
 			end
 		end
@@ -323,14 +326,14 @@ function PvP.shield(player: Player)
 	local st = getState(player)
 	local now = os.clock()
 	if now < st.shieldReadyAt then
-		return ctx.notify(player, "Schild lädt noch: " .. math.ceil(st.shieldReadyAt - now) .. "s", ORANGE)
+		return ctx.notify(player, "Shield recharging: " .. math.ceil(st.shieldReadyAt - now) .. "s", ORANGE)
 	end
 	if st.carrying then
-		return ctx.notify(player, "Nicht während du klaust!", ORANGE)
+		return ctx.notify(player, "Not while stealing!", ORANGE)
 	end
 	st.shieldUntil = now + Config.Shield.duration
 	st.shieldReadyAt = now + Config.Shield.cooldown
-	ctx.notify(player, "🛡️ Farm " .. Config.Shield.duration .. "s geschützt!", GREEN)
+	ctx.notify(player, "🛡️ Farm " .. Config.Shield.duration .. "s protected!", GREEN)
 end
 
 -- Für die Anzeige im Client

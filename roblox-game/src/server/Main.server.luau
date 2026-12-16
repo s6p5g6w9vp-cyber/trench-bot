@@ -29,6 +29,7 @@ local PetCatchRemote = remote("PetCatch") -- Server -> alle Clients: Haustier ha
 local KnockRemote = remote("Knock") -- Server -> Client: du wurdest geschubst
 local PushFxRemote = remote("PushFx") -- Server -> alle Clients: Schubs-Effekt
 local HeistFxRemote = remote("HeistFx") -- Server -> alle Clients: Diebes-Fusion-Effekt
+local FxRemote = remote("Fx") -- Server -> Client(s): Sound/Effekt (art, position?, farbe?)
 
 -- Laufzeitdaten pro Spieler (nicht gespeichert)
 type Session = { plot: any?, double: boolean, vip: boolean, lastAction: number, lastFullWarning: number, nextPetCatch: number }
@@ -36,6 +37,37 @@ local live: { [Player]: Session } = {}
 
 local function notify(player: Player, text: string, color: Color3?)
 	NotifyRemote:FireClient(player, text, color or Color3.fromRGB(255, 255, 255))
+end
+
+local function fx(player: Player?, kind: string, pos: Vector3?, color: Color3?)
+	if player then
+		FxRemote:FireClient(player, kind, pos, color)
+	else
+		FxRemote:FireAllClients(kind, pos, color)
+	end
+end
+
+-- Tutorial: catch -> fuse -> upgrade -> Belohnung
+local TUTORIAL_DONE = 4
+local function tutorialEvent(player: Player, event: string)
+	local data = DataService.get(player)
+	if not data or data.tutorial.step >= TUTORIAL_DONE then
+		return
+	end
+	local t = data.tutorial
+	if t.step == 1 and event == "catch" then
+		t.count += 1
+		if t.count >= Config.Tutorial.catchGoal then
+			t.step = 2
+		end
+	elseif t.step == 2 and event == "fuse" then
+		t.step = 3
+	elseif t.step == 3 and event == "upgrade" then
+		t.step = TUTORIAL_DONE
+		data.coins += Config.Tutorial.reward
+		notify(player, "🎉 Tutorial done! +" .. Config.Tutorial.reward .. " coins. Now go steal some slimes! 🦹", Color3.fromRGB(255, 220, 80))
+		fx(player, "Reward")
+	end
 end
 
 local function pushState(player: Player)
@@ -50,6 +82,9 @@ local function pushState(player: Player)
 		shieldCooldown = pvp.shieldCooldown,
 		carrying = pvp.carrying,
 		carryLeft = pvp.carryLeft,
+		tutorialStep = data.tutorial.step,
+		tutorialCount = data.tutorial.count,
+		plotPosition = s.plot and s.plot.base.Position or nil,
 		coins = data.coins,
 		rebirths = data.rebirths,
 		slimes = data.slimes,
@@ -66,7 +101,7 @@ local function pushState(player: Player)
 	player:SetAttribute("PetTier", data.bestTier)
 	local ls = player:FindFirstChild("leaderstats")
 	if ls then
-		local coinsValue = ls:FindFirstChild("Münzen") :: StringValue?
+		local coinsValue = ls:FindFirstChild("Coins") :: StringValue?
 		local rebValue = ls:FindFirstChild("Rebirths") :: IntValue?
 		if coinsValue then
 			coinsValue.Value = Util.format(data.coins)
@@ -106,7 +141,7 @@ local function renderPlot(player: Player)
 			end
 		end
 	end
-	plot.signText.Text = player.DisplayName .. "s Schleimfarm\n" .. Util.format(Util.totalIncome(data) * Util.multiplier(data, s.double)) .. "/s"
+	plot.signText.Text = player.DisplayName .. "'s Slime Farm\n" .. Util.format(Util.totalIncome(data) * Util.multiplier(data, s.double)) .. "/s"
 end
 
 local function addSlime(player: Player, tier: number): boolean
@@ -120,7 +155,8 @@ local function addSlime(player: Player, tier: number): boolean
 	end
 	if tier > data.bestTier then
 		data.bestTier = tier
-		notify(player, "NEU ENTDECKT: " .. Config.Tiers[tier].name .. "!", Config.Tiers[tier].color)
+		notify(player, "NEW DISCOVERY: " .. Config.Tiers[tier].name .. "!", Config.Tiers[tier].color)
+		fx(player, "Discover")
 	end
 	-- Mutation würfeln (seltenste zuerst, Glück erhöht die Chance)
 	local luckBoost = 1 + Util.luck(data, s.vip)
@@ -128,7 +164,8 @@ local function addSlime(player: Player, tier: number): boolean
 		local m = Config.Mutations[i]
 		if math.random() < m.chance * luckBoost then
 			data[m.key][tier] += 1
-			notify(player, "✨ MUTATION! " .. m.name .. "-" .. Config.Tiers[tier].name .. " (x" .. m.mult .. ")", m.textColor)
+			fx(player, "Mutation")
+			notify(player, "✨ MUTATION! " .. m.name .. " " .. Config.Tiers[tier].name .. " (x" .. m.mult .. ")", m.textColor)
 			return true
 		end
 	end
@@ -151,7 +188,7 @@ local function mergeAll(player: Player): number
 			merges += pairsCount
 			if tier + 1 > data.bestTier then
 				data.bestTier = tier + 1
-				notify(player, "NEU ENTDECKT: " .. Config.Tiers[tier + 1].name .. "!", Config.Tiers[tier + 1].color)
+				notify(player, "NEW DISCOVERY: " .. Config.Tiers[tier + 1].name .. "!", Config.Tiers[tier + 1].color)
 			end
 		end
 	end
@@ -167,6 +204,7 @@ PvP.init({
 	World = World,
 	KnockRemote = KnockRemote,
 	PushFxRemote = PushFxRemote,
+	fx = fx,
 	HeistFxRemote = HeistFxRemote,
 })
 
@@ -222,12 +260,14 @@ catchWild = function(player: Player, slime: BasePart): boolean
 	if not addSlime(player, finalTier) then
 		if os.clock() - s.lastFullWarning > 2 then
 			s.lastFullWarning = os.clock()
-			notify(player, "Farm voll! Fusioniere oder kaufe mehr Platz.", Color3.fromRGB(255, 120, 120))
+			notify(player, "Farm full! Fuse slimes or buy more space.", Color3.fromRGB(255, 120, 120))
 		end
 		return false
 	end
 	slime:SetAttribute("Taken", true)
+	fx(nil, "Catch", slime.Position, slime.Color)
 	slime:Destroy()
+	tutorialEvent(player, "catch")
 	if data.upgrades.AutoMerge > 0 then
 		mergeAll(player)
 	end
@@ -249,10 +289,13 @@ local actions = {}
 function actions.Merge(player: Player)
 	local merges = mergeAll(player)
 	if merges > 0 then
-		notify(player, merges .. "x fusioniert!", Color3.fromRGB(150, 255, 150))
+		notify(player, merges .. "x fused!", Color3.fromRGB(150, 255, 150))
+		fx(player, "Fuse")
+		tutorialEvent(player, "fuse")
 		renderPlot(player)
 	else
-		notify(player, "Du brauchst 2 gleiche Schleime.", Color3.fromRGB(255, 200, 120))
+		notify(player, "You need 2 matching slimes.", Color3.fromRGB(255, 200, 120))
+		fx(player, "Error")
 	end
 end
 
@@ -264,14 +307,17 @@ function actions.Upgrade(player: Player, key: any)
 	local u = Config.Upgrades[key]
 	local level = data.upgrades[key]
 	if level >= u.max then
-		return notify(player, "Maximal!", Color3.fromRGB(255, 200, 120))
+		return notify(player, "Maxed out!", Color3.fromRGB(255, 200, 120))
 	end
 	local cost = Util.upgradeCost(key, level)
 	if data.coins < cost then
-		return notify(player, "Nicht genug Münzen.", Color3.fromRGB(255, 120, 120))
+		fx(player, "Error")
+		return notify(player, "Not enough coins.", Color3.fromRGB(255, 120, 120))
 	end
 	data.coins -= cost
 	data.upgrades[key] = level + 1
+	fx(player, "Coin")
+	tutorialEvent(player, "upgrade")
 	if key == "Speed" and not PvP.status(player).carrying then
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		if hum then
@@ -281,17 +327,17 @@ function actions.Upgrade(player: Player, key: any)
 	if key == "Pet" then
 		player:SetAttribute("PetLevel", data.upgrades.Pet)
 		if data.upgrades.Pet == 1 then
-			return notify(player, "🐾 Dein Schleim-Haustier fängt jetzt für dich!", Color3.fromRGB(150, 255, 150))
+			return notify(player, "🐾 Your slime pet now catches for you!", Color3.fromRGB(150, 255, 150))
 		end
 	end
-	notify(player, u.label .. " gekauft!", Color3.fromRGB(150, 255, 150))
+	notify(player, u.label .. " bought!", Color3.fromRGB(150, 255, 150))
 end
 
 function actions.Rebirth(player: Player)
 	local data = DataService.get(player)
 	local cost = Util.rebirthCost(data.rebirths)
 	if data.coins < cost then
-		return notify(player, "Rebirth kostet " .. Util.format(cost) .. " Münzen.", Color3.fromRGB(255, 120, 120))
+		return notify(player, "Rebirth costs " .. Util.format(cost) .. " coins.", Color3.fromRGB(255, 120, 120))
 	end
 	local fresh = DataService.defaultData()
 	data.coins = 0
@@ -308,7 +354,8 @@ function actions.Rebirth(player: Player)
 		hum.WalkSpeed = Config.Upgrades.Speed.start
 	end
 	renderPlot(player)
-	notify(player, "REBIRTH! Einkommen jetzt x" .. Util.multiplier(data, false), Color3.fromRGB(255, 220, 80))
+	fx(player, "Reward")
+	notify(player, "REBIRTH! Income now x" .. Util.multiplier(data, false), Color3.fromRGB(255, 220, 80))
 end
 
 function actions.Daily(player: Player)
@@ -316,7 +363,7 @@ function actions.Daily(player: Player)
 	local now = os.time()
 	local since = now - data.daily.last
 	if since < Config.DailyCooldown then
-		return notify(player, "Komm später wieder!", Color3.fromRGB(255, 200, 120))
+		return notify(player, "Come back later!", Color3.fromRGB(255, 200, 120))
 	end
 	data.daily.streak = since > Config.DailyStreakReset and 1 or data.daily.streak + 1
 	data.daily.last = now
@@ -324,7 +371,8 @@ function actions.Daily(player: Player)
 	local reward = rewards[math.min(data.daily.streak, #rewards)] * (1 + data.rebirths)
 	data.coins += reward
 	data.totalCoins += reward
-	notify(player, "Tag " .. data.daily.streak .. ": +" .. Util.format(reward) .. " Münzen!", Color3.fromRGB(255, 220, 80))
+	fx(player, "Reward")
+	notify(player, "Day " .. data.daily.streak .. ": +" .. Util.format(reward) .. " coins!", Color3.fromRGB(255, 220, 80))
 end
 
 function actions.Code(player: Player, code: any)
@@ -335,15 +383,15 @@ function actions.Code(player: Player, code: any)
 	code = string.upper(code)
 	local reward = Config.Codes[code]
 	if not reward then
-		return notify(player, "Ungültiger Code.", Color3.fromRGB(255, 120, 120))
+		return notify(player, "Invalid code.", Color3.fromRGB(255, 120, 120))
 	end
 	if data.codes[code] then
-		return notify(player, "Schon eingelöst.", Color3.fromRGB(255, 200, 120))
+		return notify(player, "Already redeemed.", Color3.fromRGB(255, 200, 120))
 	end
 	data.codes[code] = true
 	data.coins += reward
 	data.totalCoins += reward
-	notify(player, "Code eingelöst: +" .. Util.format(reward), Color3.fromRGB(150, 255, 150))
+	notify(player, "Code redeemed: +" .. Util.format(reward), Color3.fromRGB(150, 255, 150))
 end
 
 function actions.Push(player: Player)
@@ -359,7 +407,7 @@ function actions.BuyPass(player: Player, name: any)
 	if type(id) == "number" and id > 0 then
 		MarketplaceService:PromptGamePassPurchase(player, id)
 	else
-		notify(player, "Bald verfügbar!", Color3.fromRGB(255, 200, 120))
+		notify(player, "Coming soon!", Color3.fromRGB(255, 200, 120))
 	end
 end
 
@@ -398,7 +446,7 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, id, p
 	elseif id == Config.GamePasses.VIP then
 		s.vip = true
 	end
-	notify(player, "Danke für deinen Kauf! 💜", Color3.fromRGB(255, 150, 255))
+	notify(player, "Thanks for your purchase! 💜", Color3.fromRGB(255, 150, 255))
 	renderPlot(player)
 	pushState(player)
 end)
@@ -439,7 +487,7 @@ local function onPlayerAdded(player: Player)
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
 	local coins = Instance.new("StringValue")
-	coins.Name = "Münzen"
+	coins.Name = "Coins"
 	coins.Parent = ls
 	local reb = Instance.new("IntValue")
 	reb.Name = "Rebirths"
@@ -466,7 +514,7 @@ local function onPlayerAdded(player: Player)
 	renderPlot(player)
 	pushState(player)
 	if data.daily.last == 0 or os.time() - data.daily.last >= Config.DailyCooldown then
-		task.delay(3, notify, player, "🎁 Deine tägliche Belohnung wartet!", Color3.fromRGB(255, 220, 80))
+		task.delay(3, notify, player, "🎁 Your daily reward is ready!", Color3.fromRGB(255, 220, 80))
 	end
 end
 
@@ -489,7 +537,7 @@ Players.PlayerRemoving:Connect(function(player)
 		end
 		s.plot.owner = nil
 		s.plot.slimes:ClearAllChildren()
-		s.plot.signText.Text = "Freies Grundstück"
+		s.plot.signText.Text = "Free Plot"
 	end
 	live[player] = nil
 	DataService.release(player)
@@ -577,13 +625,13 @@ end)
 task.spawn(function()
 	while true do
 		local top = DataService.topPlayers(10)
-		local lines = { "🏆 TOP SAMMLER 🏆", "" }
+		local lines = { "🏆 TOP COLLECTORS 🏆", "" }
 		for rank, entry in top do
 			local ok, name = pcall(Players.GetNameFromUserIdAsync, Players, tonumber(entry.key))
 			table.insert(lines, rank .. ". " .. (ok and name or "?") .. "  " .. Util.format(entry.value))
 		end
 		if #top == 0 then
-			table.insert(lines, "Noch keine Einträge")
+			table.insert(lines, "No entries yet")
 		end
 		world.boardText.Text = table.concat(lines, "\n")
 		task.wait(90)

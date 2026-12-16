@@ -19,6 +19,63 @@ local state: any = nil
 local displayedCoins = 0
 
 ------------------------------------------------------------------------
+-- Sounds
+------------------------------------------------------------------------
+local SoundService = game:GetService("SoundService")
+local soundCache: { [string]: Sound } = {}
+
+-- 2D-Sound (UI) oder 3D-Sound an einer Position
+local function playSound(name: string, pos: Vector3?, pitchJitter: number?)
+	local cfg = Config.Sounds[name]
+	if not cfg or cfg.id == "" then
+		return
+	end
+	local pitch = cfg.pitch * (1 + (math.random() - 0.5) * (pitchJitter or 0.1))
+	if pos then
+		local holder = Instance.new("Part")
+		holder.Anchored = true
+		holder.CanCollide = false
+		holder.CanQuery = false
+		holder.CanTouch = false
+		holder.Transparency = 1
+		holder.Size = Vector3.one
+		holder.Position = pos
+		local snd = Instance.new("Sound")
+		snd.SoundId = cfg.id
+		snd.Volume = cfg.volume
+		snd.PlaybackSpeed = pitch
+		snd.RollOffMaxDistance = 120
+		snd.Parent = holder
+		holder.Parent = workspace
+		snd:Play()
+		task.delay(3, function()
+			holder:Destroy()
+		end)
+		return
+	end
+	local snd = soundCache[name]
+	if not snd then
+		snd = Instance.new("Sound")
+		snd.SoundId = cfg.id
+		snd.Volume = cfg.volume
+		snd.Parent = SoundService
+		soundCache[name] = snd
+	end
+	snd.PlaybackSpeed = pitch
+	SoundService:PlayLocalSound(snd)
+end
+
+-- Hintergrundmusik (falls in Config eingetragen)
+if Config.Sounds.Music.id ~= "" then
+	local music = Instance.new("Sound")
+	music.SoundId = Config.Sounds.Music.id
+	music.Volume = Config.Sounds.Music.volume
+	music.Looped = true
+	music.Parent = SoundService
+	music:Play()
+end
+
+------------------------------------------------------------------------
 -- UI-Bausteine
 ------------------------------------------------------------------------
 local FONT = Enum.Font.FredokaOne
@@ -75,6 +132,7 @@ local function button(parent: Instance, label: string, color: Color3, onClick: (
 		task.delay(0.06, function()
 			TweenService:Create(b, TweenInfo.new(0.12, Enum.EasingStyle.Back), { Size = s }):Play()
 		end)
+		playSound("Click", nil, 0.05)
 		onClick()
 	end)
 	return b
@@ -109,7 +167,7 @@ local capLabel = text(gui, {
 	AnchorPoint = Vector2.new(0.5, 0),
 	Position = UDim2.new(0.5, 0, 0, 92),
 	Size = UDim2.fromOffset(260, 28),
-	Text = "Schleime: 0/10",
+	Text = "Slimes: 0/10",
 })
 
 ------------------------------------------------------------------------
@@ -191,7 +249,7 @@ local shopPanel = panel("🎁 Codes & Shop")
 local box = Instance.new("TextBox")
 box.LayoutOrder = 1
 box.Size = UDim2.new(1, -8, 0, 50)
-box.PlaceholderText = "Code eingeben..."
+box.PlaceholderText = "Enter code..."
 box.Text = ""
 box.Font = FONT
 box.TextScaled = true
@@ -199,25 +257,25 @@ box.BackgroundColor3 = Color3.fromRGB(240, 240, 255)
 box.TextColor3 = Color3.fromRGB(40, 30, 70)
 corner(box)
 box.Parent = shopPanel.Body
-local redeem = button(shopPanel.Body, "Einlösen", Color3.fromRGB(90, 200, 120), function()
+local redeem = button(shopPanel.Body, "Redeem", Color3.fromRGB(90, 200, 120), function()
 	ActionRemote:FireServer("Code", box.Text)
 	box.Text = ""
 end)
 redeem.LayoutOrder = 2
 redeem.Size = UDim2.new(1, -8, 0, 48)
-local pass2x = button(shopPanel.Body, "💰 2x Münzen (Game Pass)", Color3.fromRGB(255, 120, 200), function()
+local pass2x = button(shopPanel.Body, "💰 2x Coins (Game Pass)", Color3.fromRGB(255, 120, 200), function()
 	ActionRemote:FireServer("BuyPass", "DoubleCoins")
 end)
 pass2x.LayoutOrder = 3
 pass2x.Size = UDim2.new(1, -8, 0, 52)
-local passVip = button(shopPanel.Body, "👑 VIP: Glück + Platz", Color3.fromRGB(170, 100, 255), function()
+local passVip = button(shopPanel.Body, "👑 VIP: Luck + Space", Color3.fromRGB(170, 100, 255), function()
 	ActionRemote:FireServer("BuyPass", "VIP")
 end)
 passVip.LayoutOrder = 4
 passVip.Size = UDim2.new(1, -8, 0, 52)
 
 -- Sammelbuch (Index): treibt das "alle sammeln"-Gefühl
-local indexPanel = panel("📖 Schleim-Index")
+local indexPanel = panel("📖 Slime Index")
 local indexRows = {}
 for tier, info in Config.Tiers do
 	local row = text(indexPanel.Body, { Size = UDim2.new(1, -8, 0, 32), TextXAlignment = Enum.TextXAlignment.Left, Text = "" })
@@ -249,7 +307,7 @@ local function barButton(label: string, color: Color3, fn: () -> ())
 	return b
 end
 
-local mergeBtn = barButton("🧬 Fusion", Color3.fromRGB(90, 220, 120), function()
+local mergeBtn = barButton("🧬 Fuse", Color3.fromRGB(90, 220, 120), function()
 	ActionRemote:FireServer("Merge")
 end)
 barButton("⚡ Upgrades", Color3.fromRGB(80, 170, 255), function()
@@ -261,7 +319,7 @@ end)
 barButton("📖 Index", Color3.fromRGB(200, 120, 255), function()
 	toggle(indexPanel)
 end)
-local dailyBtn = barButton("📅 Täglich", Color3.fromRGB(255, 210, 60), function()
+local dailyBtn = barButton("📅 Daily", Color3.fromRGB(255, 210, 60), function()
 	ActionRemote:FireServer("Daily")
 end)
 barButton("🎁 Shop", Color3.fromRGB(255, 110, 170), function()
@@ -309,7 +367,7 @@ local function refresh()
 		return
 	end
 	incomeLabel.Text = "+" .. Util.format(state.income) .. "/s  (x" .. state.multiplier .. ")"
-	capLabel.Text = "Schleime: " .. Util.totalSlimes(state) .. "/" .. state.capacity
+	capLabel.Text = "Slimes: " .. Util.totalSlimes(state) .. "/" .. state.capacity
 
 	for key, b in upgradeButtons do
 		local u = Config.Upgrades[key]
@@ -327,7 +385,7 @@ local function refresh()
 	local cost = Util.rebirthCost(state.rebirths)
 	local nextMult = 1 + (state.rebirths + 1) * Config.RebirthBonus
 	rebirthInfo.Text = string.format(
-		"Rebirths: %d\nKosten: 🪙%s\nNeuer Bonus: x%s Einkommen\nAlle 3 Rebirths: bessere wilde Schleime!\n(Auto-Fusion bleibt)",
+		"Rebirths: %d\nCost: 🪙%s\nNew bonus: x%s income\nEvery 3 rebirths: better wild slimes!\n(Auto Fuse and pet stay)",
 		state.rebirths,
 		Util.format(cost),
 		tostring(nextMult)
@@ -352,9 +410,9 @@ local function refresh()
 	end
 
 	-- Hinweise, damit neue Spieler sofort wissen, was zu tun ist
-	mergeBtn.Text = hasPair(state.slimes) and "🧬 FUSION!" or "🧬 Fusion"
+	mergeBtn.Text = hasPair(state.slimes) and "🧬 FUSE!" or "🧬 Fuse"
 	local dailyReady = os.time() - state.daily.last >= Config.DailyCooldown
-	dailyBtn.Text = dailyReady and "📅 BEREIT!" or "📅 Täglich"
+	dailyBtn.Text = dailyReady and "📅 READY!" or "📅 Daily"
 end
 
 StateRemote.OnClientEvent:Connect(function(newState)
@@ -402,7 +460,7 @@ RunService.RenderStepped:Connect(function(dt)
 	for p, info in bouncy do
 		local w = t * 4 + info.phase
 		local h = math.abs(math.sin(w)) * 1.2
-		p.CFrame = info.base * CFrame.new(0, h, 0) * CFrame.Angles(0, w * 0.2, 0)
+		p.CFrame = info.base * CFrame.new(0, h, 0) * CFrame.Angles(math.sin(w * 2) * 0.12, math.sin(w * 0.5) * 0.6, math.cos(w * 2) * 0.12)
 	end
 end)
 
@@ -536,12 +594,12 @@ local function doPush()
 	ActionRemote:FireServer("Push")
 end
 
-local shieldBtn = button(actionsFrame, "🛡️\nSchild", Color3.fromRGB(80, 160, 255), function()
+local shieldBtn = button(actionsFrame, "🛡️\nShield", Color3.fromRGB(80, 160, 255), function()
 	ActionRemote:FireServer("Shield")
 end)
 shieldBtn.LayoutOrder = 1
 shieldBtn.Size = UDim2.fromOffset(88, 88)
-local pushBtn = button(actionsFrame, "👊\nSchubsen", Color3.fromRGB(255, 90, 90), doPush)
+local pushBtn = button(actionsFrame, "👊\nPush", Color3.fromRGB(255, 90, 90), doPush)
 pushBtn.LayoutOrder = 2
 pushBtn.Size = UDim2.fromOffset(88, 88)
 
@@ -575,18 +633,19 @@ local function refreshPvP()
 		shieldBtn.Text = "🛡️\n⏳" .. state.shieldCooldown .. "s"
 		shieldBtn.BackgroundColor3 = Color3.fromRGB(90, 100, 130)
 	else
-		shieldBtn.Text = "🛡️\nSchild"
+		shieldBtn.Text = "🛡️\nShield"
 		shieldBtn.BackgroundColor3 = Color3.fromRGB(80, 160, 255)
 	end
 	carryLabel.Visible = state.carrying
-	carryLabel.Text = "🦹 Bring ihn zu deiner Farm! " .. state.carryLeft .. "s"
-	toastHolder.Position = UDim2.new(0.5, 0, 0, state.carrying and 175 or 130)
+	carryLabel.Text = "🦹 Bring it to your farm! " .. state.carryLeft .. "s"
+	local tutorialShown = state.tutorialStep < 4 and not state.carrying
+	toastHolder.Position = UDim2.new(0.5, 0, 0, 130 + (state.carrying and 45 or 0) + (tutorialShown and 62 or 0))
 end
 StateRemote.OnClientEvent:Connect(refreshPvP)
 
 RunService.Heartbeat:Connect(function()
 	local left = pushReadyAt - os.clock()
-	pushBtn.Text = left > 0 and ("👊\n" .. string.format("%.1f", left)) or "👊\nSchubsen"
+	pushBtn.Text = left > 0 and ("👊\n" .. string.format("%.1f", left)) or "👊\nPush"
 	pushBtn.BackgroundColor3 = left > 0 and Color3.fromRGB(130, 90, 90) or Color3.fromRGB(255, 90, 90)
 end)
 
@@ -682,4 +741,179 @@ HeistFxRemote.OnClientEvent:Connect(function(thief: Player, golden: boolean)
 	task.delay(1.3, function()
 		beam:Destroy()
 	end)
+end)
+
+------------------------------------------------------------------------
+-- Effekte & Sounds vom Server
+------------------------------------------------------------------------
+local FxRemote = remotes:WaitForChild("Fx") :: RemoteEvent
+
+-- Kleine Glibber-Explosion
+local function burst(pos: Vector3, color: Color3?, count: number?)
+	for _ = 1, count or 8 do
+		local b = Instance.new("Part")
+		b.Shape = Enum.PartType.Ball
+		b.Size = Vector3.one * (0.5 + math.random() * 0.6)
+		b.Color = color or Color3.fromRGB(140, 255, 120)
+		b.Material = Enum.Material.Neon
+		b.Anchored = true
+		b.CanCollide = false
+		b.CanQuery = false
+		b.CanTouch = false
+		b.Position = pos
+		b.Parent = workspace
+		local dir = Vector3.new(math.random() - 0.5, math.random() * 0.8, math.random() - 0.5).Unit
+		TweenService:Create(b, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = pos + dir * (4 + math.random() * 3),
+			Size = Vector3.one * 0.1,
+			Transparency = 1,
+		}):Play()
+		task.delay(0.5, function()
+			b:Destroy()
+		end)
+	end
+end
+
+-- Kurzer Bildschirm-Blitz für große Momente
+local flash = Instance.new("Frame")
+flash.Size = UDim2.fromScale(1, 1)
+flash.BackgroundColor3 = Color3.new(1, 1, 1)
+flash.BackgroundTransparency = 1
+flash.ZIndex = 50
+flash.Parent = gui
+local function screenFlash(color: Color3)
+	flash.BackgroundColor3 = color
+	flash.BackgroundTransparency = 0.55
+	TweenService:Create(flash, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+end
+
+FxRemote.OnClientEvent:Connect(function(kind: string, pos: Vector3?, color: Color3?)
+	if kind == "Catch" and pos then
+		burst(pos, color)
+		playSound("Catch", pos)
+	elseif kind == "Push" and pos then
+		playSound("Push", pos)
+	elseif kind == "Fuse" then
+		playSound("Fuse")
+		task.delay(0.12, playSound, "Coin")
+		screenFlash(Color3.fromRGB(150, 255, 150))
+	elseif kind == "Discover" or kind == "Reward" then
+		for i = 0, 2 do
+			task.delay(i * 0.1, playSound, "Coin", nil, 0)
+		end
+		screenFlash(Color3.fromRGB(255, 230, 120))
+	elseif kind == "Mutation" then
+		for i = 0, 4 do
+			task.delay(i * 0.08, playSound, "Coin", nil, 0.3)
+		end
+		screenFlash(Color3.fromRGB(255, 215, 60))
+	elseif kind == "Alarm" then
+		for i = 0, 3 do
+			task.delay(i * 0.18, playSound, "Alarm", nil, 0)
+		end
+		screenFlash(Color3.fromRGB(255, 60, 60))
+	elseif kind == "Coin" or kind == "Error" then
+		playSound(kind)
+	end
+end)
+
+KnockRemote.OnClientEvent:Connect(function()
+	playSound("Hit")
+	screenFlash(Color3.fromRGB(255, 120, 120))
+end)
+
+------------------------------------------------------------------------
+-- Tutorial: Hinweis oben + Leitstrahl zum nächsten Schleim
+------------------------------------------------------------------------
+local tutorialBox = Instance.new("Frame")
+tutorialBox.AnchorPoint = Vector2.new(0.5, 0)
+tutorialBox.Position = UDim2.new(0.5, 0, 0, 128)
+tutorialBox.Size = UDim2.fromOffset(440, 54)
+tutorialBox.BackgroundColor3 = Color3.fromRGB(255, 200, 40)
+tutorialBox.Visible = false
+corner(tutorialBox, 14)
+stroke(tutorialBox)
+tutorialBox.Parent = gui
+local tutorialText = text(tutorialBox, {
+	Size = UDim2.new(1, -16, 1, -8),
+	Position = UDim2.fromOffset(8, 4),
+	TextColor3 = Color3.fromRGB(40, 25, 60),
+	TextStrokeTransparency = 1,
+	Text = "",
+})
+
+local beamTarget = Instance.new("Part")
+beamTarget.Anchored = true
+beamTarget.CanCollide = false
+beamTarget.CanQuery = false
+beamTarget.CanTouch = false
+beamTarget.Transparency = 1
+beamTarget.Size = Vector3.one
+beamTarget.Parent = workspace
+local targetAttachment = Instance.new("Attachment")
+targetAttachment.Parent = beamTarget
+local beam = Instance.new("Beam")
+beam.Attachment1 = targetAttachment
+beam.Color = ColorSequence.new(Color3.fromRGB(255, 220, 60))
+beam.Width0 = 0.6
+beam.Width1 = 0.6
+beam.FaceCamera = true
+beam.LightEmission = 1
+beam.Transparency = NumberSequence.new(0.2)
+beam.Enabled = false
+beam.Parent = beamTarget
+
+local function nearestWild(from: Vector3): Vector3?
+	local wild = workspace:FindFirstChild("SchleimWelt") and workspace.SchleimWelt:FindFirstChild("WildSlimes")
+	if not wild then
+		return nil
+	end
+	local best, bestDist = nil, math.huge
+	for _, slime in wild:GetChildren() do
+		if slime:IsA("BasePart") then
+			local d = (slime.Position - from).Magnitude
+			if d < bestDist then
+				best, bestDist = slime.Position, d
+			end
+		end
+	end
+	return best
+end
+
+local pulseTime = 0
+RunService.Heartbeat:Connect(function(dt)
+	if not state or state.tutorialStep >= 4 then
+		tutorialBox.Visible = false
+		beam.Enabled = false
+		return
+	end
+	tutorialBox.Visible = not state.carrying
+	local step = state.tutorialStep
+	if step == 1 then
+		tutorialText.Text = "👉 Walk into slimes in the purple field to catch them! (" .. state.tutorialCount .. "/" .. Config.Tutorial.catchGoal .. ")"
+	elseif step == 2 then
+		tutorialText.Text = "👉 You have matching slimes! Press 🧬 FUSE!"
+	else
+		tutorialText.Text = "👉 Open ⚡ Upgrades and buy something!"
+	end
+	-- Leitstrahl nur in Schritt 1
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local target = step == 1 and hrp and nearestWild(hrp.Position)
+	if hrp and target then
+		local a0 = hrp:FindFirstChild("TutorialAttachment") :: Attachment?
+		if not a0 then
+			a0 = Instance.new("Attachment")
+			a0.Name = "TutorialAttachment"
+			a0.Parent = hrp
+		end
+		beam.Attachment0 = a0
+		beamTarget.Position = target
+		beam.Enabled = true
+	else
+		beam.Enabled = false
+	end
+	-- Pulsierender Rand am Hinweis
+	pulseTime += dt
+	tutorialBox.BackgroundColor3 = Color3.fromRGB(255, 200 + math.floor(math.sin(pulseTime * 5) * 30), 40)
 end)
