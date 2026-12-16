@@ -107,7 +107,7 @@ Config.Products = {
 Config.Sounds = {
 	Ambience = { id = "", volume = 0.35 }, -- Grusel-Hintergrund im Einsatz (Schleife)
 	LobbyMusic = { id = "", volume = 0.25 }, -- ruhige Musik am Van (Schleife)
-	Scare = { id = "rbxasset://sounds/swoosh.wav", volume = 1, pitch = 0.6 },
+	Scare = { id = "rbxasset://sounds/swoosh.wav", volume = 0.6, pitch = 1.1 },
 	Heartbeat = { id = "rbxasset://sounds/action_jump_land.mp3", volume = 0.7, pitch = 0.45 },
 	Mop = { id = "rbxasset://sounds/splat.wav", volume = 0.6 },
 	Clean = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.5, pitch = 1.3 },

@@ -239,11 +239,13 @@ end
 
 local scareFace = Instance.new("TextLabel")
 scareFace.AnchorPoint = Vector2.new(0.5, 0.5)
-scareFace.Position = UDim2.fromScale(0.5, 0.5)
+scareFace.Position = UDim2.fromScale(0.5, 0.3)
 scareFace.Size = UDim2.fromScale(0, 0)
 scareFace.BackgroundTransparency = 1
 scareFace.TextScaled = true
-scareFace.Text = "👻"
+scareFace.Text = "👻 Boo!"
+scareFace.Font = Enum.Font.FredokaOne
+scareFace.TextColor3 = Color3.fromRGB(220, 200, 255)
 scareFace.ZIndex = 21
 scareFace.Visible = false
 scareFace.Parent = gui
@@ -271,17 +273,18 @@ FxRemote.OnClientEvent:Connect(function(kind: string, pos: Vector3?)
 		playSound(SOUND_FOR[kind], pos, kind == "Frozen" and 0.6 or nil)
 	end
 	if kind == "Scare" then
+		-- Bewusst harmlos (kein plötzliches Schreck-Gesicht): kurzes lila Aufblinken,
+		-- leichtes Wackeln und ein comicartiges "Boo!"
+		screenFlash(Color3.fromRGB(170, 120, 255), 0.35)
+		shake(0.3, 0.5)
 		scareFace.Visible = true
-		scareFace.Size = UDim2.fromScale(0.1, 0.1)
 		scareFace.TextTransparency = 0
-		TweenService:Create(scareFace, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromScale(0.7, 0.7) }):Play()
-		task.delay(0.5, function()
+		scareFace.Size = UDim2.fromScale(0.18, 0.1)
+		task.delay(0.7, function()
 			TweenService:Create(scareFace, TweenInfo.new(0.3), { TextTransparency = 1 }):Play()
 			task.wait(0.3)
 			scareFace.Visible = false
 		end)
-		screenFlash(Color3.fromRGB(255, 255, 255), 0.8)
-		shake(0.6, 1.2)
 	elseif kind == "Frozen" then
 		screenFlash(Color3.fromRGB(120, 180, 255), 0.6)
 		shake(0.4, 0.6)
