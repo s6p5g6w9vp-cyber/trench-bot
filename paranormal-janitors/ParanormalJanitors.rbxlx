@@ -3832,19 +3832,7 @@ local function mmss(sec: number): string
 	return string.format("%d:%02d", sec // 60, sec % 60)
 end
 
--- Kleine Bildschirme (Handy quer): alles verkleinern
-local camera = workspace.CurrentCamera
-for _ = 1, 20 do
-	if camera and camera.ViewportSize.Y > 10 then
-		break
-	end
-	task.wait(0.1)
-	camera = workspace.CurrentCamera
-end
-local UI_K = 1
-if camera and camera.ViewportSize.Y > 0 and camera.ViewportSize.Y < 560 then
-	UI_K = math.clamp(camera.ViewportSize.Y / 600, 0.55, 0.85)
-end
+local UI_K = 1 -- Verkleinerung für kleine Bildschirme, siehe applyScale() unten
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "JanitorHUD"
@@ -4309,26 +4297,44 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
--- Handy: Anzeigen verkleinern und Abstände mit anpassen (Fenster skalieren sich beim Öffnen)
-if UI_K < 1 then
-	local isWindow = {}
-	for _, w in windows do
-		isWindow[w] = true
+-- Kleine Bildschirme (Handy): alles verkleinern, auch die Abstände. Wird bei jeder
+-- Größenänderung neu berechnet (beim Start kennt Roblox die echte Größe oft noch nicht).
+local isWindow = {}
+for _, w in windows do
+	isWindow[w] = true
+end
+local basePos: { [GuiObject]: UDim2 } = {}
+local function applyScale()
+	local size = gui.AbsoluteSize
+	if size.X < 10 or size.Y < 10 then
+		return
 	end
+	UI_K = math.clamp(math.min(size.Y / 720, size.X / 1280), 0.45, 1)
 	for _, c in gui:GetChildren() do
 		if c:IsA("GuiObject") and not isWindow[c] then
-			local sc = c:FindFirstChildOfClass("UIScale")
+			local sc = c:FindFirstChild("AutoScale") :: UIScale
 			if not sc then
-				sc = Instance.new("UIScale")
+				-- Knöpfe haben schon einen UIScale für den Hover-Effekt: den mitbenutzen
+				sc = c:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+				sc.Name = "AutoScale"
 				sc.Parent = c
 			end
 			sc.Scale = UI_K
 			sc:SetAttribute("Base", UI_K)
-			local p = c.Position
+			basePos[c] = basePos[c] or c.Position
+			local p = basePos[c]
 			c.Position = UDim2.new(p.X.Scale, p.X.Offset * UI_K, p.Y.Scale, p.Y.Offset * UI_K)
+		elseif isWindow[c] and c.Visible then
+			local sc = c:FindFirstChildOfClass("UIScale")
+			if sc then
+				sc.Scale = UI_K
+			end
 		end
 	end
 end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyScale)
+applyScale()
+task.delay(1, applyScale)
 ]]></string>
           </Properties>
         </Item>
@@ -4640,12 +4646,6 @@ gui.ResetOnSpawn = false
 gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local camera = workspace.CurrentCamera
-local k = 1
-if camera and camera.ViewportSize.Y > 10 and camera.ViewportSize.Y < 560 then
-	k = math.clamp(camera.ViewportSize.Y / 600, 0.55, 0.85)
-end
-
 local box = Instance.new("Frame")
 box.AnchorPoint = Vector2.new(1, 0.5)
 box.Position = UDim2.new(1, -10, 0.5, 0)
@@ -4654,8 +4654,15 @@ box.BackgroundColor3 = Color3.fromRGB(28, 26, 50)
 box.BackgroundTransparency = 0.05
 box.Parent = gui
 local sc = Instance.new("UIScale")
-sc.Scale = k
 sc.Parent = box
+local function rescale()
+	local size = gui.AbsoluteSize
+	if size.X > 10 and size.Y > 10 then
+		sc.Scale = math.clamp(math.min(size.Y / 720, size.X / 1280), 0.45, 1)
+	end
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
+rescale()
 local c = Instance.new("UICorner")
 c.CornerRadius = UDim.new(0, 14)
 c.Parent = box
@@ -4926,6 +4933,7 @@ local function run()
 	end
 	running = true
 	gui.Enabled = true
+	rescale()
 	local i = 1
 	local stepStart = os.clock()
 	local function begin(n: number)

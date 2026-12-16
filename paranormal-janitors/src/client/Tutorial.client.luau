@@ -27,12 +27,6 @@ gui.ResetOnSpawn = false
 gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local camera = workspace.CurrentCamera
-local k = 1
-if camera and camera.ViewportSize.Y > 10 and camera.ViewportSize.Y < 560 then
-	k = math.clamp(camera.ViewportSize.Y / 600, 0.55, 0.85)
-end
-
 local box = Instance.new("Frame")
 box.AnchorPoint = Vector2.new(1, 0.5)
 box.Position = UDim2.new(1, -10, 0.5, 0)
@@ -41,8 +35,15 @@ box.BackgroundColor3 = Color3.fromRGB(28, 26, 50)
 box.BackgroundTransparency = 0.05
 box.Parent = gui
 local sc = Instance.new("UIScale")
-sc.Scale = k
 sc.Parent = box
+local function rescale()
+	local size = gui.AbsoluteSize
+	if size.X > 10 and size.Y > 10 then
+		sc.Scale = math.clamp(math.min(size.Y / 720, size.X / 1280), 0.45, 1)
+	end
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
+rescale()
 local c = Instance.new("UICorner")
 c.CornerRadius = UDim.new(0, 14)
 c.Parent = box
@@ -313,6 +314,7 @@ local function run()
 	end
 	running = true
 	gui.Enabled = true
+	rescale()
 	local i = 1
 	local stepStart = os.clock()
 	local function begin(n: number)
