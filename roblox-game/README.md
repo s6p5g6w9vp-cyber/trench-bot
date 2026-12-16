@@ -11,7 +11,8 @@ Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schl
 5. [ ] Creator Hub → *Monetization*: Game Passes (2x Coins, VIP) und 2 Developer Products (Coin Pack, Coin Mountain) anlegen
        und mir die IDs schicken, ich trage sie in `Config.luau` ein
 6. [ ] Mit 1–2 Freunden testen: Klauen, Schubsen, Schild
-7. [ ] Nach ein paar Tagen: Creator Hub → *Analytics* → *Onboarding Funnel* ansehen, wo neue Spieler aufhören
+7. [ ] Creator Hub → *Places* → *Access/Server* → **Max Players auf 8** stellen. Kleine Server füllen sich schneller und wirken voll statt leer.
+8. [ ] Nach ein paar Tagen: Creator Hub → *Analytics* → *Onboarding Funnel* ansehen, wo neue Spieler aufhören
 
 ## 🧪 Testen
 Siehe **[TESTING.md](TESTING.md)**: Checkliste, Test mit 2 Spielern, 🛠-Test-Menü mit FPS-Anzeige.
@@ -30,7 +31,7 @@ Bei jedem Push prüft GitHub automatisch den Code. Fehlerhafter Code wird nie ve
 - **Sprache:** Das Spiel ist auf **Englisch**. Für deutsche und andere Spieler im Creator Hub unter
   *Localization* die **automatische Übersetzung** einschalten. Dann übersetzt Roblox alle Texte automatisch.
 - **Schleime** haben süße Gesichter (Augen mit Glanz, Bäckchen, Mund), wackeln, hüpfen und platzen beim Fangen in Glibber-Tropfen.
-- **Map** mit Terrain-Gras, Bäumen mit Blätter-Material, Riesenpilzen, Holz-Grundstücken, leuchtendem Feldrand und Blumenring.
+- **Map** mit Terrain-Gras, Bäumen, Büschen, Riesenpilzen und Blumenring. In der Mitte steht die **Fusionsmaschine** (Glastank mit Schleimen, bunte Rohre; mit E werden alle Schleime fusioniert). Drei **Stände** (Upgrades, Shop, Rebirth) öffnen per E das Menü. Die 8 Farmen haben eigene Farben, einen Torbogen mit Laternen und einen Steinweg zum Feld. Am Himmel fliegen **Schleim-Heißluftballons**, über dem Feld schweben Seifenblasen.
 - **Licht**: Schatten (ShadowMap), Wolken, Farbkorrektur, Bloom, Sonnenstrahlen, Atmosphäre.
 - **Flüssig**: Schleime werden nur in Kameranähe und gesammelt animiert (`BulkMoveTo`). Farmen werden nur bei Änderungen angepasst, statt jedes Mal neu gebaut zu werden.
 - **Tutorial** für neue Spieler: 1) 3 Schleime fangen (ein gelber Leitstrahl zeigt zum nächsten Schleim) → 2) Fusionieren → 3) Upgrade kaufen → 250 Münzen Belohnung.

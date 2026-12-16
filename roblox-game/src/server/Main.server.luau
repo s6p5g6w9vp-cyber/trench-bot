@@ -290,7 +290,8 @@ local function spawnWild()
 	local roll = math.random()
 	local tier = roll < 0.03 and 3 or roll < 0.15 and 2 or 1
 	local slime = World.makeSlime(tier, 3)
-	local r = math.sqrt(math.random()) * (Config.FieldRadius - 6)
+	-- Mitte frei lassen: dort steht die Fusionsmaschine
+	local r = 20 + math.sqrt(math.random()) * (Config.FieldRadius - 26)
 	local a = math.random() * math.pi * 2
 	slime.CFrame = CFrame.new(math.cos(a) * r, 2.6, math.sin(a) * r)
 	slime.CanTouch = true

@@ -130,8 +130,8 @@ Config.GamePasses = {
 }
 
 -- Weltaufbau
-Config.PlotCount = 12 -- erster Ring; werden bei Bedarf automatisch mehr
-Config.PlotRadius = 140
+Config.PlotCount = 8 -- erster Ring (passt zu 8 Spielern pro Server); bei Bedarf werden automatisch mehr gebaut
+Config.PlotRadius = 135
 Config.PlotSize = 50
 Config.FieldRadius = 90
 Config.MaxVisibleSlimesPerPlot = 40

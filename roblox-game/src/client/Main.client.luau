@@ -333,6 +333,21 @@ barButton("🎁 Shop", Color3.fromRGB(255, 110, 170), function()
 	toggle(shopPanel)
 end)
 
+-- Fusionsmaschine und Verkaufsstände in der Welt (ProximityPrompt mit Attribut)
+local panelsByName = { Upgrades = upgradePanel, Rebirth = rebirthPanel, Shop = shopPanel, Index = indexPanel }
+game:GetService("ProximityPromptService").PromptTriggered:Connect(function(pp: ProximityPrompt)
+	local action = pp:GetAttribute("Action")
+	local panelName = pp:GetAttribute("Panel")
+	if action == "Merge" then
+		ActionRemote:FireServer("Merge")
+	elseif panelName and panelsByName[panelName] then
+		local f = panelsByName[panelName]
+		if not f.Visible then
+			toggle(f)
+		end
+	end
+end)
+
 ------------------------------------------------------------------------
 -- Meldungen
 ------------------------------------------------------------------------
