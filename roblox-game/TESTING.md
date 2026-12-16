@@ -40,7 +40,8 @@ Dort siehst du auch die **FPS** (Bilder pro Sekunde). Unter 30 ruckelt es, dann 
 
 **Speichern**
 - [ ] Spiel stoppen und neu starten → Münzen und Schleime sind noch da
-      (in Studio nur mit *Game Settings → Security → Enable Studio Access to API Services*)
+      (in Studio nur mit *Game Settings → Security → Enable Studio Access to API Services*.
+      Ist das aus, läuft das Spiel trotzdem, speichert aber nicht. Im Output steht dann eine gelbe Warnung, das ist normal.)
 
 **Handy**
 - [ ] Studio: Reiter **Test** → *Device* → ein Handy wählen (z. B. iPhone) → Knöpfe überdecken nichts

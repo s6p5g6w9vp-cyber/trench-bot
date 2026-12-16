@@ -264,7 +264,7 @@ return Util
       <Item class="ModuleScript" referent="7">
         <Properties>
           <string name="Name">DataService</string>
-          <string name="Source"><![CDATA[-- Speichern/Laden mit Retries, Autosave und sauberem Shutdown.
+          <string name="Source"><![CDATA[-- Speichern/Laden mit Sitzungssperre, Retries, Autosave und sauberem Shutdown.
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -320,49 +320,95 @@ local function reconcile(data, template)
 	return data
 end
 
-local function retry(fn)
-	for attempt = 1, 4 do
-		local ok, result = pcall(fn)
-		if ok then
-			return true, result
-		end
-		warn("[DataService] Versuch " .. attempt .. " fehlgeschlagen: " .. tostring(result))
-		task.wait(attempt)
-	end
-	return false, nil
+-- Sitzungssperre: Ein Spielstand gehört immer nur einem Server.
+-- Verhindert Datenverlust, wenn jemand schnell den Server wechselt
+-- (der neue Server wartet, bis der alte fertig gespeichert hat).
+local LOCK_TIMEOUT = 90 -- Sekunden: so alte Sperren gelten als verwaist (Server abgestürzt)
+local offline: { [Player]: boolean } = {} -- Studio ohne API-Zugriff: spielen ohne Speichern
+
+local function key(player: Player): string
+	return "p_" .. player.UserId
 end
 
 function DataService.load(player: Player)
-	local data = defaultData()
-	if store then
-		local ok, saved = retry(function()
-			return store:GetAsync("p_" .. player.UserId)
-		end)
-		if not ok then
-			player:Kick("Spielstand konnte nicht geladen werden. Bitte erneut beitreten.")
-			return nil
-		end
-		if type(saved) == "table" then
-			data = reconcile(saved, defaultData())
-		end
+	if not store then
+		sessions[player] = defaultData()
+		offline[player] = true
+		return sessions[player]
 	end
-	sessions[player] = data
-	return data
+	local loaded = nil
+	for attempt = 1, 8 do
+		local blocked = false
+		local ok, err = pcall(function()
+			store:UpdateAsync(key(player), function(old)
+				if type(old) == "table" and old.lock and old.lock.job ~= game.JobId
+					and os.time() - (old.lock.t or 0) < LOCK_TIMEOUT and attempt < 8 then
+					blocked = true
+					return nil -- nicht schreiben, anderer Server speichert noch
+				end
+				local data = type(old) == "table" and reconcile(old, defaultData()) or defaultData()
+				data.lock = { job = game.JobId, t = os.time() }
+				loaded = data
+				return data
+			end)
+		end)
+		if ok and not blocked and loaded then
+			break
+		end
+		if not ok then
+			warn("[DataService] Laden fehlgeschlagen: " .. tostring(err))
+			if RunService:IsStudio() then
+				-- Meist: "Enable Studio Access to API Services" ist aus -> trotzdem testen können
+				warn("[DataService] Studio ohne API-Zugriff: Es wird NICHT gespeichert.")
+				loaded = defaultData()
+				offline[player] = true
+				break
+			end
+		end
+		loaded = nil
+		task.wait(blocked and 3 or attempt)
+	end
+	if not loaded then
+		player:Kick("Could not load your data. Please rejoin in a moment.")
+		return nil
+	end
+	if not player.Parent then
+		-- Spieler ist schon wieder weg: Sperre freigeben
+		sessions[player] = loaded
+		DataService.release(player)
+		return nil
+	end
+	sessions[player] = loaded
+	return loaded
 end
 
 function DataService.get(player: Player)
 	return sessions[player]
 end
 
-function DataService.save(player: Player)
+local function write(player: Player, releasing: boolean)
 	local data = sessions[player]
-	if not data or not store then
+	if not data or not store or offline[player] then
 		return
 	end
 	data.lastOnline = os.time()
-	retry(function()
-		store:SetAsync("p_" .. player.UserId, data, { player.UserId })
-	end)
+	data.lock = (not releasing) and { job = game.JobId, t = os.time() } or nil
+	for attempt = 1, 4 do
+		local ok, err = pcall(function()
+			store:UpdateAsync(key(player), function(old)
+				-- Nie den Stand eines anderen Servers überschreiben, der die Sperre übernommen hat
+				if type(old) == "table" and old.lock and old.lock.job ~= game.JobId then
+					return nil
+				end
+				return data
+			end, { player.UserId })
+		end)
+		if ok then
+			break
+		end
+		warn("[DataService] Speichern fehlgeschlagen (" .. attempt .. "): " .. tostring(err))
+		task.wait(attempt)
+	end
 	if leaderStore then
 		pcall(function()
 			leaderStore:SetAsync(tostring(player.UserId), math.floor(data.totalCoins))
@@ -370,9 +416,16 @@ function DataService.save(player: Player)
 	end
 end
 
+function DataService.save(player: Player)
+	write(player, false)
+end
+
 function DataService.release(player: Player)
-	DataService.save(player)
+	if sessions[player] then
+		write(player, true)
+	end
 	sessions[player] = nil
+	offline[player] = nil
 end
 
 function DataService.topPlayers(count: number)
@@ -410,7 +463,7 @@ game:BindToClose(function()
 	for _, player in Players:GetPlayers() do
 		pending += 1
 		task.spawn(function()
-			DataService.save(player)
+			DataService.release(player)
 			pending -= 1
 		end)
 	end
@@ -1139,7 +1192,11 @@ end
 ------------------------------------------------------------------------
 local function onPlayerAdded(player: Player)
 	local data = DataService.load(player)
-	if not data or not player.Parent then
+	if not data then
+		return
+	end
+	if not player.Parent then
+		DataService.release(player)
 		return
 	end
 

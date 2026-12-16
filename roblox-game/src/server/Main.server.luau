@@ -709,7 +709,11 @@ end
 ------------------------------------------------------------------------
 local function onPlayerAdded(player: Player)
 	local data = DataService.load(player)
-	if not data or not player.Parent then
+	if not data then
+		return
+	end
+	if not player.Parent then
+		DataService.release(player)
 		return
 	end
 

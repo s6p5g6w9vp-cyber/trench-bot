@@ -124,7 +124,7 @@ Empfohlene Preise: 2x Münzen für 149 Robux, VIP für 249 Robux.
 | `src/shared/Config.luau` | **Alles Balancing**: Stufen, Preise, Codes, Belohnungen |
 | `src/shared/Util.luau` | Formeln (Kosten, Multiplikator) und Zahlenformat (1.2K, 3.4M) |
 | `src/server/Main.server.luau` | Spiellogik, komplett serverseitig geprüft (gegen Exploits) |
-| `src/server/DataService.luau` | Speichern mit Retries, Autosave, Bestenliste |
+| `src/server/DataService.luau` | Speichern mit **Sitzungssperre** (kein Datenverlust beim Serverwechsel), Retries, Autosave, Bestenliste |
 | `src/server/World.luau` | Baut Map, Grundstücke und Schleime |
 | `src/client/Main.client.luau` | HUD, Menüs, Animationen (Handy-tauglich) |
 
