@@ -13,9 +13,28 @@ Fang wilde Schleime, fusioniere zwei gleiche zu einem selteneren, bau deine Schl
 
 Dazu: tägliche Belohnung mit Streak, Codes, ein Schleim-Index zum Sammeln, eine globale Bestenliste und zwei Game Passes.
 
-## Schnellstart ohne Rojo (empfohlen)
+## 📱 Nur mit dem Handy veröffentlichen (ohne Studio)
+GitHub baut das Spiel und lädt es über die offizielle Roblox-Open-Cloud-Schnittstelle hoch
+(Datei `.github/workflows/roblox-publish.yml`). Am Handy im Browser **„Desktop-Website“** aktivieren.
+
+1. **Erlebnis anlegen**: Dafür braucht es irgendein Roblox-Spiel von dir als „Hülle“, das danach überschrieben wird.
+   Hast du schon eins, nimm das. Sonst im **Erstellen/Build-Tab der Roblox-App** per Text ein beliebiges Mini-Spiel erzeugen und veröffentlichen.
+2. **IDs kopieren**: create.roblox.com → *Creations* → dein Erlebnis → **⋯** → *Copy Universe ID* und *Copy Start Place ID*.
+3. **API-Key**: create.roblox.com/credentials → *Create API Key*
+   - Access Permissions: **universe-places** → dein Erlebnis → **Write**
+   - Accepted IP Addresses: `0.0.0.0/0`
+   - Speichern und den Key kopieren (wird nur einmal angezeigt!)
+4. **In GitHub eintragen**: Repo → *Settings* → *Secrets and variables* → *Actions* → *New repository secret*, dreimal:
+   `ROBLOX_API_KEY`, `ROBLOX_UNIVERSE_ID`, `ROBLOX_PLACE_ID`
+5. **Starten**: Repo → *Actions* → „Roblox veröffentlichen“ → letzten Lauf öffnen → **Re-run all jobs**.
+   Grüner Haken = das Spiel ist live. Danach läuft das bei jeder Code-Änderung automatisch.
+6. **Öffentlich machen**: create.roblox.com → Erlebnis → *Configure* → Privacy auf **Public**, Name/Icon/Beschreibung setzen.
+
+Spielstände werden im Live-Spiel automatisch gespeichert, ohne weitere Einstellung.
+
+## Schnellstart am PC (ohne Rojo)
 1. `SchleimFusion.rbxlx` herunterladen und mit Roblox Studio öffnen (PC oder Mac).
-2. *File → Publish to Roblox*, dann in den Game Settings Max. Spieler auf **8** stellen, API-Zugriff einschalten und das Spiel auf **Public** setzen.
+2. *File → Publish to Roblox*, dann in den Game Settings den API-Zugriff einschalten und das Spiel auf **Public** setzen.
 3. Fertig, ab jetzt läuft es in der Roblox-App auf jedem Handy.
 
 Die Datei wird mit `rojo build -o SchleimFusion.rbxlx` neu erzeugt, wenn sich der Code ändert.
@@ -26,7 +45,7 @@ Die Datei wird mit `rojo build -o SchleimFusion.rbxlx` neu erzeugt, wenn sich de
 3. In Roblox Studio eine neue **Baseplate** öffnen → Rojo-Plugin → **Connect**.
 4. **Game Settings → Security → „Enable Studio Access to API Services“** aktivieren (zum Speichern).
 5. **Play** drücken. Die komplette Welt wird per Code gebaut, Modelle brauchst du keine.
-6. Veröffentlichen: *File → Publish to Roblox*. **Max. Spieler auf 8** stellen (8 Grundstücke).
+6. Veröffentlichen: *File → Publish to Roblox*. Grundstücke werden automatisch für jeden Spieler gebaut.
 
 ## Game Passes einrichten
 Im Creator Dashboard zwei Game Passes anlegen und die IDs in `src/shared/Config.luau` unter `Config.GamePasses` eintragen.

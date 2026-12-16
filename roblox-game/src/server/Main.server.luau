@@ -396,11 +396,14 @@ local function onPlayerAdded(player: Player)
 
 	for _, plot in world.plots do
 		if not plot.owner then
-			plot.owner = player
 			s.plot = plot
 			break
 		end
 	end
+	if not s.plot then
+		s.plot = world.addPlot()
+	end
+	s.plot.owner = player
 
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"

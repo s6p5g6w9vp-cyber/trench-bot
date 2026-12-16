@@ -72,7 +72,7 @@ Config.GamePasses = {
 }
 
 -- Weltaufbau
-Config.PlotCount = 8
+Config.PlotCount = 12 -- erster Ring; werden bei Bedarf automatisch mehr
 Config.PlotRadius = 140
 Config.PlotSize = 50
 Config.FieldRadius = 90

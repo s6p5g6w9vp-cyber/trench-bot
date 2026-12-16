@@ -61,7 +61,7 @@ function World.build()
 	-- Boden
 	part({
 		Name = "Ground",
-		Size = Vector3.new(600, 4, 600),
+		Size = Vector3.new(1000, 4, 1000),
 		Position = Vector3.new(0, -2, 0),
 		Color = Color3.fromRGB(110, 190, 90),
 		Material = Enum.Material.Grass,
@@ -94,11 +94,26 @@ function World.build()
 	wild.Name = "WildSlimes"
 	wild.Parent = root
 
-	-- Grundstücke im Kreis
+	-- Grundstücke in Ringen um das Feld. Es gibt immer genug:
+	-- ist keins frei, wird ein neues gebaut (keine Max-Spieler-Einstellung nötig).
 	local plots = {}
-	for i = 1, Config.PlotCount do
-		local angle = (i / Config.PlotCount) * math.pi * 2
-		local pos = Vector3.new(math.cos(angle) * Config.PlotRadius, 0.5, math.sin(angle) * Config.PlotRadius)
+	local function plotPosition(i: number): Vector3
+		local ring, index = 0, i
+		while true do
+			local radius = Config.PlotRadius + ring * (Config.PlotSize + 15)
+			local count = math.floor(2 * math.pi * radius / (Config.PlotSize + 20))
+			if index <= count then
+				local angle = (index / count) * math.pi * 2 + ring * 0.3
+				return Vector3.new(math.cos(angle) * radius, 0.5, math.sin(angle) * radius)
+			end
+			index -= count
+			ring += 1
+		end
+	end
+
+	local function addPlot()
+		local i = #plots + 1
+		local pos = plotPosition(i)
 		local base = part({
 			Name = "Plot" .. i,
 			Size = Vector3.new(Config.PlotSize, 1, Config.PlotSize),
@@ -130,7 +145,13 @@ function World.build()
 		slimes.Name = "Slimes"
 		slimes.Parent = base
 
-		plots[i] = { base = base, signText = signText, slimes = slimes, owner = nil }
+		local plot = { base = base, signText = signText, slimes = slimes, owner = nil }
+		plots[i] = plot
+		return plot
+	end
+
+	for _ = 1, Config.PlotCount do
+		addPlot()
 	end
 
 	-- Bestenliste
@@ -160,6 +181,7 @@ function World.build()
 		field = field,
 		wild = wild,
 		plots = plots,
+		addPlot = addPlot,
 		boardText = boardText,
 	}
 end
