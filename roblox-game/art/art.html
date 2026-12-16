@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; }
+  svg { display: block; }
+  .title { font-family: 'Luckiest Guy', sans-serif; }
+</style>
+</head>
+<body>
+<svg id="art" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+// Bilder für "Slime Thieves": ?mode=icon (512x512) oder ?mode=thumb (1920x1080)
+const mode = new URLSearchParams(location.search).get('mode') || 'icon';
+const W = mode === 'icon' ? 512 : 1920, H = mode === 'icon' ? 512 : 1080;
+const svg = document.getElementById('art');
+svg.setAttribute('width', W); svg.setAttribute('height', H);
+svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+let uid = 0;
+
+function lighten(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = c => Math.max(0, Math.min(255, Math.round(c + (amt > 0 ? (255 - c) : c) * amt)));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+
+// Ein Schleim: Mittelpunkt unten (cx, by), Breite w. opts: color, mask, mood, crown, look
+function slime(cx, by, w, opts) {
+  const id = 's' + (uid++);
+  const h = w * 0.82, c = opts.color;
+  const x0 = cx - w / 2, x1 = cx + w / 2, top = by - h;
+  // Tropfenform: flacher Boden, runde Kuppel, kleine Tropfen an den Seiten
+  const body = `M ${x0} ${by - h * 0.18}
+    C ${x0} ${top + h * 0.15}, ${cx - w * 0.28} ${top}, ${cx} ${top}
+    C ${cx + w * 0.28} ${top}, ${x1} ${top + h * 0.15}, ${x1} ${by - h * 0.18}
+    C ${x1} ${by - h * 0.02}, ${x1 - w * 0.06} ${by}, ${x1 - w * 0.12} ${by}
+    Q ${x1 - w * 0.18} ${by + h * 0.09}, ${x1 - w * 0.25} ${by}
+    L ${x0 + w * 0.3} ${by}
+    Q ${x0 + w * 0.22} ${by + h * 0.12}, ${x0 + w * 0.15} ${by}
+    C ${x0 + w * 0.05} ${by}, ${x0} ${by - h * 0.02}, ${x0} ${by - h * 0.18} Z`;
+  const ey = top + h * 0.45, ex = w * 0.19, er = w * 0.1;
+  const look = opts.look || 0;
+  let g = `<defs>
+    <radialGradient id="${id}g" cx="35%" cy="30%" r="80%">
+      <stop offset="0" stop-color="${lighten(c, 0.55)}"/>
+      <stop offset="0.45" stop-color="${c}"/>
+      <stop offset="1" stop-color="${lighten(c, -0.45)}"/>
+    </radialGradient></defs>
+  <ellipse cx="${cx}" cy="${by + h * 0.04}" rx="${w * 0.52}" ry="${h * 0.07}" fill="rgba(0,0,0,0.28)"/>
+  <path d="${body}" fill="url(#${id}g)" stroke="${lighten(c, -0.65)}" stroke-width="${w * 0.03}" stroke-linejoin="round"/>
+  <ellipse cx="${cx - w * 0.2}" cy="${top + h * 0.2}" rx="${w * 0.13}" ry="${h * 0.07}" fill="white" opacity="0.75" transform="rotate(-25 ${cx - w * 0.2} ${top + h * 0.2})"/>
+  <circle cx="${cx + w * 0.02}" cy="${top + h * 0.12}" r="${w * 0.025}" fill="white" opacity="0.8"/>`;
+  if (opts.mask) {
+    // Banditen-Maske mit Knoten hinten
+    g += `<path d="M ${x0 + w * 0.02} ${ey - er * 1.5} Q ${cx} ${ey - er * 2.3}, ${x1 - w * 0.02} ${ey - er * 1.5}
+      L ${x1 - w * 0.01} ${ey + er * 1.2} Q ${cx} ${ey + er * 0.4}, ${x0 + w * 0.01} ${ey + er * 1.2} Z" fill="#15121f"/>
+      <path d="M ${x1 - w * 0.02} ${ey - er * 0.8} q ${w * 0.16} ${-er * 1.2}, ${w * 0.2} ${-er * 0.2} q ${-w * 0.06} ${er * 0.4}, ${-w * 0.18} ${er * 0.9} Z" fill="#15121f"/>
+      <path d="M ${x1 - w * 0.02} ${ey - er * 0.2} q ${w * 0.2} ${er * 0.2}, ${w * 0.16} ${er * 1.6} q ${-w * 0.05} ${-er * 0.7}, ${-w * 0.16} ${-er * 0.9} Z" fill="#15121f"/>`;
+  }
+  // Augen
+  for (const side of [-1, 1]) {
+    const x = cx + side * ex;
+    if (opts.mood === 'happy') {
+      g += `<path d="M ${x - er} ${ey + er * 0.2} Q ${x} ${ey - er * 1.2}, ${x + er} ${ey + er * 0.2}" fill="none" stroke="#1b1426" stroke-width="${w * 0.035}" stroke-linecap="round"/>`;
+    } else {
+      g += `<ellipse cx="${x}" cy="${ey}" rx="${er}" ry="${er * 1.15}" fill="white"/>
+        <circle cx="${x + look * er * 0.4}" cy="${ey + er * 0.15}" r="${er * 0.58}" fill="#1b1426"/>
+        <circle cx="${x + look * er * 0.4 - er * 0.22}" cy="${ey - er * 0.15}" r="${er * 0.2}" fill="white"/>`;
+      if (opts.mood === 'sly') {
+        // verschmitzte Augenlider
+        g += `<path d="M ${x - er * 1.2} ${ey - er * 0.6} L ${x + er * 1.2} ${ey - er * (side < 0 ? 0.15 : 0.15)} L ${x + er * 1.2} ${ey - er * 1.5} L ${x - er * 1.2} ${ey - er * 1.5} Z" fill="${opts.mask ? '#15121f' : lighten(c, -0.2)}" transform="${side > 0 ? `scale(-1,1) translate(${-2 * x},0)` : ''}"/>`;
+      }
+      if (opts.mood === 'shock') {
+        g += `<circle cx="${x}" cy="${ey + er * 0.15}" r="${er * 0.3}" fill="#1b1426"/>`;
+      }
+    }
+  }
+  // Mund
+  const my = ey + h * 0.2;
+  if (opts.mood === 'sly') {
+    g += `<path d="M ${cx - w * 0.17} ${my - h * 0.02} Q ${cx + w * 0.02} ${my + h * 0.13}, ${cx + w * 0.2} ${my - h * 0.06}" fill="#5a1530" stroke="#1b1426" stroke-width="${w * 0.025}" stroke-linecap="round"/>
+      <path d="M ${cx + w * 0.02} ${my + h * 0.03} l ${w * 0.04} ${h * 0.05} l ${w * 0.035} ${-h * 0.06} Z" fill="white"/>`;
+  } else if (opts.mood === 'shock') {
+    g += `<ellipse cx="${cx}" cy="${my + h * 0.02}" rx="${w * 0.07}" ry="${h * 0.08}" fill="#5a1530" stroke="#1b1426" stroke-width="${w * 0.02}"/>`;
+  } else {
+    g += `<path d="M ${cx - w * 0.13} ${my - h * 0.02} Q ${cx} ${my + h * 0.14}, ${cx + w * 0.13} ${my - h * 0.02} Z" fill="#5a1530" stroke="#1b1426" stroke-width="${w * 0.022}" stroke-linejoin="round"/>
+      <ellipse cx="${cx}" cy="${my + h * 0.06}" rx="${w * 0.05}" ry="${h * 0.025}" fill="#ff7aa8"/>`;
+  }
+  // Bäckchen
+  g += `<ellipse cx="${cx - w * 0.3}" cy="${my - h * 0.02}" rx="${w * 0.06}" ry="${h * 0.035}" fill="#ff6fa0" opacity="0.55"/>
+    <ellipse cx="${cx + w * 0.3}" cy="${my - h * 0.02}" rx="${w * 0.06}" ry="${h * 0.035}" fill="#ff6fa0" opacity="0.55"/>`;
+  if (opts.crown) {
+    const cw = w * 0.42, cy0 = top + h * 0.06;
+    g += `<path d="M ${cx - cw / 2} ${cy0} L ${cx - cw / 2} ${cy0 - cw * 0.45} L ${cx - cw / 4} ${cy0 - cw * 0.2} L ${cx} ${cy0 - cw * 0.55} L ${cx + cw / 4} ${cy0 - cw * 0.2} L ${cx + cw / 2} ${cy0 - cw * 0.45} L ${cx + cw / 2} ${cy0} Z"
+      fill="#ffd23c" stroke="#8a5a00" stroke-width="${w * 0.02}" stroke-linejoin="round"/>
+      <circle cx="${cx}" cy="${cy0 - cw * 0.16}" r="${cw * 0.07}" fill="#ff3d6e"/>`;
+  }
+  if (opts.sparkle) {
+    for (const [dx, dy, s] of [[-0.55, -0.9, 1], [0.6, -0.7, 0.7], [0.5, -0.05, 0.5]]) g += star(cx + dx * w, by + dy * h, w * 0.08 * s, '#fff6b0');
+  }
+  return g;
+}
+
+function star(x, y, r, fill) {
+  return `<path d="M ${x} ${y - r} Q ${x} ${y}, ${x + r} ${y} Q ${x} ${y}, ${x} ${y + r} Q ${x} ${y}, ${x - r} ${y} Q ${x} ${y}, ${x} ${y - r} Z" fill="${fill}"/>`;
+}
+
+function coin(x, y, r, rot) {
+  return `<g transform="rotate(${rot} ${x} ${y})">
+    <ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.92}" fill="#ffcc1f" stroke="#a86b00" stroke-width="${r * 0.14}"/>
+    <ellipse cx="${x}" cy="${y}" rx="${r * 0.62}" ry="${r * 0.56}" fill="none" stroke="#e8a400" stroke-width="${r * 0.1}"/>
+    <text x="${x}" y="${y + r * 0.32}" font-size="${r}" text-anchor="middle" class="title" fill="#a86b00">$</text></g>`;
+}
+
+function background(c1, c2) {
+  let g = `<defs><radialGradient id="bg" cx="50%" cy="45%" r="75%">
+    <stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></radialGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#bg)"/>`;
+  // Sonnenstrahlen
+  const cx = W / 2, cy = H * 0.5, R = Math.max(W, H);
+  for (let i = 0; i < 24; i += 2) {
+    const a0 = (i / 24) * Math.PI * 2, a1 = ((i + 1) / 24) * Math.PI * 2;
+    g += `<path d="M ${cx} ${cy} L ${cx + Math.cos(a0) * R} ${cy + Math.sin(a0) * R} L ${cx + Math.cos(a1) * R} ${cy + Math.sin(a1) * R} Z" fill="white" opacity="0.07"/>`;
+  }
+  return g;
+}
+
+function titleText(x, y, size, lines, colors) {
+  let g = '';
+  lines.forEach((line, i) => {
+    const ly = y + i * size * 0.95;
+    const col = colors[i % colors.length];
+    g += `<text x="${x}" y="${ly}" font-size="${size}" text-anchor="middle" class="title" fill="#1b1426" stroke="#1b1426" stroke-width="${size * 0.22}" stroke-linejoin="round" transform="translate(0 ${size * 0.06})">${line}</text>
+      <text x="${x}" y="${ly}" font-size="${size}" text-anchor="middle" class="title" fill="${col}" stroke="#1b1426" stroke-width="${size * 0.12}" stroke-linejoin="round" paint-order="stroke">${line}</text>
+      <text x="${x}" y="${ly}" font-size="${size}" text-anchor="middle" class="title" fill="white" opacity="0.25" clip-path="inset(0 0 55% 0)">${line}</text>`;
+  });
+  return g;
+}
+
+let out = '';
+if (mode === 'icon') {
+  out += background('#b56bff', '#3b1470');
+  out += coin(70, 120, 34, -20) + coin(450, 95, 28, 15) + coin(445, 300, 22, 30) + coin(60, 330, 20, -10);
+  out += star(120, 60, 16, '#fff6b0') + star(400, 200, 12, '#fff6b0');
+  // Gestohlener Gold-Schleim über dem Kopf
+  out += slime(256, 175, 150, { color: '#ffc61a', mood: 'happy', sparkle: true });
+  // Der Dieb
+  out += slime(256, 400, 300, { color: '#4fe04a', mask: true, mood: 'sly' });
+  // Kleine Hände, die den Gold-Schleim halten
+  out += `<ellipse cx="170" cy="165" rx="24" ry="20" fill="#4fe04a" stroke="#1d5a1b" stroke-width="7"/>
+          <ellipse cx="342" cy="165" rx="24" ry="20" fill="#4fe04a" stroke="#1d5a1b" stroke-width="7"/>`;
+  out += titleText(256, 470, 70, ['SLIME THIEVES'], ['#ffe14d']);
+} else {
+  out += background('#c07bff', '#2c0f5e');
+  // Boden
+  out += `<path d="M 0 ${H * 0.82} Q ${W / 2} ${H * 0.74} ${W} ${H * 0.82} L ${W} ${H} L 0 ${H} Z" fill="#5fd35a"/>
+    <path d="M 0 ${H * 0.82} Q ${W / 2} ${H * 0.74} ${W} ${H * 0.82}" fill="none" stroke="#2f8a2b" stroke-width="10"/>`;
+  for (const [x, y, r, rot] of [[120, 140, 30, -40], [370, 220, 38, -15], [1630, 220, 38, 20], [1800, 300, 46, 35], [1210, 420, 44, 10], [140, 470, 34, 25], [1840, 600, 30, -20], [700, 470, 36, -30]]) out += coin(x, y, r, rot);
+  out += star(300, 420, 22, '#fff6b0') + star(1650, 470, 26, '#fff6b0') + star(980, 90, 18, '#fff6b0');
+  // Links: der wütende Besitzer mit Krone (Schatten-Schleim)
+  out += slime(330, 930, 330, { color: '#7b3cff', mood: 'shock', crown: true, look: 1 });
+  out += `<text x="330" y="560" font-size="90" text-anchor="middle" class="title" fill="#ff4d6d" stroke="#1b1426" stroke-width="10" paint-order="stroke">!!</text>`;
+  // Mitte: Dieb mit gestohlenem Gold-Schleim, rennt nach rechts
+  out += slime(1000, 540, 230, { color: '#ffc61a', mood: 'happy', sparkle: true });
+  out += slime(1000, 960, 480, { color: '#4fe04a', mask: true, mood: 'sly', look: 1 });
+  out += `<ellipse cx="860" cy="525" rx="40" ry="34" fill="#4fe04a" stroke="#1d5a1b" stroke-width="10"/>
+          <ellipse cx="1140" cy="525" rx="40" ry="34" fill="#4fe04a" stroke="#1d5a1b" stroke-width="10"/>`;
+  // Tempo-Linien
+  for (let i = 0; i < 4; i++) out += `<path d="M ${735 - i * 25} ${700 + i * 60} l -150 0" stroke="white" stroke-width="16" stroke-linecap="round" opacity="0.7"/>`;
+  // Rechts: weitere Schleime zum Klauen
+  out += slime(1560, 940, 230, { color: '#46c8ff', mood: 'shock', look: -1 });
+  out += slime(1770, 950, 190, { color: '#ff5fa8', mood: 'shock', look: -1 });
+  out += slime(1665, 760, 150, { color: '#ff8a1f', mood: 'happy' });
+  // Titel
+  out += titleText(W / 2, 175, 175, ['SLIME THIEVES'], ['#ffe14d']);
+  out += `<g transform="translate(${W / 2} 300)">
+    <rect x="-470" y="-62" width="940" height="92" rx="46" fill="#ff3d6e" stroke="#1b1426" stroke-width="10"/>
+    <text x="0" y="8" font-size="64" text-anchor="middle" class="title" fill="white">CATCH • FUSE • STEAL!</text></g>`;
+}
+svg.innerHTML = out;
+document.fonts.ready.then(() => { document.body.dataset.ready = '1'; });
+</script>
+</body>
+</html>

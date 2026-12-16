@@ -368,7 +368,7 @@ return DataService
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
-          <string name="Source"><![CDATA[-- Goo Bandits – Hauptlogik: Fangen, Fusionieren, Einkommen, Upgrades, Rebirth, Daily, Codes, Game Passes.
+          <string name="Source"><![CDATA[-- Slime Thieves – Hauptlogik: Fangen, Fusionieren, Einkommen, Upgrades, Rebirth, Daily, Codes, Game Passes.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -1424,7 +1424,7 @@ function World.build()
 		Position = Vector3.new(0, 30, 0),
 		Parent = root,
 	})
-	local title = label(titleAnchor, "🦹 GOO BANDITS 🟢", UDim2.fromOffset(600, 110), Vector3.zero)
+	local title = label(titleAnchor, "🦹 SLIME THIEVES 🟢", UDim2.fromOffset(600, 110), Vector3.zero)
 	title.TextColor3 = Color3.fromRGB(140, 255, 120)
 	local sub = label(titleAnchor, "Fangen • Fusionieren • Klauen", UDim2.fromOffset(500, 50), Vector3.new(0, -5, 0))
 	sub.TextColor3 = Color3.fromRGB(255, 220, 80)
@@ -1618,7 +1618,7 @@ return World
         <Item class="LocalScript" referent="13">
           <Properties>
             <string name="Name">Main</string>
-            <string name="Source"><![CDATA[-- Goo Bandits – Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
+            <string name="Source"><![CDATA[-- Slime Thieves – Client: HUD, Menüs, Meldungen und hüpfende Schleime. Läuft auf PC, Handy und Konsole.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
