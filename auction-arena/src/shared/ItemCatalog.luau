@@ -1,6 +1,6 @@
 local ItemCatalog = {}
 
-ItemCatalog.ChaosChance = 0.4
+ItemCatalog.ChaosChance = 0.5
 ItemCatalog.MaxInventory = 3
 
 ItemCatalog.Entries = {

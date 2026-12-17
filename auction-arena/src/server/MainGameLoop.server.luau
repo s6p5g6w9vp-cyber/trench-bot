@@ -26,7 +26,7 @@ local BotService = require(Modules:WaitForChild("BotService"))
 local deathZone = Workspace:WaitForChild("DeathZone")
 
 local ROUND_END_DISPLAY_TIME = 6
-local FIRST_AUCTION_DELAY = 10
+local FIRST_AUCTION_DELAY = 6
 local DEATH_CHECK_INTERVAL = 0.25
 local RESCUE_GRACE_TIME = 2
 local SERVER_TO_CLIENT_REMOTES = {
@@ -284,8 +284,38 @@ local function startRound()
 	return totalParticipants
 end
 
+local ARENA_TRIGGER = { DisplayName = "🌪️ Die Arena" }
+local SUDDEN_DEATH_SHRINK = 0.88
+
+local function triggerArenaChaos()
+	local entry = ItemCatalog.PickRandom("Chaos", random)
+	for _ = 1, 4 do
+		if entry and entry.Id ~= "ShrinkArena" then
+			break
+		end
+		entry = ItemCatalog.PickRandom("Chaos", random)
+	end
+	if entry and entry.Id ~= "ShrinkArena" then
+		EffectService.TriggerChaos(entry, ARENA_TRIGGER)
+	end
+end
+
+local SUDDEN_DEATH_MIN_RADIUS = 22
+
+local function suddenDeathShrink()
+	if ArenaService.GetRadius() <= SUDDEN_DEATH_MIN_RADIUS then
+		return
+	end
+	local newRadius = math.max(SUDDEN_DEATH_MIN_RADIUS, ArenaService.GetRadius() * SUDDEN_DEATH_SHRINK)
+	ArenaService.SetRadius(newRadius, 3)
+	Remotes.Notify:FireAllClients("⚠️ SUDDEN DEATH – die Arena schrumpft!", "Warning")
+end
+
 local function runRound(startCount)
 	local timeLeft = getConfig("MaxRoundTime")
+	local elapsed = 0
+	local nextArenaChaosIn = getConfig("AutoChaosInterval") + 5
+	local nextShrinkAt = getConfig("SuddenDeathStart")
 	local nextAuctionIn = math.min(FIRST_AUCTION_DELAY, getConfig("AuctionInterval"))
 	Values.Timer.Value = timeLeft
 	Values.NextAuctionIn.Value = nextAuctionIn
@@ -293,7 +323,18 @@ local function runRound(startCount)
 	while timeLeft > 0 do
 		task.wait(1)
 		timeLeft -= 1
+		elapsed += 1
 		Values.Timer.Value = timeLeft
+
+		nextArenaChaosIn -= 1
+		if nextArenaChaosIn <= 0 then
+			nextArenaChaosIn = getConfig("AutoChaosInterval")
+			triggerArenaChaos()
+		end
+		if elapsed >= nextShrinkAt then
+			nextShrinkAt = elapsed + getConfig("SuddenDeathInterval")
+			suddenDeathShrink()
+		end
 
 		local humansAlive = #PlayerDataService.GetAlivePlayers()
 		local aliveCount = humansAlive + BotService.GetAliveCount()

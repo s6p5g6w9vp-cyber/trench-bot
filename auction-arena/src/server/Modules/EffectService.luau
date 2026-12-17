@@ -80,7 +80,7 @@ local function applyVelocity(root, velocity, duration)
 	Debris:AddItem(attachment, duration)
 end
 
-local function knockbackArea(center, radius, horizontalSpeed, verticalSpeed, excludedPlayer, respectImmunity)
+local function knockbackArea(center, radius, horizontalSpeed, verticalSpeed, excludedPlayer, respectImmunity, excludedRoot)
 	for _, player in ipairs(PlayerDataService.GetAlivePlayers()) do
 		local skip = player == excludedPlayer or (respectImmunity and PlayerDataService.IsChaosImmune(player))
 		if not skip then
@@ -96,7 +96,7 @@ local function knockbackArea(center, radius, horizontalSpeed, verticalSpeed, exc
 		end
 	end
 	for _, target in ipairs(getExtraTargets()) do
-		if not (respectImmunity and target.Immune) then
+		if target.Root ~= excludedRoot and not (respectImmunity and target.Immune) then
 			local offset = target.Root.Position - center
 			if offset.Magnitude <= radius then
 				local flat = Vector3.new(offset.X, 0, offset.Z)
@@ -488,6 +488,15 @@ end
 
 function EffectService.RemovePlayer(player)
 	statTokens[player] = nil
+end
+
+function EffectService.BotShockwave(root)
+	if not root or not root.Parent then
+		return false
+	end
+	createPulse(root.Position, ItemCatalog.Entries.Shockwave.Color, 44, 0.4)
+	knockbackArea(root.Position, 22, 75, 35, nil, false, root)
+	return true
 end
 
 function EffectService.SetExtraTargetProvider(provider)

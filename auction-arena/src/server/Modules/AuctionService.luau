@@ -160,7 +160,7 @@ function AuctionService.HandleBotBid(bot, amount)
 	if typeof(amount) ~= "number" or amount % 1 ~= 0 or amount < getMinimumBid() or amount > bot.Coins then
 		return false
 	end
-	if state.Entry.Kind == "Usable" then
+	if state.Entry.Kind == "Usable" and state.Entry.Id ~= "Shockwave" then
 		return false
 	end
 	acceptBid(bot, amount)

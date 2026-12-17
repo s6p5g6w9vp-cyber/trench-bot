@@ -44,12 +44,28 @@ local EDGE_MARGIN = 7
 local RESCUE_GRACE_TIME = 2
 local REMOVE_DELAY = 1.5
 local SHIELD_NAME = "RescueShield"
+local SHOCKWAVE_TRIGGER_DISTANCE = 13
+local MAX_BOT_SHOCKWAVES = 1
 
 local random = Random.new()
 local bots = {}
 local loopConnection = nil
 local eliminatedCallback = nil
 local nameCounter = 0
+
+local function findNearbyHuman(bot, maxDistance)
+	local rootPosition = bot.Root.Position
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player:GetAttribute("Alive") == true then
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root and (root.Position - rootPosition).Magnitude <= maxDistance then
+				return root
+			end
+		end
+	end
+	return nil
+end
 
 local function getCenter()
 	return arena:GetAttribute("Center")
@@ -251,6 +267,9 @@ local function applyWin(bot, entry, price)
 	elseif entry.Id == "GoldRush" then
 		bot.GoldRushUntil = os.clock() + entry.Duration
 		applied = true
+	elseif entry.Id == "Shockwave" then
+		bot.Shockwaves += 1
+		applied = true
 	end
 
 	if applied then
@@ -260,7 +279,7 @@ local function applyWin(bot, entry, price)
 end
 
 local function wantsToBid(bot, entry, minimumBid)
-	if entry.Kind == "Usable" then
+	if entry.Kind == "Usable" and (entry.Id ~= "Shockwave" or bot.Shockwaves >= MAX_BOT_SHOCKWAVES) then
 		return false
 	end
 	if entry.Id == "RescueShield" and bot.Shield then
@@ -345,7 +364,18 @@ local function step()
 
 			if now >= bot.NextThink then
 				bot.NextThink = now + THINK_INTERVAL * random:NextNumber(0.8, 1.3)
-				bot.Humanoid:MoveTo(chooseTarget(bot))
+				local victim = findNearbyHuman(bot, 30)
+				if bot.Shockwaves > 0 and victim then
+					local distance = (victim.Position - bot.Root.Position).Magnitude
+					if distance <= SHOCKWAVE_TRIGGER_DISTANCE then
+						bot.Shockwaves -= 1
+						EffectService.BotShockwave(bot.Root)
+					else
+						bot.Humanoid:MoveTo(victim.Position)
+					end
+				else
+					bot.Humanoid:MoveTo(chooseTarget(bot))
+				end
 				if random:NextNumber() < 0.04 then
 					bot.Humanoid.Jump = true
 				end
@@ -380,6 +410,7 @@ function BotService.Spawn(count, firstSpawnIndex, startingCoins)
 				Coins = startingCoins,
 				Alive = true,
 				Shield = false,
+				Shockwaves = 0,
 				Greed = random:NextNumber(0.35, 0.75),
 				GoldRushUntil = 0,
 				ChaosImmuneUntil = 0,

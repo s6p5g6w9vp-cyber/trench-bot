@@ -34,13 +34,13 @@
         "Config": {
           "$className": "Folder",
           "MinPlayers": { "$className": "IntValue", "$properties": { "Value": 2 } },
-          "IntermissionTime": { "$className": "IntValue", "$properties": { "Value": 15 } },
-          "AuctionInterval": { "$className": "IntValue", "$properties": { "Value": 20 } },
-          "AuctionDuration": { "$className": "IntValue", "$properties": { "Value": 8 } },
-          "MaxRoundTime": { "$className": "IntValue", "$properties": { "Value": 300 } },
+          "IntermissionTime": { "$className": "IntValue", "$properties": { "Value": 10 } },
+          "AuctionInterval": { "$className": "IntValue", "$properties": { "Value": 14 } },
+          "AuctionDuration": { "$className": "IntValue", "$properties": { "Value": 7 } },
+          "MaxRoundTime": { "$className": "IntValue", "$properties": { "Value": 240 } },
           "StartingCoins": { "$className": "IntValue", "$properties": { "Value": 10 } },
           "CoinValue": { "$className": "IntValue", "$properties": { "Value": 5 } },
-          "CoinSpawnInterval": { "$className": "NumberValue", "$properties": { "Value": 1.5 } },
+          "CoinSpawnInterval": { "$className": "NumberValue", "$properties": { "Value": 0.9 } },
           "MaxCoinsInArena": { "$className": "IntValue", "$properties": { "Value": 25 } },
           "MinBidIncrement": { "$className": "IntValue", "$properties": { "Value": 5 } },
           "BidCooldown": { "$className": "NumberValue", "$properties": { "Value": 0.25 } },
@@ -52,7 +52,10 @@
           "StarterBonusCoins": { "$className": "IntValue", "$properties": { "Value": 15 } },
           "CoinPackAmount": { "$className": "IntValue", "$properties": { "Value": 25 } },
           "BotsEnabled": { "$className": "BoolValue", "$properties": { "Value": true } },
-          "BotFillTo": { "$className": "IntValue", "$properties": { "Value": 4 } }
+          "BotFillTo": { "$className": "IntValue", "$properties": { "Value": 5 } },
+          "AutoChaosInterval": { "$className": "IntValue", "$properties": { "Value": 25 } },
+          "SuddenDeathStart": { "$className": "IntValue", "$properties": { "Value": 90 } },
+          "SuddenDeathInterval": { "$className": "IntValue", "$properties": { "Value": 20 } }
         }
       }
     },
