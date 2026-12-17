@@ -376,7 +376,7 @@ local function buildArena()
 	local displayPoint = makePart({
 		Name = "ItemDisplayPoint",
 		Size = Vector3.new(1, 1, 1),
-		CFrame = CFrame.new(Vector3.new(ARENA_CENTER.X, floorTopY + 10, ARENA_CENTER.Z)),
+		CFrame = CFrame.new(Vector3.new(ARENA_CENTER.X, floorTopY + 14, ARENA_CENTER.Z)),
 		Transparency = 1,
 		CanCollide = false,
 		CanQuery = false,
@@ -386,7 +386,7 @@ local function buildArena()
 
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "AuctionBillboard"
-	billboard.Size = UDim2.new(16, 0, 6, 0)
+	billboard.Size = UDim2.new(9, 0, 3.4, 0)
 	billboard.AlwaysOnTop = false
 	billboard.LightInfluence = 0
 	billboard.MaxDistance = 300

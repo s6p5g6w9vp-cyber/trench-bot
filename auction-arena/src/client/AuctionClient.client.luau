@@ -59,9 +59,11 @@ local screenGui = create("ScreenGui", {
 })
 
 local uiScales = {}
-local function addScale(guiObject)
+local scaleFactors = {}
+local function addScale(guiObject, factor)
 	local uiScale = create("UIScale", { Parent = guiObject })
 	table.insert(uiScales, uiScale)
+	scaleFactors[uiScale] = factor or 1
 end
 
 local function updateScale()
@@ -71,7 +73,7 @@ local function updateScale()
 	end
 	local scale = math.clamp(camera.ViewportSize.Y / 900, 0.6, 1)
 	for _, uiScale in ipairs(uiScales) do
-		uiScale.Scale = scale
+		uiScale.Scale = scale * scaleFactors[uiScale]
 	end
 end
 
@@ -452,7 +454,12 @@ local chaosBanner = create("CanvasGroup", {
 })
 UIFactory.Corner(chaosBanner, 14)
 local chaosStroke = UIFactory.Stroke(chaosBanner, Theme.Red, 3, 0)
-addScale(chaosBanner)
+local chaosBannerScale = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled and 0.7 or 1
+addScale(chaosBanner, chaosBannerScale)
+if chaosBannerScale < 1 then
+	chaosBanner.AnchorPoint = Vector2.new(0.5, 0)
+	chaosBanner.Position = UDim2.new(0.5, 0, 0, 64)
+end
 
 UIFactory.Label({
 	Name = "Title",
