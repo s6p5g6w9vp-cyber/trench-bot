@@ -292,7 +292,7 @@ local auctionPanel, auctionStroke = UIFactory.Panel({
 	Parent = screenGui,
 })
 auctionStroke.Thickness = 3
-addScale(auctionPanel)
+addScale(auctionPanel, isTouchOnly and 0.72 or 1)
 
 local categoryBadge = create("Frame", {
 	Name = "CategoryBadge",
@@ -1100,11 +1100,75 @@ Remotes.Notify.OnClientEvent:Connect(function(text, kind)
 	end
 end)
 
+local KILL_FEED_MAX = 3
+local KILL_FEED_DURATION = 4
+local killFeed = create("Frame", {
+	Name = "KillFeed",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 64),
+	Size = UDim2.fromOffset(260, 3 * 30),
+	BackgroundTransparency = 1,
+	Parent = screenGui,
+})
+addScale(killFeed)
+create("UIListLayout", {
+	FillDirection = Enum.FillDirection.Vertical,
+	HorizontalAlignment = Enum.HorizontalAlignment.Right,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Padding = UDim.new(0, 4),
+	Parent = killFeed,
+})
+local killFeedEntries = {}
+local killFeedCounter = 0
+
+local function removeKillFeedEntry(entry)
+	local index = table.find(killFeedEntries, entry)
+	if index then
+		table.remove(killFeedEntries, index)
+	end
+	if entry.Parent then
+		local tween = TweenService:Create(entry, TweenInfo.new(0.25), { GroupTransparency = 1 })
+		tween.Completed:Connect(function()
+			entry:Destroy()
+		end)
+		tween:Play()
+	end
+end
+
+local function addKillFeedEntry(text)
+	killFeedCounter += 1
+	local entry = create("CanvasGroup", {
+		Name = "Entry",
+		Size = UDim2.fromOffset(260, 26),
+		BackgroundColor3 = Theme.Panel,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		LayoutOrder = killFeedCounter,
+		Parent = killFeed,
+	})
+	UIFactory.Corner(entry, 8)
+	UIFactory.Label({
+		Position = UDim2.fromOffset(8, 3),
+		Size = UDim2.new(1, -16, 1, -6),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Font = Theme.Font,
+		Text = text,
+		Parent = entry,
+	})
+	table.insert(killFeedEntries, entry)
+	while #killFeedEntries > KILL_FEED_MAX do
+		removeKillFeedEntry(killFeedEntries[1])
+	end
+	task.delay(KILL_FEED_DURATION, function()
+		removeKillFeedEntry(entry)
+	end)
+end
+
 Remotes.PlayerEliminated.OnClientEvent:Connect(function(playerName, remaining)
 	if typeof(playerName) ~= "string" or playerName == player.DisplayName then
 		return
 	end
-	Notifications.Show(string.format("💀 %s ist ausgeschieden • %d übrig", playerName, tonumber(remaining) or 0), "Warning", 3)
+	addKillFeedEntry(string.format("💀 %s raus • %d übrig", playerName, tonumber(remaining) or 0))
 end)
 
 for _, valueObject in ipairs(Values:GetChildren()) do
