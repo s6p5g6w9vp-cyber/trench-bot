@@ -36,7 +36,7 @@
           "MinPlayers": { "$className": "IntValue", "$properties": { "Value": 2 } },
           "IntermissionTime": { "$className": "IntValue", "$properties": { "Value": 10 } },
           "AuctionInterval": { "$className": "IntValue", "$properties": { "Value": 14 } },
-          "AuctionDuration": { "$className": "IntValue", "$properties": { "Value": 7 } },
+          "AuctionDuration": { "$className": "IntValue", "$properties": { "Value": 9 } },
           "MaxRoundTime": { "$className": "IntValue", "$properties": { "Value": 240 } },
           "StartingCoins": { "$className": "IntValue", "$properties": { "Value": 10 } },
           "CoinValue": { "$className": "IntValue", "$properties": { "Value": 5 } },

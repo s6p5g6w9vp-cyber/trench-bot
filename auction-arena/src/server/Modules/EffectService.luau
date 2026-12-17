@@ -239,8 +239,8 @@ local usableHandlers = {
 		if not root then
 			return false
 		end
-		createPulse(root.Position, ItemCatalog.Entries.Shockwave.Color, 44, 0.4)
-		knockbackArea(root.Position, 22, 75, 35, player, false)
+		createPulse(root.Position, ItemCatalog.Entries.Shockwave.Color, 60, 0.45)
+		knockbackArea(root.Position, 30, 120, 55, player, false)
 		return true
 	end,
 
@@ -494,8 +494,8 @@ function EffectService.BotShockwave(root)
 	if not root or not root.Parent then
 		return false
 	end
-	createPulse(root.Position, ItemCatalog.Entries.Shockwave.Color, 44, 0.4)
-	knockbackArea(root.Position, 22, 75, 35, nil, false, root)
+	createPulse(root.Position, ItemCatalog.Entries.Shockwave.Color, 52, 0.45)
+	knockbackArea(root.Position, 26, 100, 48, nil, false, root)
 	return true
 end
 

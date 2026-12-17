@@ -28,8 +28,8 @@ local coinFolder = Workspace:WaitForChild("ArenaCoins")
 
 local INVENTORY_KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three }
 local BID_HOTKEY = Enum.KeyCode.B
-local QUICK_BID_EXTRAS = { 0, 10, 25 }
-local QUICK_BID_TAGS = { "MIN", "+10", "+25" }
+local QUICK_BID_EXTRAS = { 0, 10 }
+local QUICK_BID_TAGS = { "BIETEN", "+10" }
 local CLIENT_BID_COOLDOWN = 0.25
 local CLIENT_USE_COOLDOWN = 0.5
 local STATE_TITLES = {
@@ -287,7 +287,7 @@ local auctionPanel, auctionStroke = UIFactory.Panel({
 	Name = "AuctionPanel",
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = AUCTION_HIDDEN,
-	Size = UDim2.fromOffset(480, 274),
+	Size = UDim2.fromOffset(480, 300),
 	Visible = false,
 	Parent = screenGui,
 })
@@ -315,8 +315,8 @@ local badgeLabel = UIFactory.Label({
 local auctionTimeLabel = UIFactory.Label({
 	Name = "TimeLeft",
 	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -14, 0, 10),
-	Size = UDim2.fromOffset(90, 28),
+	Position = UDim2.new(1, -14, 0, 6),
+	Size = UDim2.fromOffset(110, 40),
 	Font = Theme.FontBlack,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	Text = "0 s",
@@ -369,10 +369,20 @@ local timeBarFill = create("Frame", {
 })
 UIFactory.Corner(timeBarFill, 4)
 
+local statusBanner = create("Frame", {
+	Name = "StatusBanner",
+	Position = UDim2.fromOffset(14, 148),
+	Size = UDim2.new(1, -28, 0, 34),
+	BackgroundColor3 = Theme.PanelLight,
+	BorderSizePixel = 0,
+	Parent = auctionPanel,
+})
+UIFactory.Corner(statusBanner, 8)
+
 local quickBidRow = create("Frame", {
 	Name = "QuickBids",
-	Position = UDim2.fromOffset(14, 150),
-	Size = UDim2.new(1, -28, 0, 44),
+	Position = UDim2.fromOffset(14, 190),
+	Size = UDim2.new(1, -28, 0, 58),
 	BackgroundTransparency = 1,
 	Parent = auctionPanel,
 })
@@ -388,7 +398,7 @@ for index = 1, #QUICK_BID_EXTRAS do
 	local color = index == 1 and Theme.Gold or Theme.Cyan
 	local button = UIFactory.Button({
 		Name = "QuickBid" .. index,
-		Size = UDim2.new(1 / 3, -6, 1, 0),
+		Size = UDim2.new(index == 1 and 0.58 or 0.42, -4, 1, 0),
 		LayoutOrder = index,
 		BackgroundColor3 = color,
 		TextColor3 = Theme.Background,
@@ -401,7 +411,7 @@ end
 
 local customRow = create("Frame", {
 	Name = "CustomBid",
-	Position = UDim2.fromOffset(14, 202),
+	Position = UDim2.fromOffset(14, 254),
 	Size = UDim2.new(1, -28, 0, 40),
 	BackgroundTransparency = 1,
 	Parent = auctionPanel,
@@ -432,13 +442,19 @@ local customBidButton = UIFactory.Button({
 
 local hintLabel = UIFactory.Label({
 	Name = "Hint",
-	Position = UDim2.fromOffset(14, 248),
-	Size = UDim2.new(1, -28, 0, 18),
-	Font = Theme.FontRegular,
-	TextColor3 = Theme.SubText,
+	Position = UDim2.fromOffset(8, 4),
+	Size = UDim2.new(1, -16, 1, -8),
+	Font = Theme.FontBlack,
+	TextColor3 = Theme.Text,
 	Text = "",
-	Parent = auctionPanel,
+	Parent = statusBanner,
 })
+
+if isTouchOnly then
+	-- Am Handy nur die zwei großen Knöpfe – eigenes Gebot per Tastatur ist dort zu umständlich
+	customRow.Visible = false
+	auctionPanel.Size = UDim2.fromOffset(480, 258)
+end
 
 local chaosBanner = create("CanvasGroup", {
 	Name = "ChaosBanner",
@@ -590,27 +606,33 @@ local function refreshAuctionPanel()
 	for index, button in ipairs(quickBidButtons) do
 		local amount = minimumBid + QUICK_BID_EXTRAS[index]
 		button:SetAttribute("Amount", amount)
-		button.Text = string.format("%s  %d 💰", QUICK_BID_TAGS[index], amount)
+		if index == 1 then
+			button.Text = string.format("BIETEN  %d 💰", amount)
+		else
+			button.Text = string.format("%s → %d 💰", QUICK_BID_TAGS[index], amount)
+		end
 		UIFactory.SetButtonEnabled(button, alive and not isHighest and not inventoryFull and coins >= amount)
 	end
 	UIFactory.SetButtonEnabled(customBidButton, alive and not isHighest and not inventoryFull and coins >= minimumBid)
 
+	local statusText, statusColor
 	if not alive then
-		hintLabel.Text = "Nur Spieler in der Arena können bieten."
-		hintLabel.TextColor3 = Theme.SubText
+		statusText, statusColor = "Nur Spieler in der Arena können bieten", Theme.PanelLight
 	elseif isHighest then
-		hintLabel.Text = "✅ Du bist Höchstbietender!"
-		hintLabel.TextColor3 = Theme.Green
+		statusText, statusColor = "✅ DU FÜHRST!", Theme.Green
 	elseif inventoryFull then
-		hintLabel.Text = "Inventar voll – benutze zuerst ein Item."
-		hintLabel.TextColor3 = Theme.Orange
+		statusText, statusColor = "Inventar voll – benutze zuerst ein Item", Theme.Orange
 	elseif coins < minimumBid then
-		hintLabel.Text = "Nicht genug Münzen – sammle mehr!"
-		hintLabel.TextColor3 = Theme.Red
+		statusText, statusColor = string.format("Zu wenig Münzen – du hast %d 💰", coins), Theme.Red
+	elseif auctionState.HighestBidder then
+		statusText, statusColor = string.format("⚡ %s führt – überbiete!", auctionState.HighestBidder), Theme.Orange
 	else
-		hintLabel.Text = isTouchOnly and "Tippe auf MIN für das Mindestgebot" or "Taste [B] = Mindestgebot"
-		hintLabel.TextColor3 = Theme.SubText
+		statusText = isTouchOnly and "👉 Tippe BIETEN!" or "👉 Klick BIETEN oder Taste [B]"
+		statusColor = Theme.Cyan
 	end
+	hintLabel.Text = statusText
+	hintLabel.TextColor3 = statusColor == Theme.PanelLight and Theme.SubText or Theme.Background
+	statusBanner.BackgroundColor3 = statusColor
 end
 
 local function showAuctionPanel()
