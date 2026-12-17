@@ -27,3 +27,8 @@ Alle Werte stehen in `default.project.json` unter `Config`, z. B. `MinPlayers` (
 - Server: `src/server/Modules/MonetizationService.luau` (ProcessReceipt mit Beleg-DataStore, Game-Pass-Prüfung).
 - Client: `src/client/ShopClient.client.luau` (Shop-Knopf oben rechts).
 - Bilder: `art/pass-vip.png`, `art/pass-starter.png`, `art/pass-coins.png`.
+
+## Bots
+- `src/server/Modules/BotService.luau`: füllt Runden mit Bots auf (`Config.BotFillTo`, Standard 4), sobald 1 echter Spieler da ist.
+- Bots laufen, sammeln Münzen, bieten auf Items/Chaos, werden von Chaos und Schockwellen getroffen und können runterfallen.
+- Abschalten: `Config.BotsEnabled` = false (dann gilt wieder `MinPlayers`).

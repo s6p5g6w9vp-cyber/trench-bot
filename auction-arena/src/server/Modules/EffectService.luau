@@ -27,6 +27,18 @@ local roundToken = 0
 local gravityToken = 0
 local statTokenCounter = 0
 local statTokens = {}
+local extraTargetProvider = nil
+
+local function getExtraTargets()
+	if not extraTargetProvider then
+		return {}
+	end
+	local ok, targets = pcall(extraTargetProvider)
+	if ok and typeof(targets) == "table" then
+		return targets
+	end
+	return {}
+end
 
 local function getCharacterParts(player)
 	local character = player.Character
@@ -80,6 +92,16 @@ local function knockbackArea(center, radius, horizontalSpeed, verticalSpeed, exc
 					local direction = flat.Magnitude > 0.1 and flat.Unit or randomHorizontalDirection()
 					applyVelocity(root, direction * horizontalSpeed + Vector3.new(0, verticalSpeed, 0), 0.2)
 				end
+			end
+		end
+	end
+	for _, target in ipairs(getExtraTargets()) do
+		if not (respectImmunity and target.Immune) then
+			local offset = target.Root.Position - center
+			if offset.Magnitude <= radius then
+				local flat = Vector3.new(offset.X, 0, offset.Z)
+				local direction = flat.Magnitude > 0.1 and flat.Unit or randomHorizontalDirection()
+				applyVelocity(target.Root, direction * horizontalSpeed + Vector3.new(0, verticalSpeed, 0), 0.2)
 			end
 		end
 	end
@@ -362,6 +384,11 @@ local chaosHandlers = {
 					end
 				end
 			end
+			for _, target in ipairs(getExtraTargets()) do
+				if not target.Immune then
+					applyVelocity(target.Root, direction * 50 + Vector3.new(0, 6, 0), 0.15)
+				end
+			end
 			task.wait(0.6)
 		end
 	end,
@@ -461,6 +488,10 @@ end
 
 function EffectService.RemovePlayer(player)
 	statTokens[player] = nil
+end
+
+function EffectService.SetExtraTargetProvider(provider)
+	extraTargetProvider = provider
 end
 
 function EffectService.CleanupRound()

@@ -50,7 +50,9 @@
           "ProductCoinPack": { "$className": "IntValue", "$properties": { "Value": 0 } },
           "VIPCoinMultiplier": { "$className": "IntValue", "$properties": { "Value": 2 } },
           "StarterBonusCoins": { "$className": "IntValue", "$properties": { "Value": 15 } },
-          "CoinPackAmount": { "$className": "IntValue", "$properties": { "Value": 25 } }
+          "CoinPackAmount": { "$className": "IntValue", "$properties": { "Value": 25 } },
+          "BotsEnabled": { "$className": "BoolValue", "$properties": { "Value": true } },
+          "BotFillTo": { "$className": "IntValue", "$properties": { "Value": 4 } }
         }
       }
     },

@@ -171,16 +171,24 @@ function ArenaService.TeleportToArenaRandom(player)
 	return ArenaService.TeleportCharacter(player, CFrame.lookAt(position, lookTarget))
 end
 
-function ArenaService.TeleportToArena(player, spawnIndex)
+function ArenaService.GetSpawnCFrame(spawnIndex)
 	local count = #spawnPoints
 	if count == 0 then
-		return ArenaService.TeleportToArenaRandom(player)
+		local position = ArenaService.GetRandomArenaPosition(8) + Vector3.new(0, 4, 0)
+		return CFrame.new(position)
 	end
 	local wrappedIndex = ((spawnIndex - 1) % count) + 1
 	local spawnPart = spawnPoints[wrappedIndex]
 	local lap = math.floor((spawnIndex - 1) / count)
 	local offset = spawnPart.CFrame.LookVector * (lap * 4)
-	return ArenaService.TeleportCharacter(player, spawnPart.CFrame + offset + Vector3.new(0, 1, 0))
+	return spawnPart.CFrame + offset + Vector3.new(0, 1, 0)
+end
+
+function ArenaService.TeleportToArena(player, spawnIndex)
+	if #spawnPoints == 0 then
+		return ArenaService.TeleportToArenaRandom(player)
+	end
+	return ArenaService.TeleportCharacter(player, ArenaService.GetSpawnCFrame(spawnIndex))
 end
 
 function ArenaService.TeleportToLobby(player)

@@ -21,6 +21,7 @@ local AuctionService = require(Modules:WaitForChild("AuctionService"))
 local PersistenceService = require(Modules:WaitForChild("PersistenceService"))
 local LeaderboardService = require(Modules:WaitForChild("LeaderboardService"))
 local MonetizationService = require(Modules:WaitForChild("MonetizationService"))
+local BotService = require(Modules:WaitForChild("BotService"))
 
 local deathZone = Workspace:WaitForChild("DeathZone")
 
@@ -43,6 +44,22 @@ local roundId = 0
 
 local function getConfig(name)
 	return Config:WaitForChild(name).Value
+end
+
+local function getTotalAliveCount()
+	return #PlayerDataService.GetAlivePlayers() + BotService.GetAliveCount()
+end
+
+local function botsEnabled()
+	local setting = Config:FindFirstChild("BotsEnabled")
+	return setting ~= nil and setting.Value == true
+end
+
+local function getRequiredHumans()
+	if botsEnabled() then
+		return 1
+	end
+	return getConfig("MinPlayers")
 end
 
 local function getEligiblePlayers()
@@ -81,7 +98,7 @@ local function eliminatePlayer(player, reason)
 	EffectService.ResetPlayer(player)
 	AuctionService.OnPlayerEliminated(player)
 
-	local aliveCount = #PlayerDataService.GetAlivePlayers()
+	local aliveCount = getTotalAliveCount()
 	Values.AlivePlayers.Value = aliveCount
 	Remotes.PlayerEliminated:FireAllClients(player.DisplayName, aliveCount)
 
@@ -195,11 +212,11 @@ local function runWaiting()
 	Values.Timer.Value = 0
 	while true do
 		local count = #getEligiblePlayers()
-		local minPlayers = getConfig("MinPlayers")
-		if count >= minPlayers then
+		local required = getRequiredHumans()
+		if count >= required then
 			return
 		end
-		ArenaService.SetStatusText(string.format("Warte auf Spieler... (%d/%d)", count, minPlayers))
+		ArenaService.SetStatusText(string.format("Warte auf Spieler... (%d/%d)", count, required))
 		task.wait(1)
 	end
 end
@@ -207,7 +224,7 @@ end
 local function runIntermission()
 	Values.GameState.Value = "Intermission"
 	for timeLeft = getConfig("IntermissionTime"), 1, -1 do
-		if #getEligiblePlayers() < getConfig("MinPlayers") then
+		if #getEligiblePlayers() < getRequiredHumans() then
 			return false
 		end
 		Values.Timer.Value = timeLeft
@@ -221,6 +238,7 @@ local function startRound()
 	roundId += 1
 	EffectService.CleanupRound()
 	AuctionService.Cancel()
+	BotService.Clear()
 	ArenaService.ResetArena()
 
 	local participants = getEligiblePlayers()
@@ -244,16 +262,26 @@ local function startRound()
 		end
 	end
 
+	local botCount = 0
+	if botsEnabled() and #participants > 0 then
+		local fillTo = math.max(getConfig("MinPlayers"), getConfig("BotFillTo"))
+		botCount = BotService.Spawn(math.max(0, fillTo - #participants), #participants + 1, startingCoins)
+	end
+	local totalParticipants = #participants + botCount
+
 	roundRunning = true
 	Values.RoundNumber.Value += 1
-	Values.AlivePlayers.Value = #participants
+	Values.AlivePlayers.Value = totalParticipants
 	Values.GameState.Value = "InRound"
 	Remotes.Notify:FireAllClients(
 		string.format("⚔️ Runde %d startet! Sammle Münzen und überlebe!", Values.RoundNumber.Value),
 		"Info"
 	)
+	if botCount > 0 then
+		Remotes.Notify:FireAllClients(string.format("🤖 %d Bots spielen mit!", botCount), "Info")
+	end
 	startCoinSpawner(roundId)
-	return #participants
+	return totalParticipants
 end
 
 local function runRound(startCount)
@@ -267,9 +295,10 @@ local function runRound(startCount)
 		timeLeft -= 1
 		Values.Timer.Value = timeLeft
 
-		local aliveCount = #PlayerDataService.GetAlivePlayers()
+		local humansAlive = #PlayerDataService.GetAlivePlayers()
+		local aliveCount = humansAlive + BotService.GetAliveCount()
 		Values.AlivePlayers.Value = aliveCount
-		if aliveCount == 0 or (startCount >= 2 and aliveCount <= 1) then
+		if humansAlive == 0 or (startCount >= 2 and aliveCount <= 1) then
 			break
 		end
 
@@ -294,27 +323,40 @@ local function endRound()
 	AuctionService.Cancel()
 
 	local survivors = PlayerDataService.GetAlivePlayers()
+	for _, bot in ipairs(BotService.GetAliveBots()) do
+		table.insert(survivors, bot)
+	end
+
+	local function getCoins(participant)
+		if participant.IsBot then
+			return participant.Coins
+		end
+		return PlayerDataService.GetCoins(participant)
+	end
+
 	local winners = {}
 	if #survivors == 1 then
 		winners = survivors
 	elseif #survivors > 1 then
 		local bestCoins = -1
-		for _, player in ipairs(survivors) do
-			local coins = PlayerDataService.GetCoins(player)
+		for _, participant in ipairs(survivors) do
+			local coins = getCoins(participant)
 			if coins > bestCoins then
 				bestCoins = coins
-				winners = { player }
+				winners = { participant }
 			elseif coins == bestCoins then
-				table.insert(winners, player)
+				table.insert(winners, participant)
 			end
 		end
 	end
 
 	local winnerNames = {}
 	for _, winner in ipairs(winners) do
-		PlayerDataService.AddWin(winner)
 		table.insert(winnerNames, winner.DisplayName)
-		Remotes.Notify:FireClient(winner, "🏆 Du hast die Runde gewonnen!", "Success")
+		if not winner.IsBot then
+			PlayerDataService.AddWin(winner)
+			Remotes.Notify:FireClient(winner, "🏆 Du hast die Runde gewonnen!", "Success")
+		end
 	end
 
 	Values.LastWinner.Value = table.concat(winnerNames, ", ")
@@ -331,6 +373,7 @@ local function endRound()
 	ArenaService.SetStatusText(message)
 
 	EffectService.CleanupRound()
+	BotService.Clear()
 	ArenaService.ClearCoins()
 	for _, player in ipairs(Players:GetPlayers()) do
 		if PlayerDataService.IsAlive(player) then
@@ -346,6 +389,15 @@ local function endRound()
 		task.wait(1)
 	end
 end
+
+BotService.SetEliminatedCallback(function(bot)
+	if not roundRunning then
+		return
+	end
+	local aliveCount = getTotalAliveCount()
+	Values.AlivePlayers.Value = aliveCount
+	Remotes.PlayerEliminated:FireAllClients(bot.DisplayName, aliveCount)
+end)
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(onPlayerRemoving)

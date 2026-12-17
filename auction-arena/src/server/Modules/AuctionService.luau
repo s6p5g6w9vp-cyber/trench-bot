@@ -17,6 +17,7 @@ local SNIPE_WINDOW = 3
 local MAX_EXTENSIONS = 5
 
 local auctionToken = 0
+local botWinHandler = nil
 local state = {
 	Active = false,
 	Entry = nil,
@@ -82,7 +83,9 @@ local function finish(token)
 	resetState()
 
 	local sold = false
-	if winner and winner.Parent and PlayerDataService.IsAlive(winner) and PlayerDataService.GetCoins(winner) >= price then
+	if winner and winner.IsBot then
+		sold = botWinHandler ~= nil and botWinHandler(winner, entry, price) == true
+	elseif winner and winner.Parent and PlayerDataService.IsAlive(winner) and PlayerDataService.GetCoins(winner) >= price then
 		if EffectService.ApplyAuctionWin(winner, entry) then
 			PlayerDataService.TrySpendCoins(winner, price)
 			sold = true
@@ -108,6 +111,55 @@ end
 
 function AuctionService.IsActive()
 	return state.Active
+end
+
+function AuctionService.GetMinimumBid()
+	if not state.Active or not state.Entry then
+		return 0
+	end
+	return getMinimumBid()
+end
+
+function AuctionService.GetHighestBidder()
+	return state.HighestBidder
+end
+
+function AuctionService.SetBotWinHandler(handler)
+	botWinHandler = handler
+end
+
+local function acceptBid(bidder, amount)
+	local previousBidder = state.HighestBidder
+	state.CurrentBid = amount
+	state.HighestBidder = bidder
+
+	if state.TimeLeft < SNIPE_WINDOW and state.Extensions < MAX_EXTENSIONS then
+		state.TimeLeft = SNIPE_WINDOW
+		state.Extensions += 1
+	end
+
+	broadcastUpdate()
+
+	if previousBidder and not previousBidder.IsBot and previousBidder.Parent then
+		Remotes.Notify:FireClient(previousBidder, "Du wurdest überboten!", "Warning")
+	end
+end
+
+function AuctionService.HandleBotBid(bot, amount)
+	if not state.Active or not state.Entry then
+		return false
+	end
+	if typeof(bot) ~= "table" or not bot.IsBot or not bot.Alive or state.HighestBidder == bot then
+		return false
+	end
+	if typeof(amount) ~= "number" or amount % 1 ~= 0 or amount < getMinimumBid() or amount > bot.Coins then
+		return false
+	end
+	if state.Entry.Kind == "Usable" then
+		return false
+	end
+	acceptBid(bot, amount)
+	return true
 end
 
 function AuctionService.Start(entry, duration)
@@ -187,20 +239,7 @@ function AuctionService.HandleBid(player, amount)
 		return false, "Dein Inventar ist voll."
 	end
 
-	local previousBidder = state.HighestBidder
-	state.CurrentBid = amount
-	state.HighestBidder = player
-
-	if state.TimeLeft < SNIPE_WINDOW and state.Extensions < MAX_EXTENSIONS then
-		state.TimeLeft = SNIPE_WINDOW
-		state.Extensions += 1
-	end
-
-	broadcastUpdate()
-
-	if previousBidder and previousBidder.Parent then
-		Remotes.Notify:FireClient(previousBidder, "Du wurdest überboten!", "Warning")
-	end
+	acceptBid(player, amount)
 	return true, nil
 end
 
