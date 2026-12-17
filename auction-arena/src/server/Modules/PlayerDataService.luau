@@ -2,11 +2,14 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local ItemCatalog = require(ReplicatedStorage:WaitForChild("GameSystem"):WaitForChild("ItemCatalog"))
+local GameSystem = ReplicatedStorage:WaitForChild("GameSystem")
+local ItemCatalog = require(GameSystem:WaitForChild("ItemCatalog"))
+local Config = GameSystem:WaitForChild("Config")
 
 local PlayerDataService = {}
 
 local MAX_COINS = 1000000
+local MAX_BANKED_COINS = 100000
 local MAX_INVENTORY = ItemCatalog.MaxInventory
 
 local dataByPlayer = {}
@@ -48,6 +51,7 @@ function PlayerDataService.AddPlayer(player)
 		LastBidTime = 0,
 		LastUseTime = 0,
 		PersistenceLoaded = false,
+		BankedCoins = 0,
 		CoinsValue = coinsValue,
 		WinsValue = winsValue,
 	}
@@ -168,10 +172,41 @@ end
 
 function PlayerDataService.GetCoinMultiplier(player)
 	local data = dataByPlayer[player]
-	if data and os.clock() < data.CoinMultiplierUntil then
-		return 2
+	if not data then
+		return 1
 	end
-	return 1
+	local multiplier = 1
+	if player:GetAttribute("VIP") == true then
+		local vipMultiplier = Config:FindFirstChild("VIPCoinMultiplier")
+		multiplier = vipMultiplier and math.max(1, vipMultiplier.Value) or 2
+	end
+	if os.clock() < data.CoinMultiplierUntil then
+		multiplier *= 2
+	end
+	return multiplier
+end
+
+function PlayerDataService.AddBankedCoins(player, amount)
+	local data = dataByPlayer[player]
+	if not data or typeof(amount) ~= "number" or amount <= 0 then
+		return
+	end
+	data.BankedCoins = math.clamp(math.floor(data.BankedCoins + amount), 0, MAX_BANKED_COINS)
+end
+
+function PlayerDataService.GetBankedCoins(player)
+	local data = dataByPlayer[player]
+	return data and data.BankedCoins or 0
+end
+
+function PlayerDataService.TakeBankedCoins(player)
+	local data = dataByPlayer[player]
+	if not data then
+		return 0
+	end
+	local amount = data.BankedCoins
+	data.BankedCoins = 0
+	return amount
 end
 
 function PlayerDataService.SetChaosImmune(player, duration)

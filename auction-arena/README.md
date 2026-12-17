@@ -21,3 +21,9 @@ Das alte Spiel lässt sich unter create.roblox.com → Places → Version Histor
 ## Einstellungen
 Alle Werte stehen in `default.project.json` unter `Config`, z. B. `MinPlayers` (2), `AuctionInterval` (20 s),
 `AuctionDuration` (8 s), `StartingCoins` (10), `CoinValue` (5).
+
+## Shop (Robux)
+- IDs in `default.project.json` → `Config`: `GamePassVIP`, `GamePassStarter`, `ProductCoinPack` (0 = ausgeblendet).
+- Server: `src/server/Modules/MonetizationService.luau` (ProcessReceipt mit Beleg-DataStore, Game-Pass-Prüfung).
+- Client: `src/client/ShopClient.client.luau` (Shop-Knopf oben rechts).
+- Bilder: `art/pass-vip.png`, `art/pass-starter.png`, `art/pass-coins.png`.

@@ -44,7 +44,13 @@
           "MaxCoinsInArena": { "$className": "IntValue", "$properties": { "Value": 25 } },
           "MinBidIncrement": { "$className": "IntValue", "$properties": { "Value": 5 } },
           "BidCooldown": { "$className": "NumberValue", "$properties": { "Value": 0.25 } },
-          "DeathHeight": { "$className": "NumberValue", "$properties": { "Value": 50 } }
+          "DeathHeight": { "$className": "NumberValue", "$properties": { "Value": 50 } },
+          "GamePassVIP": { "$className": "IntValue", "$properties": { "Value": 0 } },
+          "GamePassStarter": { "$className": "IntValue", "$properties": { "Value": 0 } },
+          "ProductCoinPack": { "$className": "IntValue", "$properties": { "Value": 0 } },
+          "VIPCoinMultiplier": { "$className": "IntValue", "$properties": { "Value": 2 } },
+          "StarterBonusCoins": { "$className": "IntValue", "$properties": { "Value": 15 } },
+          "CoinPackAmount": { "$className": "IntValue", "$properties": { "Value": 25 } }
         }
       }
     },
@@ -56,7 +62,8 @@
       "StarterPlayerScripts": {
         "ClientModules": { "$path": "src/client/ClientModules" },
         "AuctionClient": { "$path": "src/client/AuctionClient.client.luau" },
-        "EffectsClient": { "$path": "src/client/EffectsClient.client.luau" }
+        "EffectsClient": { "$path": "src/client/EffectsClient.client.luau" },
+        "ShopClient": { "$path": "src/client/ShopClient.client.luau" }
       }
     }
   }

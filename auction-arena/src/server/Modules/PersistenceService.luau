@@ -93,6 +93,9 @@ function PersistenceService.LoadPlayer(player)
 		storedWins = stored.Wins
 	end
 	PlayerDataService.SetWins(player, storedWins + data.Wins)
+	if typeof(stored) == "table" and typeof(stored.BankedCoins) == "number" and stored.BankedCoins > 0 then
+		PlayerDataService.AddBankedCoins(player, stored.BankedCoins)
+	end
 	data.PersistenceLoaded = true
 end
 
@@ -103,6 +106,7 @@ function PersistenceService.SavePlayer(player)
 	end
 
 	local wins = data.Wins
+	local bankedCoins = data.BankedCoins
 	local key = getKey(player.UserId)
 	local playerName = player.Name
 	pendingSaves += 1
@@ -112,6 +116,7 @@ function PersistenceService.SavePlayer(player)
 			local record = typeof(oldRecord) == "table" and oldRecord or {}
 			local oldWins = typeof(record.Wins) == "number" and record.Wins or 0
 			record.Wins = math.max(wins, oldWins)
+			record.BankedCoins = bankedCoins
 			record.Version = 1
 			return record
 		end)

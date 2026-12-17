@@ -20,6 +20,7 @@ local EffectService = require(Modules:WaitForChild("EffectService"))
 local AuctionService = require(Modules:WaitForChild("AuctionService"))
 local PersistenceService = require(Modules:WaitForChild("PersistenceService"))
 local LeaderboardService = require(Modules:WaitForChild("LeaderboardService"))
+local MonetizationService = require(Modules:WaitForChild("MonetizationService"))
 
 local deathZone = Workspace:WaitForChild("DeathZone")
 
@@ -230,8 +231,17 @@ local function startRound()
 
 	local startingCoins = getConfig("StartingCoins")
 	for index, player in ipairs(participants) do
-		PlayerDataService.ResetForRound(player, startingCoins)
+		local bonusCoins = MonetizationService.GetStartingBonus(player)
+		local bankedCoins = PlayerDataService.TakeBankedCoins(player)
+		PlayerDataService.ResetForRound(player, startingCoins + bonusCoins + bankedCoins)
 		ArenaService.TeleportToArena(player, index)
+		if bonusCoins > 0 or bankedCoins > 0 then
+			Remotes.Notify:FireClient(
+				player,
+				string.format("💰 Bonus: +%d Münzen zum Start!", bonusCoins + bankedCoins),
+				"Success"
+			)
+		end
 	end
 
 	roundRunning = true
@@ -345,6 +355,7 @@ end
 
 PersistenceService.Init()
 LeaderboardService.Init()
+MonetizationService.Init()
 ArenaService.ResetArena()
 AuctionService.Cancel()
 

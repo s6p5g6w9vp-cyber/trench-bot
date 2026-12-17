@@ -8,7 +8,8 @@ text{font-family:"Inter","DejaVu Sans",sans-serif;font-weight:900}
 <svg id="s" xmlns="http://www.w3.org/2000/svg"></svg>
 <script>
 const mode = new URLSearchParams(location.search).get('mode') || 'thumb';
-const W = mode === 'icon' ? 512 : 1920, H = mode === 'icon' ? 512 : 1080;
+const square = mode !== 'thumb';
+const W = square ? 512 : 1920, H = square ? 512 : 1080;
 const s = document.getElementById('s');
 s.setAttribute('viewBox', `0 0 ${W} ${H}`);
 const INK = '#120a1e';
@@ -197,10 +198,41 @@ function auctionCard(x, y, w) {
 
 let body = defs;
 body += `<rect width="${W}" height="${H}" fill="url(#sky)"/>`;
-body += stars(mode === 'icon' ? 50 : 160, W, H, 7);
+body += stars(square ? 50 : 160, W, H, 7);
 body += `<rect y="${H * 0.55}" width="${W}" height="${H * 0.45}" fill="url(#lava)"/>`;
 
-if (mode === 'icon') {
+function passLabel(text, color, size) {
+  return `<text x="256" y="405" font-size="${size * 0.88}" text-anchor="middle" fill="${color}" stroke="${INK}" stroke-width="${size * 0.12}" paint-order="stroke" filter="url(#shadow)">${text}</text>`;
+}
+function star(cx, cy, r) {
+  let d = '';
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    d += `${i ? 'L' : 'M'} ${cx + Math.cos(a) * rr} ${cy + Math.sin(a) * rr} `;
+  }
+  return `<path d="${d}Z" fill="url(#gold)" stroke="${INK}" stroke-width="${r * 0.08}" stroke-linejoin="round" filter="url(#glow)"/>`;
+}
+
+if (mode === 'vip') {
+  body += `<circle cx="256" cy="225" r="170" fill="#ffc928" opacity="0.18" filter="url(#bigglow)"/>`;
+  body += star(256, 210, 150);
+  body += `<text x="256" y="245" font-size="78" text-anchor="middle" fill="${INK}">VIP</text>`;
+  body += coin(105, 330, 34, 0.8) + coin(410, 330, 34, 0.8);
+  body += passLabel('2× MÜNZEN', '#ffcc2e', 62);
+} else if (mode === 'starter') {
+  body += `<circle cx="256" cy="215" r="160" fill="#00dcff" opacity="0.15" filter="url(#bigglow)"/>`;
+  body += `<g filter="url(#shadow)"><rect x="126" y="150" width="260" height="180" rx="26" fill="#6b3410" stroke="${INK}" stroke-width="9"/>
+    <rect x="206" y="112" width="100" height="50" rx="16" fill="none" stroke="${INK}" stroke-width="14"/>
+    <rect x="126" y="206" width="260" height="20" fill="#4a2408"/>
+    <rect x="236" y="196" width="40" height="40" rx="8" fill="url(#gold)" stroke="${INK}" stroke-width="6"/></g>`;
+  body += coin(150, 135, 40, 0.85) + coin(365, 125, 36, 0.7) + coin(256, 90, 30, 0.9);
+  body += `<text x="256" y="318" font-size="60" text-anchor="middle" fill="url(#title2)" stroke="${INK}" stroke-width="9" paint-order="stroke">+15</text>`;
+  body += passLabel('STARTKAPITAL', '#ffffff', 50);
+} else if (mode === 'coins') {
+  body += `<circle cx="256" cy="220" r="160" fill="#5be37a" opacity="0.15" filter="url(#bigglow)"/>`;
+  body += coin(170, 270, 70, 0.9) + coin(340, 265, 66, 0.8) + coin(256, 175, 84, 1);
+  body += passLabel('+25 MÜNZEN', '#5be37a', 58);
+} else if (mode === 'icon') {
   body += arena(256, 382, 205, 56);
   body += coin(70, 250, 26, 0.75) + coin(448, 228, 22, 0.6) + coin(110, 330, 16, 0.9) + coin(418, 318, 18, 0.8);
   body += impact(256, 376, 150);
