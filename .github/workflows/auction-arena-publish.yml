@@ -1,0 +1,69 @@
+# Baut "Auction Arena", prüft den Code und lädt das Spiel per Roblox Open Cloud hoch.
+# Es ERSETZT das Spiel, auf das ROBLOX_UNIVERSE_ID / ROBLOX_PLACE_ID zeigen (bisher Slime Fusion).
+# Benötigte Repository-Secrets (Settings → Secrets and variables → Actions):
+#   ROBLOX_API_KEY      API-Key (Recht: universe-places → write für dieses Erlebnis)
+#   ROBLOX_UNIVERSE_ID  Universe ID des Erlebnisses
+#   ROBLOX_PLACE_ID     Start Place ID des Erlebnisses
+# Alte Versionen lassen sich unter create.roblox.com → Places → Version History wiederherstellen.
+name: Auction Arena veröffentlichen
+
+on:
+  push:
+    paths:
+      - "auction-arena/**"
+      - ".github/workflows/auction-arena-publish.yml"
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rojo installieren
+        run: |
+          curl -sfL -o rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.5.1/rojo-7.5.1-linux-x86_64.zip
+          unzip -q rojo.zip -d "$HOME/bin"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Code prüfen (Luau)
+        run: |
+          curl -sfL -o luau.zip https://github.com/luau-lang/luau/releases/latest/download/luau-ubuntu.zip
+          unzip -q luau.zip -d "$HOME/luau"
+          failed=0
+          for f in $(find auction-arena/src -name '*.luau'); do
+            if ! "$HOME/luau/luau-compile" "$f" > /dev/null; then
+              echo "::error file=$f::Syntaxfehler in $f"
+              failed=1
+            fi
+          done
+          exit $failed
+
+      - name: Spiel bauen
+        working-directory: auction-arena
+        run: rojo build -o AuctionArena.rbxlx
+
+      - name: Bei Roblox hochladen
+        working-directory: auction-arena
+        env:
+          API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          UNIVERSE_ID: ${{ secrets.ROBLOX_UNIVERSE_ID }}
+          PLACE_ID: ${{ secrets.ROBLOX_PLACE_ID }}
+        run: |
+          for name in API_KEY UNIVERSE_ID PLACE_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret ROBLOX_${name} fehlt. Unter Settings → Secrets and variables → Actions anlegen und den Lauf neu starten."
+              exit 1
+            fi
+          done
+          status=$(curl -s -o response.json -w '%{http_code}' -X POST \
+            "https://apis.roblox.com/universes/v1/${UNIVERSE_ID}/places/${PLACE_ID}/versions?versionType=Published" \
+            -H "x-api-key: ${API_KEY}" \
+            -H "Content-Type: application/xml" \
+            --data-binary @AuctionArena.rbxlx)
+          cat response.json; echo
+          if [ "$status" != "200" ]; then
+            echo "::error::Upload fehlgeschlagen (HTTP $status). Hat der API-Key unter universe-places → write Zugriff auf dieses Erlebnis? IP-Freigabe 0.0.0.0/0?"
+            exit 1
+          fi
+          echo "✅ Auction Arena ist live!"

@@ -1,0 +1,63 @@
+{
+  "name": "AuctionArena",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "GameSystem": {
+        "$className": "Folder",
+        "ItemCatalog": { "$path": "src/shared/ItemCatalog.luau" },
+        "Remotes": {
+          "$className": "Folder",
+          "PlaceBid": { "$className": "RemoteEvent" },
+          "UseItem": { "$className": "RemoteEvent" },
+          "AuctionStarted": { "$className": "RemoteEvent" },
+          "AuctionUpdate": { "$className": "RemoteEvent" },
+          "AuctionEnded": { "$className": "RemoteEvent" },
+          "ChaosEvent": { "$className": "RemoteEvent" },
+          "Notify": { "$className": "RemoteEvent" },
+          "PlayerEliminated": { "$className": "RemoteEvent" }
+        },
+        "Values": {
+          "$className": "Folder",
+          "GameState": { "$className": "StringValue", "$properties": { "Value": "Waiting" } },
+          "Timer": { "$className": "IntValue", "$properties": { "Value": 0 } },
+          "RoundNumber": { "$className": "IntValue", "$properties": { "Value": 0 } },
+          "AlivePlayers": { "$className": "IntValue", "$properties": { "Value": 0 } },
+          "LastWinner": { "$className": "StringValue", "$properties": { "Value": "" } },
+          "AuctionActive": { "$className": "BoolValue", "$properties": { "Value": false } },
+          "CurrentAuctionItem": { "$className": "StringValue", "$properties": { "Value": "" } },
+          "CurrentBid": { "$className": "IntValue", "$properties": { "Value": 0 } },
+          "HighestBidder": { "$className": "StringValue", "$properties": { "Value": "" } },
+          "AuctionTimer": { "$className": "IntValue", "$properties": { "Value": 0 } },
+          "NextAuctionIn": { "$className": "IntValue", "$properties": { "Value": 0 } }
+        },
+        "Config": {
+          "$className": "Folder",
+          "MinPlayers": { "$className": "IntValue", "$properties": { "Value": 2 } },
+          "IntermissionTime": { "$className": "IntValue", "$properties": { "Value": 15 } },
+          "AuctionInterval": { "$className": "IntValue", "$properties": { "Value": 20 } },
+          "AuctionDuration": { "$className": "IntValue", "$properties": { "Value": 8 } },
+          "MaxRoundTime": { "$className": "IntValue", "$properties": { "Value": 300 } },
+          "StartingCoins": { "$className": "IntValue", "$properties": { "Value": 10 } },
+          "CoinValue": { "$className": "IntValue", "$properties": { "Value": 5 } },
+          "CoinSpawnInterval": { "$className": "NumberValue", "$properties": { "Value": 1.5 } },
+          "MaxCoinsInArena": { "$className": "IntValue", "$properties": { "Value": 25 } },
+          "MinBidIncrement": { "$className": "IntValue", "$properties": { "Value": 5 } },
+          "BidCooldown": { "$className": "NumberValue", "$properties": { "Value": 0.25 } },
+          "DeathHeight": { "$className": "NumberValue", "$properties": { "Value": 50 } }
+        }
+      }
+    },
+    "ServerScriptService": {
+      "MainGameLoop": { "$path": "src/server/MainGameLoop.server.luau" },
+      "Modules": { "$path": "src/server/Modules" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "ClientModules": { "$path": "src/client/ClientModules" },
+        "AuctionClient": { "$path": "src/client/AuctionClient.client.luau" },
+        "EffectsClient": { "$path": "src/client/EffectsClient.client.luau" }
+      }
+    }
+  }
+}
