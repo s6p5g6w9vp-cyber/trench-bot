@@ -1,0 +1,32 @@
+name: Auction Arena Settings
+
+on:
+  push:
+    paths:
+      - ".github/workflows/auction-arena-settings.yml"
+  workflow_dispatch:
+
+jobs:
+  settings:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set server size
+        env:
+          API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          UNIVERSE_ID: ${{ secrets.AA_UNIVERSE_ID || '10788799118' }}
+          PLACE_ID: ${{ secrets.AA_PLACE_ID || '119295147881448' }}
+          SERVER_SIZE: "12"
+        run: |
+          set -u
+          status=$(curl -s -o response.json -w "%{http_code}" \
+            -X PATCH "https://apis.roblox.com/cloud/v2/universes/${UNIVERSE_ID}/places/${PLACE_ID}?updateMask=serverSize" \
+            -H "x-api-key: ${API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d "{\"serverSize\": ${SERVER_SIZE}}")
+          echo "HTTP ${status}"
+          cat response.json; echo
+          if [ "$status" != "200" ]; then
+            echo "::error::Server size update failed with HTTP ${status}: $(head -c 300 response.json)"
+            exit 1
+          fi
+          echo "::notice::Server size set to ${SERVER_SIZE}"
