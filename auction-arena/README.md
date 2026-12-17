@@ -6,7 +6,7 @@ Live-Auktion auf Items oder Chaos-Events. Wer als Letzter oben bleibt, gewinnt.
 ## Veröffentlichen (ohne Roblox Studio)
 Jeder Push auf `auction-arena/**` startet den Workflow `.github/workflows/auction-arena-publish.yml`:
 Code prüfen → mit Rojo bauen → per Roblox Open Cloud hochladen.
-Ziel ist das Erlebnis aus den Secrets `ROBLOX_UNIVERSE_ID` / `ROBLOX_PLACE_ID` (bisher Slime Fusion).
+Ziel ist das Erlebnis 10788799118 / Place 119295147881448 (bisher Paranormal Janitors).
 Das alte Spiel lässt sich unter create.roblox.com → Places → Version History → Restore zurückholen.
 
 ## Aufbau
