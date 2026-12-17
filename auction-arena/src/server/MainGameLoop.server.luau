@@ -327,8 +327,12 @@ local function endRound()
 		table.insert(survivors, bot)
 	end
 
+	local function isBot(participant)
+		return typeof(participant) == "table" and participant.IsBot == true
+	end
+
 	local function getCoins(participant)
-		if participant.IsBot then
+		if isBot(participant) then
 			return participant.Coins
 		end
 		return PlayerDataService.GetCoins(participant)
@@ -353,7 +357,7 @@ local function endRound()
 	local winnerNames = {}
 	for _, winner in ipairs(winners) do
 		table.insert(winnerNames, winner.DisplayName)
-		if not winner.IsBot then
+		if not isBot(winner) then
 			PlayerDataService.AddWin(winner)
 			Remotes.Notify:FireClient(winner, "🏆 Du hast die Runde gewonnen!", "Success")
 		end

@@ -18,6 +18,11 @@ local MAX_EXTENSIONS = 5
 
 local auctionToken = 0
 local botWinHandler = nil
+
+-- Bots sind Lua-Tabellen; ein Player-Objekt darf nicht nach IsBot gefragt werden (Fehler)
+local function isBot(participant)
+	return typeof(participant) == "table" and participant.IsBot == true
+end
 local state = {
 	Active = false,
 	Entry = nil,
@@ -83,7 +88,7 @@ local function finish(token)
 	resetState()
 
 	local sold = false
-	if winner and winner.IsBot then
+	if isBot(winner) then
 		sold = botWinHandler ~= nil and botWinHandler(winner, entry, price) == true
 	elseif winner and winner.Parent and PlayerDataService.IsAlive(winner) and PlayerDataService.GetCoins(winner) >= price then
 		if EffectService.ApplyAuctionWin(winner, entry) then
@@ -140,7 +145,7 @@ local function acceptBid(bidder, amount)
 
 	broadcastUpdate()
 
-	if previousBidder and not previousBidder.IsBot and previousBidder.Parent then
+	if previousBidder and not isBot(previousBidder) and previousBidder.Parent then
 		Remotes.Notify:FireClient(previousBidder, "Du wurdest überboten!", "Warning")
 	end
 end
@@ -149,7 +154,7 @@ function AuctionService.HandleBotBid(bot, amount)
 	if not state.Active or not state.Entry then
 		return false
 	end
-	if typeof(bot) ~= "table" or not bot.IsBot or not bot.Alive or state.HighestBidder == bot then
+	if not isBot(bot) or not bot.Alive or state.HighestBidder == bot then
 		return false
 	end
 	if typeof(amount) ~= "number" or amount % 1 ~= 0 or amount < getMinimumBid() or amount > bot.Coins then
